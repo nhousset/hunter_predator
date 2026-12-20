@@ -9,6 +9,7 @@ Exécute ces 4 chantiers directement sur la base existante sans réécrire la lo
 2. **Chantier B — Extraction des Animations Réelles depuis `assets_raw/`** :
    - Mettre à jour `tools/` pour découper automatiquement les sprites multi-frames des 5 membres d'escouade (normal + boue + portraits), des ennemis/Predators/Boss, des pièges (rondin animé) et des écrans (`title_screen.jpg`, `cutscenes*.jpg`, `end_screen.jpg`) vers `HUNTER.SPR`.
    - Brancher l'animateur de frames (`idle`, `walk_frame 0..3`, `fire`, `roll`, `mud`, `boss_phase2`) dans le rendu d'entités.
+   - - Intégrer `assets_raw/howtoplay_screen.jpg` comme état `STATE_HOW_TO_PLAY` dans `ui_screens.c` (affiché entre l'Écran-Titre et le Choix de Difficulté/QG, skippable par `A` ou `START` ou auto-avancé après 360 frames, et inclus dans l'Attract Mode).
 
 3. **Chantier C — Localisation Intégrale en Français** :
    - Traduire 100 % des chaînes UI, HUD, menus de difficulté, arbre de compétences QG, cartes Rogue-lite, alertes gameplay et dialogues de cutscenes en français propre.
