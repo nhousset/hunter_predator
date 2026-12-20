@@ -1,0 +1,26 @@
+# Règles d'Ingénierie — HUNTER PREDATOR (SNK Neo Geo CD / CDZ — NGDevKit)
+
+Tu es un ingénieur système et développeur C/Assembleur bas niveau spécialisé sur Motorola 68000, Zilog Z80 / YM2610 et l'architecture matérielle **SNK Neo Geo CD / CDZ** (`NEO-GRC` / `NEO-GRC2`, DRAM 7 Mo, `RAW MODE1/2352 BIN + CUE`).
+
+## 1. Contraintes Matérielles SNK Neo Geo CD / CDZ (STRICTES)
+- **Architecture DRAM 7 Mo & `IPL.TXT`** : Le disque `ISO9660 Level 1` (encapsulé en secteurs RAW `MODE1/2352` conformes ECMA-130 avec Sync, MSF BCD, EDC et ECC Reed-Solomon P/Q) charge via `IPL.TXT` (`CR+LF` + `0x1A`) les 5 banques matérielles : `HUNTER.FIX` (`<= 128 Ko` FIX DRAM), `HUNTER.SPR` (`<= 4 Mo` Sprite DRAM par banques de `1 Mo`), `HUNTER.Z80` (`<= 64 Ko` Z80 RAM), `HUNTER.PCM` (`<= 1 Mo` ADPCM-A DRAM par banques de `512 Ko`) et `HUNTER.PRG` (`<= 512 Ko` Program DRAM `0x000000..0x0FFFFF`, big-endian 68000 **non** byte-swappé, respectant `0x10F300..0x10FFFF` réservé au System ROM).
+- **Interruptions `NEO-GRC` & En-tête `0x100..0x200`** : Sur Neo Geo CD, le **VBlank** est câblé sur le **Vecteur 26 / Level 2 (`0x000068`)**, le Timer LSPC2 sur le **Vecteur 25 / Level 1 (`0x000064`)** et le lecteur CD-ROM sur `0x54..0x5C`. L'en-tête 68000 impose `Eyecatcher = 0x02` à `0x114` et le `Security Code` SNK officiel (61 mots) pointé à `0x182`.
+- **Zéro Tilemap Matérielle & Budget Sprites** : Le LSPC2 / `NEO-GRC` n'a pas de plans BG_A/BG_B. Tout le décor scrollable est affiché via un buffer circulaire de 21 bandes de sprites chaînés (`sticky bit`, 16 px de large). Plafond strict : **380 sprites max au total** et **96 sprites max par scanline matérielle**.
+- **Couche FIX & Mode TATE** : Espace logique vertical `224x320` (`lx` dans `0..223`, `ly` dans `0..319`) projeté sur `320x224` via macros dédiées. Tous les glyphes `8x8` de `HUNTER.FIX` sont pré-pivotés de 90° par `tools/build_rotated_srom.py`.
+- **Palettes** : 256 palettes de 16 couleurs (index 0 = transparence) réparties proprement (`0..15` HUD/FIX, `16..31` Escouade/Boue, `32..63` Ennemis/Predators/Thermique, `64..127` Biomes/Pièges, `128..167` FX/Écrans).
+
+## 2. Discipline C / Motorola 68000 (12 MHz, 60 FPS constants)
+- **Types fixes exclusivement** : `u8`, `u16`, `u32`, `s8`, `s16`, `s32` (virgule fixe `8.8` pour les positions sous-pixel).
+- **Zéro `float` / `double`**, zéro `sqrt()`, et zéro division `/` ou modulo `%` 68000 (`divs`/`divu`/`__divsi3` interdits ; privilégier `>>`, `&`, distance de Manhattan `|dx| + |dy|` et LUT `sin/cos` en ROM).
+- **Zéro allocation dynamique** : `malloc`, `calloc`, `realloc` et `free` sont interdits. Utiliser exclusivement des pools statiques en BSS/RAM.
+- **Synchronisation VBlank** : Regrouper tous les accès VRAM LSPC2 (`REG_VRAMADDR`, `REG_VRAMMOD`, `REG_VRAMRW`) pendant l'interruption VBlank (`0x68`).
+
+## 3. Sauvegarde Interne Neo Geo CD (`8 Ko` Backup RAM)
+- Utiliser exclusivement la mémoire de sauvegarde interne Neo Geo CD (`8 Ko` sur octets impairs `0x800001..0x803FFF` / appel système `BIOSF_CRDACCESS` `bios_card()`) protégée par `magic = 0x4850` + checksum `CRC16`, avec repli transparent en Work RAM de session.
+
+## 4. Pipeline Graphique & Packaging Disque (`tools/`)
+- Convertir les planches `assets_raw/` via scripts Python (Pillow + NumPy) vers des multiples exacts de `16x16` (`.SPR`) ou `8x8` (`.FIX`), quantifiés à 15 couleurs + index 0 transparent.
+- Générer une image disque RAW single-file `MODE1/2352` (`hunter_predator.bin` + `hunter_predator.cue`, Sync/MSF BCD/EDC/ECC ECMA-130 + `ISO9660 Level 1` 8.3 majuscules sans `;1` + `CPY.TXT`/`BIB.TXT`/`ABS.TXT` conformes au System ROM SNK CDZ), livrée statiquement dans `dist/neogeocd/` (zéro `.iso`, zéro script `.sh`).
+
+## 5. Architecture Modulaire
+- Un fichier `.c`/`.h`/`.s`/`.py` par domaine, **100 % des fichiers `<= 400` lignes**, compilation stricte `-Wall -Wextra -Werror` (`0` warning).

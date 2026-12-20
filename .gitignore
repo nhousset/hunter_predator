@@ -1,0 +1,25 @@
+# Build & intermediate outputs
+build/
+out/
+*.o
+*.elf
+*.bin
+*.ihx
+*.rel
+*.sym
+*.map
+
+# Disc images outside static dist/neogeocd/
+*.iso
+*.cue
+*.zip
+!dist/
+!dist/neogeocd/
+!dist/neogeocd/**
+!dist/neogeocd/*.bin
+!dist/neogeocd/hunter_predator.bin
+!dist/neogeocd/*.cue
+
+# Python caches
+__pycache__/
+*.pyc

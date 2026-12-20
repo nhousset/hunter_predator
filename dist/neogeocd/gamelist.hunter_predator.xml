@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<gameList>
+  <game>
+    <path>./hunter_predator.cue</path>
+    <name>HUNTER PREDATOR</name>
+    <desc>HUNTER PREDATOR est un Tactical Arcade Score-Attack Survivor vertical (TATE 224x320) natif pour SNK Neo Geo CD / CDZ (Stick 8 directions + 3 boutons A/B/C). Le tir est 100 % automatique : gérez votre Signature Thermique, plongez dans la boue pour redevenir invisible aux lasers Predators et relayer vos 5 commandos (Dutch, Blain, Billy, Dillon, Anna), déclenchez les pièges mortels du Cratère contre l'Elder Predator et foncez vers l'hélicoptère avant l'explosion finale ! Inclut Loops infinis, arbre RPG 3x3 et sauvegarde interne Neo Geo CD 8 Ko.</desc>
+    <image>./images/hunter_predator-image.png</image>
+    <marquee>./images/hunter_predator-marquee.png</marquee>
+    <developer>Nicolas Housset</developer>
+    <publisher>COMMANDO TEAM</publisher>
+    <releasedate>20261220T000000</releasedate>
+    <players>1</players>
+    <genre>Shoot'em Up / Action</genre>
+  </game>
+</gameList>
