@@ -23,6 +23,17 @@ Le tir principal est **100 % automatique** vers l'ennemi visible le plus proche 
 
 ---
 
+### Flux de Démarrage & Écran « COMMENT JOUER » (Style Instruction Card SNK)
+1. **Écran-Titre (`title_screen.jpg`)** -> Appui sur `START`.
+2. **Écran `COMMENT JOUER` (`howtoplay_screen.jpg`)** :
+   - S'affiche automatiquement après l'écran-titre (et tourne aussi dans la boucle *Attract Mode* après 10 s d'inactivité sur le titre).
+   - Présente visuellement le panel arcade Neo Geo en français (`TIR 100% AUTOMATIQUE !`) avec le **Stick** et les **4 boutons colorés SNK** (**A** Rouge, **B** Jaune, **C** Vert, **D** Bleu grisé `NON UTILISÉ / INACTIF`) encadrés par deux bandeaux :
+     - Bandeau haut **`COMBAT`** : `A` = Tir Auto / Silence, `B` = Roulade / Piège, `C` = Surcharge, `D` = Non utilisé.
+     - Bandeau bas **`DANS LA BOUE`** : `A` = Aimant Butin, `B` = Relais Escouade, `C` = Embuscade +25%, `D` = Non utilisé.
+   - **Durée & Skip** : Passe automatiquement à l'écran de **Choix de Difficulté / QG** après `6 secondes` (`360 frames`), ou immédiatement dès que le joueur appuie sur **`A`** ou **`START`** (avec un petit bip de validation ADPCM).
+
+---
+   
 ## 3. Agencement HUD Horizontal (`320x224` — Couche `FIX` en Français)
 L'écran large `320x224` dégage une visibilité optimale sur la jungle tout en gardant un bandeau HUD compact :
 - **Haut Gauche** : Portrait `32x32` animé/état du perso actif, PV, icônes de statut des 5 membres (`[D][B][L][I][A]`).
