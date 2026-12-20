@@ -1,19 +1,19 @@
 /*
- * neocd_crt0.s — Native SNK Neo Geo CD / CDZ 68000 Vector Table, Header & Startup
- * HUNTER PREDATOR v1.0.0 — Native SNK Neo Geo CDZ Arcade Edition (TATE)
+ * neocd_crt0.s — Native SNK Neo Geo CD / CDZ 68000 Vector Table, Header & BIOS Wrappers
+ * HUNTER PREDATOR — SNK Neo Geo CD / CDZ (4:3 Horizontal 320x224)
  *
  * NEO-GRC / NEO-GRC2 CD Interrupt & Register Mapping:
  *   0x54..0x5C (Vectors 21..23) : CD-ROM Decoder & Drive BIOS trampolines (0xC00054..5C)
  *   0x64       (Vector 25 / L1) : LSPC2 Raster Timer IRQ
  *   0x68       (Vector 26 / L2) : Vertical Blank (VBlank) IRQ
  *   0x6C       (Vector 27 / L3) : Pending IRQ3 acknowledge
- *   0x3A0013 / 0xFF016D         : REG_SWPROM / NEO-GRC native DRAM vector table mapping
- *   0x3A001B / 0xFF0149         : REG_CRTFIX / FIX DRAM activation (game HUNTER.FIX)
- *   0x3A000F                    : REG_PALBANK0 (Palette Bank 0 at 0x400000)
+ *   0x107 = 0x02, 0x13A = 0x0000: Direct BIOSF_CDDACMD ($C0056A) CD-DA audio mode
  */
 
         .section .text.boot, "ax"
         .global _start
+        .global neocd_bios_card
+        .global neocd_bios_cddacmd
 
 _start:
         /* 0x000..0x0FF : Motorola 68000 Exception & Interrupt Vector Table */
@@ -36,8 +36,8 @@ _start:
         .long   neocd_drive_irq22       /* 0x58: Vector 22 - CD-ROM Data Transfer trampoline */
         .long   neocd_drive_irq23       /* 0x5C: Vector 23 - CD-ROM Subcode/Status trampoline */
         .long   0x00C00432              /* 0x60: Vector 24 - Spurious Interrupt */
-        .long   neocd_irq_timer         /* 0x64: Vector 25 - Level 1 (NEO-GRC Timer IRQ!) */
-        .long   neocd_irq_vblank        /* 0x68: Vector 26 - Level 2 (NEO-GRC VBlank IRQ!) */
+        .long   neocd_irq_timer         /* 0x64: Vector 25 - Level 1 (NEO-GRC Timer IRQ) */
+        .long   neocd_irq_vblank        /* 0x68: Vector 26 - Level 2 (NEO-GRC VBlank IRQ) */
         .long   neocd_irq_lvl3          /* 0x6C: Vector 27 - Level 3 IRQ */
         .long   neocd_irq_unused, neocd_irq_unused, neocd_irq_unused, neocd_irq_unused /* 0x70..0x7F */
         .fill   32, 4, 0xFFFFFFFF       /* 0x80..0xFF: TRAP / Reserved */
@@ -45,13 +45,13 @@ _start:
         /* 0x100..0x1FF : Official SNK Neo Geo CD 68000 Program Header */
         .org    0x0100
         .ascii  "NEO-GEO"               /* 0x100..0x106: Recognition magic (big-endian) */
-        .byte   0x00                    /* 0x107: System Version = 0x00 (no Z80 CDDA poll) */
+        .byte   0x02                    /* 0x107: CDDA flag = 0x02 (Direct BIOSF_CDDACMD) */
         .word   0x0202                  /* 0x108: BCD NGH ID (> 0) */
         .long   __program_end           /* 0x10A: Program size in bytes */
         .long   0x00100000              /* 0x10E: Valid Work-Backup RAM block pointer */
         .word   0x0020                  /* 0x112: Non-zero Work-Backup block size (32 B) */
-        .byte   0x02                    /* 0x114: Eyecatcher = 2 (Skip BIOS Eyecatcher!) */
-        .byte   0x00                    /* 0x115: Eyecatcher bank (unused when flag=2) */
+        .byte   0x02                    /* 0x114: Eyecatcher = 2 (Skip BIOS Eyecatcher) */
+        .byte   0x00                    /* 0x115: Eyecatcher bank */
         .long   dip_jp_rom              /* 0x116: Japanese Soft-DIP table pointer */
         .long   dip_us_rom              /* 0x11A: USA Soft-DIP table pointer */
         .long   dip_eu_rom              /* 0x11E: Europe Soft-DIP table pointer */
@@ -62,7 +62,7 @@ _start:
         jmp     neocd_demo_end.l        /* 0x12E: DEMO_END */
         jmp     neocd_coin_sound.l      /* 0x134: COIN_SOUND */
 
-        .word   0x0000                  /* 0x13A: Z80 CDDA command offset (0x0000 = off) */
+        .word   0x0000                  /* 0x13A: Z80 CDDA command offset (0x0000 = direct BIOS) */
         .fill   70, 1, 0xFF             /* 0x13C..0x181: Header padding */
 
         .org    0x0182
@@ -78,10 +78,7 @@ snk_security_code:                      /* 0x186..0x1FF: Verbatim 61-word SNK SC
         .word   0x0002, 0xe048, 0xb02d, 0x0acf, 0x6606, 0xb22d, 0x0ad0, 0x6708
         .word   0x5888, 0x51cf, 0xffd8, 0x3607, 0x4e75
 
-        /* ====================================================================
-         * Universal CD-ROM Drive IRQ Trampolines (Front / Top / CDZ System ROMs)
-         * Placed at 0x200 inside sector 0 of HUNTER.PRG so live IPL streaming works.
-         * ==================================================================== */
+        /* Universal CD-ROM Drive IRQ Trampolines (placed at 0x200 in sector 0) */
 neocd_drive_irq21:
         tst.l   0x00C00054.l
         beq.s   neocd_drive_ack_fallback
@@ -104,79 +101,70 @@ neocd_drive_ack_fallback:
         move.b  #0x38, 0x00FF000F
         rte
 
-        /* ====================================================================
-         * NEO-GRC Interrupt Handlers (0x68 = VBlank, 0x64 = Timer, 0x6C = L3)
-         * ==================================================================== */
+        /* NEO-GRC Interrupt Handlers (0x68 = VBlank, 0x64 = Timer, 0x6C = L3) */
 neocd_irq_vblank:
-        btst    #7, 0x0010FD80          /* BIOS_SYSTEM_MODE: bit 7=0 during BIOS handoff */
+        btst    #7, 0x0010FD80
         bne.s   1f
-        jmp     0x00C00438.l            /* Delegate to BIOS SYSTEM_INT1 during boot sync */
-1:      move.w  #4, 0x003C000C          /* REG_IRQACK: clear VBlank interrupt */
-        move.b  %d0, 0x00300001         /* REG_WATCHDOGW: kick hardware watchdog */
+        jmp     0x00C00438.l
+1:      move.w  #4, 0x003C000C
+        move.b  %d0, 0x00300001
         movem.l %d0-%d7/%a0-%a6, -(%sp)
-        jsr     rom_callback_VBlank.l   /* Raise C VBlank flag in tate_video.c */
-        jsr     0x00C0044A.l            /* BIOS SYSTEM_IO: update joypad state */
+        jsr     rom_callback_VBlank.l
+        jsr     0x00C0044A.l            /* BIOSF_SYSTEM_IO: joypad & CD-DA state machine */
         movem.l (%sp)+, %d0-%d7/%a0-%a6
         rte
 
 neocd_irq_timer:
-        move.w  #2, 0x003C000C          /* REG_IRQACK: clear Timer interrupt */
-        move.b  %d0, 0x00300001         /* REG_WATCHDOGW */
+        move.w  #2, 0x003C000C
+        move.b  %d0, 0x00300001
         rte
 
 neocd_irq_lvl3:
-        move.w  #1, 0x003C000C          /* REG_IRQACK: clear IRQ3 */
-        move.b  %d0, 0x00300001         /* REG_WATCHDOGW */
+        move.w  #1, 0x003C000C
+        move.b  %d0, 0x00300001
         rte
 
 neocd_irq_unused:
         move.b  %d0, 0x00300001
         rte
 
-        /* ====================================================================
-         * USER Entry Point (0x122) & C Runtime Initialization
-         * ==================================================================== */
+        /* USER Entry Point (0x122) & C Runtime Initialization */
 neocd_user_entry:
-        move.b  %d0, 0x00300001         /* Kick watchdog immediately */
-        cmpi.b  #2, 0x0010FDAE          /* BIOS_USER_REQUEST < 2 (0=Init, 1=Eyecatcher)? */
+        move.b  %d0, 0x00300001
+        cmpi.b  #2, 0x0010FDAE
         bcc.s   neocd_boot_game
 
-        /* Request 0/1: Initialize Work-Backup block and return cleanly to CDZ BIOS */
-        clr.b   0x0010FDAF              /* BIOS_USER_MODE = 0 (init) */
+        clr.b   0x0010FDAF
         lea     0x00100000.l, %a0
         moveq   #7, %d0
 1:      clr.l   (%a0)+
         dbf     %d0, 1b
         move.b  %d0, 0x00300001
-        jmp     0x00C00444.l            /* SYSTEM_RETURN -> BIOS advances to Request 2 */
+        jmp     0x00C00444.l
 
 neocd_boot_game:
-        move.w  #0x2700, %sr            /* Mask interrupts during hardware & BSS/DATA init */
-        lea     0x0010F300.l, %sp       /* Supervisor stack below BIOS 0x10F300..0x10FFFF */
-        move.b  %d0, 0x00300001         /* Kick watchdog */
+        move.w  #0x2700, %sr
+        lea     0x0010F300.l, %sp
+        move.b  %d0, 0x00300001
 
-        /* Map 68000 vector table 0x00..0x7F to Program DRAM (both latches!) */
-        move.b  #0, 0x003A0013          /* REG_SWPROM (0x3A0003 is REG_SWPBIOS; 0x3A0013=DRAM) */
-        move.b  #0xFF, 0x00FF016D       /* NEO-GRC native CD DRAM vector select (0xFF=DRAM) */
-        move.b  #0, 0x003A0001          /* REG_NOSHADOW: normal RGB brightness */
-        move.b  #0, 0x003A000F          /* REG_PALBANK0: Palette Bank 0 at 0x400000 */
-        move.b  #1, 0x003A001B          /* REG_CRTFIX: select HUNTER.FIX DRAM (vs 0x3A000B SFIX) */
+        move.b  #0, 0x003A0013          /* REG_SWPROM: DRAM vectors */
+        move.b  #0xFF, 0x00FF016D       /* NEO-GRC DRAM vector select */
+        move.b  #0, 0x003A0001          /* REG_NOSHADOW */
+        move.b  #0, 0x003A000F          /* REG_PALBANK0 */
+        move.b  #1, 0x003A001B          /* REG_CRTFIX: HUNTER.FIX DRAM */
 
-        /* Release CD upload bus locks & enable Neo Geo CD SPR, FIX DRAM & Video output */
         move.b  #0, 0x00FF0141          /* REG_UPUNMAPSPR */
         move.b  #0, 0x00FF0143          /* REG_UPUNMAPPCM */
         move.b  #0, 0x00FF0147          /* REG_UPUNMAPZ80 */
-        move.b  #0, 0x00FF0149          /* REG_UPUNMAPFIX (activates HUNTER.FIX DRAM) */
-        move.b  #0, 0x00FF0111          /* REG_DISBLSPR = 0 (sprites enabled) */
-        move.b  #0, 0x00FF0115          /* REG_DISBLFIX = 0 (FIX DRAM enabled) */
-        move.b  #1, 0x00FF0119          /* REG_ENVIDEO  = 1 (video output enabled) */
+        move.b  #0, 0x00FF0149          /* REG_UPUNMAPFIX */
+        move.b  #0, 0x00FF0111          /* REG_DISBLSPR = 0 */
+        move.b  #0, 0x00FF0115          /* REG_DISBLFIX = 0 */
+        move.b  #1, 0x00FF0119          /* REG_ENVIDEO  = 1 */
 
-        /* Clear pending LSPC2 & CD-ROM interrupts */
-        move.w  #7, 0x003C000C          /* REG_IRQACK */
-        move.b  #0x38, 0x00FF000F       /* CD IRQ ack (vectors 21..23) */
-        move.b  %d0, 0x00300001         /* REG_WATCHDOGW */
+        move.w  #7, 0x003C000C
+        move.b  #0x38, 0x00FF000F
+        move.b  %d0, 0x00300001
 
-        /* Zero .bss in Work RAM (0x100100..__bss_ram_end) */
         lea     __bss_ram_start.l, %a0
         lea     __bss_ram_end.l, %a1
         bra.s   3f
@@ -185,7 +173,6 @@ neocd_boot_game:
         blo.s   2b
         move.b  %d0, 0x00300001
 
-        /* Copy initialized .data from Program DRAM to Work RAM */
         lea     __data_rom_start.l, %a0
         lea     __data_ram_start.l, %a1
         lea     __data_ram_end.l, %a2
@@ -195,21 +182,41 @@ neocd_boot_game:
         blo.s   4b
         move.b  %d0, 0x00300001
 
-        /* Mark game mode active for BIOS & open 68000 interrupts (SR = 0x2000) */
-        ori.b   #0x80, 0x0010FD80       /* BIOS_SYSTEM_MODE: game owns VBlank */
-        move.b  #2, 0x0010FDAF          /* BIOS_USER_MODE = 2 (in-game) */
-        move.b  #1, 0x0010FEC5          /* BIOS_TITLE_MODE = 1 */
+        ori.b   #0x80, 0x0010FD80
+        move.b  #2, 0x0010FDAF
+        move.b  #1, 0x0010FEC5
         move.w  #0x2000, %sr
 
         jsr     main.l
-        jmp     0x00C00444.l            /* SYSTEM_RETURN */
+        jmp     0x00C00444.l
 
 neocd_player_start:
         move.b  %d0, 0x00300001
-        clr.b   0x0010FDB4              /* BIOS_START_FLAG */
+        clr.b   0x0010FDB4
         rts
 
 neocd_demo_end:
 neocd_coin_sound:
         move.b  %d0, 0x00300001
         rts
+
+        /* Safe C-callable wrapper for BIOSF_CRDACCESS / CARD ($C00468) */
+neocd_bios_card:
+        move.b  %d0, 0x00300001
+        movem.l %d2-%d7/%a2-%a6, -(%sp)
+        jsr     0x00C00468.l
+        movem.l (%sp)+, %d2-%d7/%a2-%a6
+        move.b  %d0, 0x00300001
+        rts
+
+        /* Safe C-callable wrapper for Neo Geo CD BIOSF_CDDACMD ($C0056A) */
+neocd_bios_cddacmd:
+        move.b  %d0, 0x00300001
+        move.l  4(%sp), %d0
+        movem.l %d2-%d7/%a2-%a6, -(%sp)
+        jsr     0x00C0056A.l
+        movem.l (%sp)+, %d2-%d7/%a2-%a6
+        move.b  %d0, 0x00300001
+        rts
+
+        .section .note.GNU-stack,"",%progbits

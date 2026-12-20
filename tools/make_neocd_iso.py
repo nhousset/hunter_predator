@@ -1,21 +1,21 @@
 #!/usr/bin/env python3
-"""Pure-Python ISO9660 Level 1 (-N -pad) -> RAW MODE1/2352 (.bin + .cue) builder for Neo Geo CDZ.
+"""Pure-Python ISO9660 Level 1 (-N -pad) -> Mixed-Mode RAW MODE1/2352 (.bin + .cue) builder.
 
 Generates exact SNK System ROM recognition files (CPY.TXT, BIB.TXT, ABS.TXT) and
 IPL.TXT (CR+LF + 0x1A), authors a strict ISO9660 Level 1 filesystem (sorted uppercase
-8.3 unversioned filenames + 150-sector Mode 1 postgap), encodes every sector to ECMA-130
-RAW MODE1/2352 with Track 02 silent CD-DA in one hunter_predator.bin, and self-verifies.
+8.3 unversioned filenames + 150-sector Mode 1 postgap), encodes Track 01 to ECMA-130
+RAW MODE1/2352 followed by Track 02..NN Red Book CD-DA audio tracks in one single
+hunter_predator.bin + hunter_predator.cue, and self-verifies.
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 from pathlib import Path
 import struct
 
 from iso_to_mode1_2352 import (
-    AUDIO_FRAMES,
-    AUDIO_PREGAP,
     RAW_SECTOR,
     convert_iso_bytes_to_bincue,
     verify_mode1_2352_disc,
@@ -98,7 +98,7 @@ def build_pvd(total_sectors: int, root_lba: int, root_size: int, path_tbl_size: 
     pvd[190:318] = str_pad("", 128)
     pvd[318:446] = str_pad("NICOLAS HOUSSET", 128)
     pvd[446:574] = str_pad("NGDEVKIT NEOGEO CDZ", 128)
-    pvd[574:702] = str_pad("HUNTER PREDATOR TATE", 128)
+    pvd[574:702] = str_pad("HUNTER PREDATOR 4_3 FR", 128)
     pvd[702:739] = str_pad("CPY.TXT", 37)
     pvd[739:776] = str_pad("ABS.TXT", 37)
     pvd[776:813] = str_pad("BIB.TXT", 37)
@@ -111,7 +111,12 @@ def build_pvd(total_sectors: int, root_lba: int, root_size: int, path_tbl_size: 
     return bytes(pvd)
 
 
-def build_bin_and_cue(stage_dir: Path, out_bin: Path, out_cue: Path) -> None:
+def build_bin_and_cue(
+    stage_dir: Path,
+    out_bin: Path,
+    out_cue: Path,
+    cdda_manifest: Path | None = None,
+) -> None:
     write_disc_text_files(stage_dir)
 
     disc_names = sorted([
@@ -174,26 +179,32 @@ def build_bin_and_cue(stage_dir: Path, out_bin: Path, out_cue: Path) -> None:
     if len(iso) != total_sectors * SECTOR_SIZE:
         raise AssertionError(f"Logical ISO size mismatch: {len(iso)} != {total_sectors * SECTOR_SIZE}")
 
-    data_secs = convert_iso_bytes_to_bincue(bytes(iso), out_bin, out_cue)
+    audio_tracks: list[dict[str, object]] | None = None
+    if cdda_manifest is not None and cdda_manifest.is_file():
+        manifest_obj = json.loads(cdda_manifest.read_text(encoding="utf-8"))
+        audio_tracks = list(manifest_obj.get("tracks", []))
+
+    data_secs, total_frames = convert_iso_bytes_to_bincue(bytes(iso), out_bin, out_cue, audio_tracks)
     extracted = verify_mode1_2352_disc(out_bin, out_cue)
     for k, v in payloads.items():
         if extracted.get(k) != v:
             raise AssertionError(f"MODE1/2352 roundtrip mismatch on {k}")
 
-    total_frames = data_secs + AUDIO_PREGAP + AUDIO_FRAMES
+    n_audio = len(audio_tracks) if audio_tracks else 1
     print(
         f"[neocd-bincue] Wrote {out_bin} ({total_frames * RAW_SECTOR} B, "
-        f"T01={data_secs} MODE1/2352 + T02={AUDIO_PREGAP}+{AUDIO_FRAMES} AUDIO) + {out_cue.name}"
+        f"T01={data_secs} MODE1/2352 + {n_audio} CD-DA tracks) + {out_cue.name}"
     )
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="Build SNK Neo Geo CDZ RAW MODE1/2352 BIN + CUE image.")
+    ap = argparse.ArgumentParser(description="Build SNK Neo Geo CDZ Mixed-Mode RAW MODE1/2352 BIN + CUE.")
     ap.add_argument("--stage-dir", type=Path, required=True)
+    ap.add_argument("--cdda-manifest", type=Path, default=None)
     ap.add_argument("--out-bin", type=Path, required=True)
     ap.add_argument("--out-cue", type=Path, required=True)
     args = ap.parse_args()
-    build_bin_and_cue(args.stage_dir, args.out_bin, args.out_cue)
+    build_bin_and_cue(args.stage_dir, args.out_bin, args.out_cue, args.cdda_manifest)
 
 
 if __name__ == "__main__":

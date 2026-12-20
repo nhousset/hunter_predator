@@ -1,6 +1,6 @@
 /*
- * enemies.c — Heat & Loop Horde Spawner, LFSR Mud Wander, Cloak Tiers & Predator Laser AI
- * HUNTER PREDATOR v1.0.0 — Native SNK Neo Geo CDZ Arcade Edition (TATE)
+ * enemies.c — Horde Thermique, Patrouille LFSR, Camouflage Predator & Animateur Multi-Frames
+ * HUNTER PREDATOR — SNK Neo Geo CD / CDZ (4:3 Horizontal 320x224)
  */
 
 #include "enemies_priv.h"
@@ -11,12 +11,12 @@
 #include "rpg_save.h"
 #include "sound.h"
 #include "math_rng.h"
-#include "tate_video.h"
+#include "video.h"
 #include "crom_assets.h"
 
 typedef struct {
     s32 x_fp, y_fp, vx_fp, vy_fp;
-    u8  ttl, dmg, sprite_id, active;
+    u8  ttl, dmg, is_plasma, active;
 } enemy_bullet_t;
 
 enemy_slot_t          g_enemy_pool[MAX_ENEMIES];
@@ -53,6 +53,9 @@ static void spawn_enemy_at(u8 kind, s16 wx, s16 wy, u8 is_elite) {
             e->lock_timer = 0u;
             e->hit_flash = 0u;
             e->stun_timer = 0u;
+            e->shoot_flash = 0u;
+            e->anim_phase = (u8)(i << 2);
+            e->facing_x = 1;
             e->decloak_timer = (is_elite != 0u) ? 150u : 0u;
             e->wander_dx = 0;
             e->wander_dy = 1;
@@ -83,7 +86,7 @@ void enemies_spawn_enemy_shot(s16 sx, s16 sy, s16 dx, s16 dy, u8 is_plasma) {
             enemy_bullets[i].vy_fp = (is_plasma != 0u) ? ((uy * 19) >> 2) : ((uy * 5) >> 1);
             enemy_bullets[i].ttl = (is_plasma != 0u) ? 72u : 80u;
             enemy_bullets[i].dmg = (is_plasma != 0u) ? 2u : 1u;
-            enemy_bullets[i].sprite_id = (is_plasma != 0u) ? CROM_ID_FX_PLASMA : CROM_ID_FX_LASER_DOT;
+            enemy_bullets[i].is_plasma = is_plasma;
             enemy_bullets[i].active = 1u;
             return;
         }
@@ -103,10 +106,10 @@ void enemies_init(s16 start_px, s16 start_py) {
     g_laser_locking = 0u;
     g_laser_urgent = 0u;
 
-    spawn_enemy_at(ENEMY_GUERRILLA,      (s16)(start_px - 88), (s16)(start_py + 76), 0u);
-    spawn_enemy_at(ENEMY_GUERRILLA,      (s16)(start_px + 84), (s16)(start_py + 64), 0u);
-    spawn_enemy_at(ENEMY_HOUND,          (s16)(start_px - 92), (s16)(start_py - 72), 0u);
-    spawn_enemy_at(ENEMY_PREDATOR_SCOUT, (s16)(start_px + 88), (s16)(start_py - 68), 0u);
+    spawn_enemy_at(ENEMY_GUERRILLA,      (s16)(start_px - 96), (s16)(start_py + 68), 0u);
+    spawn_enemy_at(ENEMY_GUERRILLA,      (s16)(start_px + 92), (s16)(start_py + 64), 0u);
+    spawn_enemy_at(ENEMY_HOUND,          (s16)(start_px - 96), (s16)(start_py - 68), 0u);
+    spawn_enemy_at(ENEMY_PREDATOR_SCOUT, (s16)(start_px + 96), (s16)(start_py - 64), 0u);
 }
 
 static void director_try_heat_spawn(const player_t *pl, u8 phase) {
@@ -115,9 +118,9 @@ static void director_try_heat_spawn(const player_t *pl, u8 phase) {
     s16 jit = (s16)((r >> 2) << 2), sx, sy;
 
     if (side == 0u)      { sx = (s16)(pl->cam_x + jit); sy = (s16)(pl->cam_y - 18); }
-    else if (side == 1u) { sx = (s16)(pl->cam_x + jit); sy = (s16)(pl->cam_y + TATE_HEIGHT + 18); }
+    else if (side == 1u) { sx = (s16)(pl->cam_x + jit); sy = (s16)(pl->cam_y + SCREEN_H + 18); }
     else if (side == 2u) { sx = (s16)(pl->cam_x - 18);  sy = (s16)(pl->cam_y + jit); }
-    else                 { sx = (s16)(pl->cam_x + TATE_WIDTH + 18); sy = (s16)(pl->cam_y + jit); }
+    else                 { sx = (s16)(pl->cam_x + SCREEN_W + 18); sy = (s16)(pl->cam_y + jit); }
 
     if (sx < 24) sx = 24; else if (sx > 1000) sx = 1000;
     if (sy < 24) sy = 24; else if (sy > 1000) sy = 1000;
@@ -183,7 +186,8 @@ void enemies_update(void) {
         if (e->active == 0u) continue;
         live++;
 
-        if (e->hit_flash > 0u) e->hit_flash--;
+        if (e->hit_flash > 0u)     e->hit_flash--;
+        if (e->shoot_flash > 0u)   e->shoot_flash--;
         if (e->decloak_timer > 0u) e->decloak_timer--;
         if (freeze_step != 0u) {
             if (e->state == STATE_LASER_LOCK) {
@@ -193,7 +197,8 @@ void enemies_update(void) {
             continue;
         }
         if (e->stun_timer > 0u) { e->stun_timer--; continue; }
-        if (e->attack_cd > 0u) e->attack_cd--;
+        if (e->attack_cd > 0u)  e->attack_cd--;
+        e->anim_phase++;
 
         ex = FP_TO_PX(e->x_fp); ey = FP_TO_PX(e->y_fp);
         dx = (s16)(pl->px - ex); dy = (s16)(pl->py - ey);
@@ -208,6 +213,7 @@ void enemies_update(void) {
 
         if (e->state == STATE_LASER_LOCK) {
             lock_cnt++;
+            e->facing_x = (dx < 0) ? -1 : 1;
             if (e->lock_timer <= PRED_PERFECT_WINDOW_F) {
                 urgent = 1u;
                 if (e->lock_timer == PRED_PERFECT_WINDOW_F) sound_play_sfx(SND_SFX_LASER_LOCK);
@@ -216,6 +222,7 @@ void enemies_update(void) {
                 e->lock_timer--;
             } else {
                 enemies_spawn_enemy_shot(ex, ey, dx, dy, 1u);
+                e->shoot_flash = 12u;
                 e->state = STATE_CHASE;
                 e->attack_cd = (e->is_elite != 0u) ? 75u : 110u;
             }
@@ -233,7 +240,7 @@ void enemies_update(void) {
                 spd = (dist_m > 110) ? (240 + (s32)pl->heat) : 96;
                 if (pl->is_muddy == 0u && dist_m <= 215 && e->attack_cd == 0u && lock_cnt < max_locks) {
                     e->state = STATE_LASER_LOCK;
-                    e->lock_timer = rpg_get_laser_lock_frames(); /* 96f / 66f / 42f + Reflex */
+                    e->lock_timer = rpg_get_laser_lock_frames();
                     sound_play_sfx(SND_SFX_LASER_LOCK);
                     lock_cnt++;
                 }
@@ -241,15 +248,18 @@ void enemies_update(void) {
                 spd = 205 + (s32)pl->heat;
                 if (pl->is_muddy == 0u && dist_m <= 185 && e->attack_cd == 0u) {
                     enemies_spawn_enemy_shot(ex, ey, dx, dy, 0u);
+                    e->shoot_flash = 12u;
                     e->attack_cd = 115u;
                 }
             }
-            /* Commando Loop 2: +25% speed | Predator Loop 3+: +37.5% speed */
             if (loop == 2u)      spd += (spd >> 2);
             else if (loop >= 3u) spd += (spd >> 2) + (spd >> 3);
             vx_fp = (ux * spd) >> 8;
             vy_fp = (uy * spd) >> 8;
         }
+
+        if (vx_fp < -24)      e->facing_x = -1;
+        else if (vx_fp > 24)  e->facing_x = 1;
 
         if (vx_fp != 0) {
             s16 nx = FP_TO_PX(e->x_fp + vx_fp);
@@ -296,40 +306,55 @@ void enemies_render(s16 cam_x, s16 cam_y) {
     for (i = 0u; i < MAX_ENEMIES; i++) {
         const enemy_slot_t *e = &g_enemy_pool[i];
         s16 ex, ey, sx, sy;
-        u8 sprite_id, pal = 0u;
+        u16 sprite_id;
+        u8 pal = 0u, hflip;
+        u8 step;
 
         if (e->active == 0u) continue;
         ex = FP_TO_PX(e->x_fp);
         ey = FP_TO_PX(e->y_fp);
         sx = (s16)(ex - cam_x - 16);
         sy = (s16)(ey - cam_y - 16);
+        step = (u8)((e->anim_phase >> 3) & 3u);
+        hflip = (u8)(e->facing_x < 0);
 
         if (e->kind == ENEMY_PREDATOR_SCOUT) {
-            if (e->decloak_timer == 0u) {
+            if (e->decloak_timer == 0u && e->shoot_flash == 0u) {
                 if (e->hit_flash == 0u) {
                     if (cloak_lvl == 0u) {
-                        /* Recruit Loop 1: light cloak (visible 3 of 4 frames) */
                         if ((g_enemy_frame_tick & 3u) == 0u) continue;
                     } else if (cloak_lvl == 1u) {
-                        /* Commando Loop 2: 50% shimmer */
                         if ((g_enemy_frame_tick & 1u) != 0u) continue;
                     } else {
-                        /* Predator Loop 3+: TOTAL cloak unless wading in mud/water or grass rustle! */
                         u8 terr = map_get_attr_px(ex, ey);
                         u8 rustle = (u8)(((g_enemy_frame_tick + (i << 3)) & 31u) < 2u);
                         if (terr != TILE_WATER && terr != TILE_MUD && rustle == 0u) continue;
                     }
                 }
-                sprite_id = CROM_ID_PREDATOR_CLOAK;
+                sprite_id = ((step & 1u) != 0u) ? CROM_ID_PREDATOR_CLOAK1 : CROM_ID_PREDATOR_CLOAK0;
             } else {
-                sprite_id = CROM_ID_PREDATOR;
+                if (e->shoot_flash > 0u) {
+                    sprite_id = CROM_ID_PREDATOR_SHOOT1;
+                } else if (e->state == STATE_LASER_LOCK && e->lock_timer <= 28u) {
+                    sprite_id = CROM_ID_PREDATOR_SHOOT0;
+                } else {
+                    sprite_id = (step == 1u) ? CROM_ID_PREDATOR_SIDE :
+                                ((step == 3u) ? CROM_ID_PREDATOR_1 : CROM_ID_PREDATOR_0);
+                }
                 if (e->is_elite != 0u) pal = 38u;
             }
+        } else if (e->kind == ENEMY_HOUND) {
+            sprite_id = (step == 0u) ? CROM_ID_HOUND_0 :
+                        (((step & 1u) != 0u) ? CROM_ID_HOUND_1 : CROM_ID_HOUND_2);
+            /* Hound side sprites face right in sheet; hound_1 faces left -> invert hflip */
+            if (sprite_id == CROM_ID_HOUND_1) hflip ^= 1u;
         } else {
-            sprite_id = (e->kind == ENEMY_HOUND) ? CROM_ID_HOUND : CROM_ID_GUERRILLA;
+            sprite_id = (e->shoot_flash > 0u) ? CROM_ID_GUERRILLA_SHOOT :
+                        (((step & 1u) != 0u) ? CROM_ID_GUERRILLA_1 : CROM_ID_GUERRILLA_0);
         }
+
         if (e->hit_flash > 0u) pal = 34u;
-        (void)tate_video_draw_asset(sprite_id, sx, sy, pal);
+        (void)video_draw_asset_ex(sprite_id, sx, sy, pal, hflip);
 
         if (e->state == STATE_LASER_LOCK) {
             laser_fx_draw_predator_triangle(e->lock_timer, cam_x, cam_y);
@@ -338,9 +363,13 @@ void enemies_render(s16 cam_x, s16 cam_y) {
 
     for (i = 0u; i < MAX_ENEMY_BULLETS; i++) {
         if (enemy_bullets[i].active != 0u) {
-            s16 sx = (s16)(FP_TO_PX(enemy_bullets[i].x_fp) - cam_x - 8);
-            s16 sy = (s16)(FP_TO_PX(enemy_bullets[i].y_fp) - cam_y - 8);
-            (void)tate_video_draw_asset(enemy_bullets[i].sprite_id, sx, sy, 0u);
+            const enemy_bullet_t *b = &enemy_bullets[i];
+            s16 sx = (s16)(FP_TO_PX(b->x_fp) - cam_x - 8);
+            s16 sy = (s16)(FP_TO_PX(b->y_fp) - cam_y - 8);
+            u16 spr = (b->is_plasma != 0u)
+                      ? (((b->ttl & 2u) != 0u) ? CROM_ID_FX_PLASMA_1 : CROM_ID_FX_PLASMA)
+                      : CROM_ID_FX_LASER_DOT;
+            (void)video_draw_asset_ex(spr, sx, sy, 0u, (u8)(b->vx_fp > 0));
         }
     }
 }

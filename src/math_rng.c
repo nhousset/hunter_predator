@@ -1,6 +1,6 @@
 /*
  * math_rng.c — 16-bit Galois LFSR & Zero-Division 32-Angle Fixed-Point LUT
- * HUNTER PREDATOR v1.0.0 — Native SNK Neo Geo CDZ Arcade Edition (TATE)
+ * HUNTER PREDATOR v1.0.0 — SNK Neo Geo CD / CDZ (4:3 Horizontal 320x224)
  */
 
 #include "math_rng.h"

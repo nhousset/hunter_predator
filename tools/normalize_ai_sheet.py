@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """
-normalize_ai_sheet.py — Jalons 1..4 (HUNTER PREDATOR / SNK Neo Geo CDZ / NGDevKit)
+normalize_ai_sheet.py — Sprite Sheet Slicer & Background Matting for Neo Geo CDZ
+HUNTER PREDATOR — SNK Neo Geo CD / CDZ (4:3 Horizontal 320x224)
 
-Slices raw AI-generated concept sheets from assets_raw/, removes the #111316
-dark slate background and grid lines via border-seeded flood-fill, trims &
-centers sprites cleanly, and resizes to exact multiples of 16x16 with #FF00FF key.
+Slices raw pixel-art sheets from assets_raw/, removes dark slate backgrounds via
+border-seeded flood-fill, trims & centers multi-frame sprites cleanly to exact
+multiples of 16x16 with #FF00FF transparency key (zero procedural sprites).
 """
 
 import argparse
@@ -17,21 +18,13 @@ import numpy as np
 from PIL import Image
 
 from asset_presets import (
-    JALON1_PRESET,
-    JALON2_EXTRA,
-    JALON3_EXTRA,
-    JALON4_EXTRA,
+    ALL_SPRITE_PRESETS,
+    build_deadfall_log_state,
     build_masked_chopper,
-    build_masked_deadfall_log,
-    build_procedural_fx_16x16,
 )
 
 
 def remove_dark_slate_background(rgb: np.ndarray, tolerance: int = 24) -> np.ndarray:
-    """
-    Remove the #111316 AI sheet background & faint slate-blue grid lines while
-    preserving dark interior pixels (black ink outlines, rifles, boots, blades).
-    """
     h, w, _ = rgb.shape
     arr = rgb.astype(np.int16)
 
@@ -46,8 +39,8 @@ def remove_dark_slate_background(rgb: np.ndarray, tolerance: int = 24) -> np.nda
     luma = (r + g + b) // 3
     chroma = arr.max(axis=2) - arr.min(axis=2)
 
-    cool_grid_line = (luma >= 16) & (luma <= 56) & (chroma <= 18) & (b >= r + 3)
-    bg_candidate = ((dist_loc <= tolerance) & (luma >= 15)) | cool_grid_line
+    cool_grid_line = (luma >= 14) & (luma <= 58) & (chroma <= 20) & (b >= r + 2)
+    bg_candidate = ((dist_loc <= tolerance) & (luma >= 12)) | cool_grid_line
 
     bg_mask = np.zeros((h, w), dtype=bool)
     q: deque[Tuple[int, int]] = deque()
@@ -55,11 +48,13 @@ def remove_dark_slate_background(rgb: np.ndarray, tolerance: int = 24) -> np.nda
     for x in range(w):
         for by in (0, h - 1):
             if bg_candidate[by, x] and not bg_mask[by, x]:
-                bg_mask[by, x] = True; q.append((by, x))
+                bg_mask[by, x] = True
+                q.append((by, x))
     for y in range(h):
         for bx in (0, w - 1):
             if bg_candidate[y, bx] and not bg_mask[y, bx]:
-                bg_mask[y, bx] = True; q.append((y, bx))
+                bg_mask[y, bx] = True
+                q.append((y, bx))
 
     while q:
         cy, cx = q.popleft()
@@ -69,8 +64,6 @@ def remove_dark_slate_background(rgb: np.ndarray, tolerance: int = 24) -> np.nda
                 q.append((ny, nx))
 
     fg = ~bg_mask
-
-    # Strip tiny isolated corner dust specks (< 16 px)
     visited = np.zeros((h, w), dtype=bool)
     for sy in range(h):
         for sx in range(w):
@@ -85,7 +78,7 @@ def remove_dark_slate_background(rgb: np.ndarray, tolerance: int = 24) -> np.nda
                             visited[ny, nx] = True
                             comp.append((ny, nx))
                             cq.append((ny, nx))
-                if len(comp) < 16:
+                if len(comp) < 10:
                     for py, px in comp:
                         fg[py, px] = False
     return fg
@@ -105,11 +98,15 @@ def apply_color_tint(rgb: np.ndarray, fg: np.ndarray, tint: Optional[str]) -> np
         out[blue_beret, 1] = np.clip(g[blue_beret] * 0.35, 0, 255)
         out[blue_beret, 2] = np.clip(r[blue_beret] * 0.35, 0, 255)
     elif tint == "dillon_cia":
-        out[:, :, 0] = np.clip(out[:, :, 0] * 0.78, 0, 255)
+        out[:, :, 0] = np.clip(out[:, :, 0] * 0.76, 0, 255)
         out[:, :, 1] = np.clip(out[:, :, 1] * 0.84 + 6.0, 0, 255)
-        out[:, :, 2] = np.clip(out[:, :, 2] * 0.88 + 8.0, 0, 255)
+        out[:, :, 2] = np.clip(out[:, :, 2] * 0.90 + 8.0, 0, 255)
+    elif tint == "mud_portrait":
+        luma = out[:, :, 0] * 0.30 + out[:, :, 1] * 0.58 + out[:, :, 2] * 0.12
+        out[:, :, 0] = np.clip(luma * 0.78 + 26.0, 0, 255)
+        out[:, :, 1] = np.clip(luma * 0.64 + 18.0, 0, 255)
+        out[:, :, 2] = np.clip(luma * 0.40 + 10.0, 0, 255)
     elif tint == "elder_rage":
-        # Unmasked Phase 2 Elder Predator: warm crimson/amber enrage highlight
         out[:, :, 0] = np.clip(out[:, :, 0] * 1.32 + 22.0, 0, 255)
         out[:, :, 1] = np.clip(out[:, :, 1] * 0.82, 0, 255)
         out[:, :, 2] = np.clip(out[:, :, 2] * 0.68, 0, 255)
@@ -121,12 +118,18 @@ def apply_color_tint(rgb: np.ndarray, fg: np.ndarray, tint: Optional[str]) -> np
         out[:, :, 0] = np.clip(out[:, :, 0] * 0.72, 0, 255)
         out[:, :, 1] = np.clip(out[:, :, 1] * 0.95 + 6.0, 0, 255)
         out[:, :, 2] = np.clip(out[:, :, 2] * 0.68, 0, 255)
-        out[0, :, :] *= 0.45; out[-1, :, :] *= 0.45; out[:, 0, :] *= 0.45; out[:, -1, :] *= 0.45
+        out[0, :, :] *= 0.45
+        out[-1, :, :] *= 0.45
+        out[:, 0, :] *= 0.45
+        out[:, -1, :] *= 0.45
     elif tint == "rock_cool":
         out[:, :, 0] = np.clip(out[:, :, 0] * 0.92 + 12.0, 0, 255)
         out[:, :, 1] = np.clip(out[:, :, 1] * 0.90 + 12.0, 0, 255)
         out[:, :, 2] = np.clip(out[:, :, 2] * 1.05 + 18.0, 0, 255)
-        out[0, :, :] *= 0.45; out[-1, :, :] *= 0.45; out[:, 0, :] *= 0.45; out[:, -1, :] *= 0.45
+        out[0, :, :] *= 0.45
+        out[-1, :, :] *= 0.45
+        out[:, 0, :] *= 0.45
+        out[:, -1, :] *= 0.45
     return out.astype(np.uint8)
 
 
@@ -137,20 +140,18 @@ def normalize_crop(
     opaque: bool = False,
     tint: Optional[str] = None,
     tolerance: int = 24,
-    grid_multiple: int = 16,
 ) -> Image.Image:
     tw, th = target_wh
-    if (tw % grid_multiple) != 0 or (th % grid_multiple) != 0:
-        raise ValueError(f"Target size {tw}x{th} must be a multiple of {grid_multiple}")
+    if (tw % 16) != 0 or (th % 16) != 0:
+        raise ValueError(f"Target size {tw}x{th} must be a multiple of 16")
 
-    if tint == "masked_log":
-        return build_masked_deadfall_log(src_img, crop_xywh)
+    if tint and tint.startswith("log_state_"):
+        return build_deadfall_log_state(src_img, crop_xywh, int(tint[-1]))
     if tint == "chopper":
         return build_masked_chopper(src_img, crop_xywh)
 
     x, y, w, h = crop_xywh
-    sub = src_img.convert("RGB").crop((x, y, x + w, y + h))
-    rgb = np.array(sub, dtype=np.uint8)
+    rgb = np.array(src_img.convert("RGB").crop((x, y, x + w, y + h)), dtype=np.uint8)
 
     if opaque:
         fg = np.ones((h, w), dtype=bool)
@@ -161,9 +162,19 @@ def normalize_crop(
         rgba[:, :, 3] = 255
         return Image.fromarray(rgba, mode="RGBA")
 
-    fg = remove_dark_slate_background(rgb, tolerance=tolerance)
-    rgb = apply_color_tint(rgb, fg, tint)
+    if tint == "red_key":
+        r16, g16, b16 = rgb[:, :, 0].astype(np.int16), rgb[:, :, 1].astype(np.int16), rgb[:, :, 2].astype(np.int16)
+        fg = (r16 > 95) & (r16 > g16 + 28) & (r16 > b16 + 28)
+    elif tint == "blood_extract":
+        r16, g16, b16 = rgb[:, :, 0].astype(np.int16), rgb[:, :, 1].astype(np.int16), rgb[:, :, 2].astype(np.int16)
+        fg = (g16 > 105) & (g16 > r16 + 24) & (g16 > b16 + 28)
+    elif tint == "crushed_boss":
+        r16, g16, b16 = rgb[:, :, 0].astype(np.int16), rgb[:, :, 1].astype(np.int16), rgb[:, :, 2].astype(np.int16)
+        fg = ((r16 + g16 + b16) > 105) & (~((np.abs(r16 - g16) < 12) & (b16 > r16) & (r16 < 68)))
+    else:
+        fg = remove_dark_slate_background(rgb, tolerance=tolerance)
 
+    rgb = apply_color_tint(rgb, fg, tint)
     ys, xs = np.where(fg)
     if len(xs) == 0:
         raise RuntimeError(f"Empty foreground after background removal for crop {crop_xywh}")
@@ -193,18 +204,18 @@ def normalize_crop(
 
     resized_rgb = np.array(Image.fromarray(filled_rgb, mode="RGB").resize((nw, nh), Image.Resampling.BOX), dtype=np.uint8)
     mask_u8 = (crop_fg.astype(np.uint8)) * 255
-    resized_mask = np.array(Image.fromarray(mask_u8, mode="L").resize((nw, nh), Image.Resampling.BOX), dtype=np.uint8) >= 84
+    resized_mask = np.array(Image.fromarray(mask_u8, mode="L").resize((nw, nh), Image.Resampling.BOX), dtype=np.uint8) >= 72
 
     out_rgba = np.zeros((th, tw, 4), dtype=np.uint8)
-    out_rgba[:, :, 0] = 255; out_rgba[:, :, 2] = 255
-
+    out_rgba[:, :, 0] = 255
+    out_rgba[:, :, 2] = 255
     ox, oy = (tw - nw) // 2, (th - nh) // 2
     out_rgba[oy : oy + nh, ox : ox + nw, :3][resized_mask] = resized_rgb[resized_mask]
     out_rgba[oy : oy + nh, ox : ox + nw, 3][resized_mask] = 255
     return Image.fromarray(out_rgba, mode="RGBA")
 
 
-def run_batch(assets_dir: str, out_dir: str, entries: List[Dict[str, object]], tolerance: int, tag: str) -> str:
+def run_batch(assets_dir: str, out_dir: str, entries: List[Dict[str, object]], tolerance: int) -> str:
     os.makedirs(out_dir, exist_ok=True)
     cache: Dict[str, Image.Image] = {}
     manifest_out: List[Dict[str, object]] = []
@@ -217,63 +228,33 @@ def run_batch(assets_dir: str, out_dir: str, entries: List[Dict[str, object]], t
         opaque = bool(item.get("opaque", False))
         tint = item.get("tint")
 
-        if src_name == "__procedural__":
-            norm_im = build_procedural_fx_16x16(str(tint or "bullet"))
-        else:
-            src_path = os.path.join(assets_dir, src_name)
-            if src_path not in cache:
-                cache[src_path] = Image.open(src_path)
-            norm_im = normalize_crop(cache[src_path], crop, size, opaque=opaque, tint=str(tint) if tint else None, tolerance=tolerance)  # type: ignore[arg-type]
+        src_path = os.path.join(assets_dir, src_name)
+        if src_path not in cache:
+            cache[src_path] = Image.open(src_path)
+        norm_im = normalize_crop(cache[src_path], crop, size, opaque=opaque, tint=str(tint) if tint else None, tolerance=tolerance)  # type: ignore[arg-type]
 
         out_png = os.path.join(out_dir, f"{name}.png")
         norm_im.save(out_png)
-        manifest_out.append({"name": name, "file": out_png, "width": size[0], "height": size[1], "opaque": opaque, "group": str(item.get("group", name))})
-        print(f"[normalize_ai_sheet] {src_name} -> {out_png} ({size[0]}x{size[1]})")
+        manifest_out.append({
+            "name": name, "file": out_png,
+            "width": size[0], "height": size[1],
+            "opaque": opaque, "group": str(item.get("group", name)),
+        })
 
-    manifest_path = os.path.join(out_dir, f"manifest_{tag}.json")
+    manifest_path = os.path.join(out_dir, "manifest_sprites.json")
     with open(manifest_path, "w", encoding="utf-8") as f:
         json.dump(manifest_out, f, indent=2)
+    print(f"[normalize_ai_sheet] Extracted {len(manifest_out)} sprites -> {manifest_path}")
     return manifest_path
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Normalize AI sprite/tile sheets for Neo Geo 16x16 CROM pipeline.")
+    parser = argparse.ArgumentParser(description="Extract multi-frame Neo Geo sprites from assets_raw/.")
     parser.add_argument("--assets-dir", default="assets_raw")
     parser.add_argument("--out-dir", default="build/assets_norm")
-    parser.add_argument("--preset", choices=("jalon1", "jalon2", "jalon3", "jalon4"), default="jalon4")
-    parser.add_argument("--manifest", default=None)
-    parser.add_argument("--input", default=None)
-    parser.add_argument("--crop", default=None)
-    parser.add_argument("--size", default="32x32")
-    parser.add_argument("--output", default=None)
-    parser.add_argument("--opaque", action="store_true")
     parser.add_argument("--tolerance", type=int, default=24)
     args = parser.parse_args()
-
-    if args.input and args.crop and args.output:
-        cx, cy, cw, ch = (int(v) for v in args.crop.split(","))
-        tw, th = (int(v) for v in args.size.lower().split("x"))
-        res = normalize_crop(Image.open(args.input), (cx, cy, cw, ch), (tw, th), opaque=args.opaque, tolerance=args.tolerance)
-        os.makedirs(os.path.dirname(os.path.abspath(args.output)), exist_ok=True)
-        res.save(args.output)
-        return
-
-    tag = args.preset or "jalon4"
-    if args.manifest:
-        with open(args.manifest, "r", encoding="utf-8") as f:
-            entries = json.load(f)
-        tag = "custom"
-    elif args.preset == "jalon1":
-        entries = JALON1_PRESET
-    elif args.preset == "jalon2":
-        entries = JALON1_PRESET + JALON2_EXTRA
-    elif args.preset == "jalon3":
-        entries = JALON1_PRESET + JALON2_EXTRA + JALON3_EXTRA
-    else:
-        entries = JALON1_PRESET + JALON2_EXTRA + JALON3_EXTRA + JALON4_EXTRA
-
-    manifest_path = run_batch(args.assets_dir, args.out_dir, entries, args.tolerance, tag)
-    print(f"[normalize_ai_sheet] Wrote manifest -> {manifest_path}")
+    run_batch(args.assets_dir, args.out_dir, ALL_SPRITE_PRESETS, args.tolerance)
 
 
 if __name__ == "__main__":

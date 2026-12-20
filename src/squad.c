@@ -1,6 +1,6 @@
 /*
- * squad.c — 5-Hero Playable Roster, Mud Tag-Team Switch, Reserve Regen & Overdrives
- * HUNTER PREDATOR v1.0.0 — Native SNK Neo Geo CDZ Arcade Edition (TATE)
+ * squad.c — Escouade de 5 Commandos, Animations Multi-Frames, Relais Boue & Surcharges
+ * HUNTER PREDATOR — SNK Neo Geo CD / CDZ (4:3 Horizontal 320x224)
  */
 
 #include "squad.h"
@@ -12,13 +12,37 @@
 #include "math_rng.h"
 #include "crom_assets.h"
 
-/* Fixed ROM stats for the 5-commando roster */
 const hero_def_t g_hero_defs[HERO_COUNT] = {
-    { "DUTCH ", 'D', 10u, 560u, 10u, 3u, 900u, 220, 2u, CROM_ID_DUTCH_NORMAL,  CROM_ID_DUTCH_MUD  },
-    { "BLAIN ", 'B', 14u, 480u,  4u, 5u, 600u, 210, 2u, CROM_ID_BLAIN_NORMAL,  CROM_ID_BLAIN_MUD  },
-    { "BILLY ", 'L',  9u, 624u, 18u, 3u, 600u, 145, 2u, CROM_ID_BILLY_NORMAL,  CROM_ID_BILLY_MUD  },
-    { "DILLON", 'I', 10u, 576u,  8u, 3u, 600u, 220, 2u, CROM_ID_DILLON_NORMAL, CROM_ID_DILLON_MUD },
-    { "ANNA  ", 'A',  8u, 592u,  9u, 2u, 600u, 230, 2u, CROM_ID_ANNA_NORMAL,   CROM_ID_ANNA_MUD   },
+    {
+        "DUTCH ", 'D', 10u, 560u, 10u, 3u, 900u, 220, 2u,
+        CROM_ID_DUTCH_DOWN_0, CROM_ID_DUTCH_DOWN_1, CROM_ID_DUTCH_UP_0, CROM_ID_DUTCH_UP_1,
+        CROM_ID_DUTCH_SIDE, CROM_ID_DUTCH_SHOOT_0, CROM_ID_DUTCH_SHOOT_1,
+        CROM_ID_DUTCH_MUD, CROM_ID_DUTCH_PORT, CROM_ID_DUTCH_PORT_MUD
+    },
+    {
+        "BLAIN ", 'B', 14u, 480u,  4u, 5u, 600u, 210, 2u,
+        CROM_ID_BLAIN_DOWN_0, CROM_ID_BLAIN_DOWN_1, CROM_ID_BLAIN_UP_0, CROM_ID_BLAIN_UP_1,
+        CROM_ID_BLAIN_SIDE, CROM_ID_BLAIN_SHOOT_0, CROM_ID_BLAIN_SHOOT_1,
+        CROM_ID_BLAIN_MUD, CROM_ID_BLAIN_PORT, CROM_ID_BLAIN_PORT_MUD
+    },
+    {
+        "BILLY ", 'L',  9u, 624u, 18u, 3u, 600u, 145, 2u,
+        CROM_ID_BILLY_DOWN_0, CROM_ID_BILLY_DOWN_1, CROM_ID_BILLY_UP_0, CROM_ID_BILLY_UP_1,
+        CROM_ID_BILLY_SIDE, CROM_ID_BILLY_SHOOT_0, CROM_ID_BILLY_SHOOT_1,
+        CROM_ID_BILLY_MUD, CROM_ID_BILLY_PORT, CROM_ID_BILLY_PORT_MUD
+    },
+    {
+        "DILLON", 'I', 10u, 576u,  8u, 3u, 600u, 220, 2u,
+        CROM_ID_DILLON_DOWN_0, CROM_ID_DILLON_DOWN_1, CROM_ID_DILLON_UP_0, CROM_ID_DILLON_UP_1,
+        CROM_ID_DILLON_SIDE, CROM_ID_DILLON_SHOOT_0, CROM_ID_DILLON_SHOOT_1,
+        CROM_ID_DILLON_MUD, CROM_ID_DILLON_PORT, CROM_ID_DILLON_PORT_MUD
+    },
+    {
+        "ANNA  ", 'A',  8u, 592u,  9u, 2u, 600u, 230, 2u,
+        CROM_ID_ANNA_DOWN_0, CROM_ID_ANNA_DOWN_1, CROM_ID_ANNA_UP_0, CROM_ID_ANNA_UP_1,
+        CROM_ID_ANNA_SIDE, CROM_ID_ANNA_SHOOT_0, CROM_ID_ANNA_SHOOT_1,
+        CROM_ID_ANNA_MUD, CROM_ID_ANNA_PORT, CROM_ID_ANNA_PORT_MUD
+    },
 };
 
 static squad_state_t g_squad;
@@ -48,7 +72,6 @@ void squad_init(void) {
 }
 
 void squad_prepare_next_loop(void) {
-    /* Preserve surviving heroes, HP (+2 breather heal), and Overdrive into Loop +1! */
     squad_heal_all_living(2u);
     g_squad.ovr_timer = 0u;
     g_squad.thermal_flash_timer = 0u;
@@ -57,7 +80,7 @@ void squad_prepare_next_loop(void) {
     g_squad.post_mud_timer = 0u;
     g_squad.banner_timer = 0u;
     g_squad.banner_kind = 0u;
-    g_total_kills = 0u; /* Reset per-loop Crater early Boss threshold */
+    g_total_kills = 0u;
 }
 
 static s8 find_next_living_hero(u8 from_idx) {
@@ -83,7 +106,7 @@ u8 squad_try_mud_switch(s16 px, s16 py) {
 
     g_squad.active_idx = (u8)next_idx;
     g_squad.switch_cooldown = SWITCH_COOLDOWN_F;
-    g_squad.mud_wave_timer = 14u;
+    g_squad.mud_wave_timer = 18u;
     g_squad.ovr_timer = 0u;
     g_squad.dutch_burst_cnt = 0u;
     g_squad.anna_flare_timer = 0u;
@@ -120,11 +143,11 @@ u8 squad_try_overdrive(s16 px, s16 py) {
     if (g_squad.overdrive < OVERDRIVE_MAX || g_squad.alive_count == 0u) return 0u;
 
     g_squad.overdrive = 0u;
-    g_squad.thermal_flash_timer = 8u;
+    g_squad.thermal_flash_timer = 10u;
     g_squad.ovr_angle32 = 0u;
     squad_set_banner(4u, 65u);
     sound_play_sfx(SND_SFX_LOG_EXPLODE);
-    enemies_reveal_all_onscreen(300u, 0u);
+    enemies_reveal_all_onscreen(300u, 15u);
 
     hero = g_squad.active_idx;
     if (hero == HERO_DUTCH) {
@@ -169,7 +192,6 @@ void squad_tick(u8 is_muddy, u8 was_muddy, s16 px, s16 py) {
         }
     }
 
-    /* Combo x1..x8 expires after 270f (4.5s), frozen during Perfect Dodge slow-mo */
     if (g_squad.combo > 1u && enemies_get_slowmo() == 0u) {
         if (g_squad.combo_timer > 0u) g_squad.combo_timer--;
         else                          g_squad.combo = 1u;
@@ -177,7 +199,10 @@ void squad_tick(u8 is_muddy, u8 was_muddy, s16 px, s16 py) {
 
     if (g_squad.active_idx == HERO_BILLY && g_squad.machete_cd == 0u) {
         u8 mult = squad_get_damage_mult(is_muddy);
-        if (enemies_melee_cleave(px, py, 34, (u8)(3u * mult), 1u) != 0u) g_squad.machete_cd = 15u;
+        if (enemies_melee_cleave(px, py, 34, (u8)(3u * mult), 1u) != 0u) {
+            g_squad.machete_cd = 15u;
+            player_notify_shot(0);
+        }
     }
 
     if (g_squad.active_idx == HERO_ANNA) {
@@ -211,7 +236,7 @@ u8 squad_take_damage(u8 dmg, s16 px, s16 py) {
         s8 next_idx = find_next_living_hero(cur);
         if (next_idx >= 0) {
             g_squad.active_idx = (u8)next_idx;
-            g_squad.mud_wave_timer = 16u;
+            g_squad.mud_wave_timer = 18u;
             enemies_repel_radius(px, py, 56, 0u);
             player_grant_invuln(60u);
             sound_play_sfx(SND_SFX_MUD_SWITCH);
@@ -257,7 +282,6 @@ void squad_register_kill_ex(u16 base_pts, u8 is_counter_kill, u8 is_trap) {
     }
     if (g_squad.combo < 8u) g_squad.combo++;
     g_squad.combo_timer = 270u;
-    /* Unified v1.0.0 formula: points = base * combo * loop_mult (+50% if Trap Master) */
     player_add_score32(rpg_calc_score(pts, g_squad.combo, is_trap));
     squad_add_overdrive((is_counter_kill != 0u || is_trap != 0u) ? 20u : 9u);
 }

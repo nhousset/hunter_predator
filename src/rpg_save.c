@@ -1,23 +1,20 @@
 /*
- * rpg_save.c — Neo Geo CD 8 KiB Backup RAM (0x800000 / BIOSF_CRDACCESS), 3x3 QG & Loops
- * HUNTER PREDATOR v1.0.0 — Native SNK Neo Geo CDZ Arcade Edition (TATE)
+ * rpg_save.c — Sauvegarde Interne Neo Geo CD 8 Ko (0x800000 / BIOSF_CRDACCESS), QG 3x3 & Boucles
+ * HUNTER PREDATOR — SNK Neo Geo CD / CDZ (4:3 Horizontal 320x224, 100% Français)
  */
 
-#include <ngdevkit/neogeo.h>
-#include <ngdevkit/memory-card.h>
 #include "rpg_save.h"
 #include "squad.h"
 #include "math_rng.h"
 #include "sound.h"
 
-/* SNK Neo Geo CD internal 8 KiB Backup RAM (odd bytes 0x800001..0x803FFF) */
 #define NEOCD_BRAM_HDR_ODD  0x800041u
 #define NEOCD_BRAM_RAW_ODD  0x803E01u
 #define NEOCD_CARD_FCB_BCD  0x0202u
 #define NEOCD_CARD_BYTES    128u
 
 static u8         g_mc_buf[NEOCD_CARD_BYTES];
-static u8         g_cd_save_mode; /* 0:RAM session, 1:BIOSF_CRDACCESS 8K, 2:Direct 8K BRAM */
+static u8         g_cd_save_mode;
 static SaveData   g_save;
 static run_meta_t g_run;
 static u8         g_ap_shot_counter;
@@ -25,25 +22,28 @@ static u8         g_ap_shot_counter;
 static const u16 k_tier_costs[3] = { 12u, 25u, 40u };
 
 static const char *const k_skill_titles[SKILL_COUNT] = {
-    "1.PEAU DE BOUE  ", "2.ROULADE CMD   ", "3.SANG FROID    ",
-    "1.CHARGEUR ETND ", "2.BALLES PERFO  ", "3.REFROIDISSEUR ",
-    "1.SAPEUR RAPIDE ", "2.REFLEXE LASER ", "3.MAITRE PIEGES "
+    "1. PEAU DE BOUE         ", "2. ROULADE COMMANDO     ", "3. SANG-FROID           ",
+    "1. CHARGEUR ÉTENDU      ", "2. BALLES PERFORANTES   ", "3. REFROIDISSEMENT      ",
+    "1. SAPEUR               ", "2. RÉFLEXE LASER        ", "3. MAÎTRE DES PIÈGES    "
 };
 
 static const char *const k_skill_descs[SKILL_COUNT] = {
-    "BOUE DURE +3 SEC    ", "DASH +6F INVINCIBLE ", "EAU LAVE EN 2.0 SEC ",
-    "CADENCE TIR +20%    ", "1 TIR/4 BRISE CAMOU ", "CHALEUR TIR -25%    ",
-    "REARM PIEGES 2X VITE", "DELAI LOCK +20%     ", "PIEGES X2 DMG/+50%PT"
+    "DURÉE DU CAMOUFLAGE BOUE +3 SEC ", "ROULADE +6 FRAMES D'INVINCIBILITÉ",
+    "L'EAU LAVE LA BOUE APRÈS 2.0 SEC", "CADENCE DE TIR AUTOMATIQUE +20% ",
+    "1 TIR SUR 4 BRISE LE CAMOUFLAGE ", "CHALEUR GÉNÉRÉE PAR RAFALE -25% ",
+    "PIÈGES RÉARMÉS 2X PLUS VITE     ", "DÉLAI DU VERROUILLAGE LASER +20%",
+    "DÉGÂTS DES PIÈGES X2 & SCORE +50"
 };
 
 static const char *const k_card_titles[DROP_CARD_COUNT] = {
-    "INCENDIARY AMMO ", "SWAMP BOOTS     ", "MOTION TRACKER  ",
-    "REINFORCED ROPE ", "MEDEVAC RATION  "
+    "MUNITIONS INCENDIAIRES", "BOTTES DE MARAIS      ", "DÉTECTEUR THERMIQUE   ",
+    "POULIES RENFORCÉES    ", "RATION MÉDICALE       "
 };
 
 static const char *const k_card_descs[DROP_CARD_COUNT] = {
-    "+1 DMG + BLAST AOE  ", "+15% SPD +2S MUD    ", "+36 RANGE + RADAR   ",
-    "-35% TRAP CD +30 OVR", "+4 HP/REVIVE +50 OVR"
+    "+1 DÉGÂT BALLE & ZONE D'EXPLOSION ", "VITESSE +15% & DURÉE BOUE +2 SEC  ",
+    "PORTÉE TIR +36PX & RADAR PROXIMITÉ", "RECHARGE PIÈGES -35% & +30% SURCH.",
+    "SOIN +4 PV / RÉANIME 1 K.O. +50%  "
 };
 
 static u16 compute_save_crc16(const SaveData *sv) {
@@ -84,9 +84,9 @@ static void load_default_save(void) {
 }
 
 static u8 neocd_bram_is_bios_formatted(void) {
-    return (u8)(*(const volatile u8 *)(NEOCD_BRAM_HDR_ODD + 0u) == (u8)'N' &&
-                *(const volatile u8 *)(NEOCD_BRAM_HDR_ODD + 2u) == (u8)'E' &&
-                *(const volatile u8 *)(NEOCD_BRAM_HDR_ODD + 4u) == (u8)'O');
+    return (u8)(*(const vu8 *)(NEOCD_BRAM_HDR_ODD + 0u) == (u8)'N' &&
+                *(const vu8 *)(NEOCD_BRAM_HDR_ODD + 2u) == (u8)'E' &&
+                *(const vu8 *)(NEOCD_BRAM_HDR_ODD + 4u) == (u8)'O');
 }
 
 static void neocd_run_card_cmd(u8 cmd) {
@@ -95,11 +95,11 @@ static void neocd_run_card_cmd(u8 cmd) {
     bios_card_sub = 0u;
     bios_card_size = NEOCD_CARD_BYTES;
     bios_card_start = (u32)g_mc_buf;
-    bios_card();
+    neocd_bios_card();
 }
 
 const char *rpg_get_storage_label(void) {
-    return (g_cd_save_mode != 0u) ? "NEOCD BRAM 8K ACTIVE " : "NEOCD RAM SESSION RDY";
+    return (g_cd_save_mode != 0u) ? "MÉMOIRE INTERNE CD 8KO ACTIVE" : "SAUVEGARDE RAM SESSION PRÊTE";
 }
 
 void rpg_save_flush(void) {
@@ -117,9 +117,9 @@ void rpg_save_flush(void) {
         neocd_run_card_cmd(MC_CMD_SAVE_DATA);
     } else if (!neocd_bram_is_bios_formatted()) {
         for (i = 0u; i < (u16)sizeof(SaveData); i++) {
-            *(volatile u8 *)(NEOCD_BRAM_RAW_ODD + ((u32)i << 1)) = src[i];
+            *(vu8 *)(NEOCD_BRAM_RAW_ODD + ((u32)i << 1)) = src[i];
         }
-        g_cd_save_mode = (*(const volatile u8 *)NEOCD_BRAM_RAW_ODD == src[0]) ? 2u : 0u;
+        g_cd_save_mode = (*(const vu8 *)NEOCD_BRAM_RAW_ODD == src[0]) ? 2u : 0u;
     }
 }
 
@@ -146,7 +146,7 @@ void rpg_save_init(void) {
         }
     } else if (!neocd_bram_is_bios_formatted()) {
         for (i = 0u; i < (u16)sizeof(SaveData); i++) {
-            dst[i] = *(const volatile u8 *)(NEOCD_BRAM_RAW_ODD + ((u32)i << 1));
+            dst[i] = *(const vu8 *)(NEOCD_BRAM_RAW_ODD + ((u32)i << 1));
         }
         if (cand.magic == SAVE_MAGIC_HP && cand.crc16 == compute_save_crc16(&cand)) {
             g_cd_save_mode = 2u;
@@ -164,7 +164,6 @@ void rpg_save_init(void) {
 static u8 calc_loop_mult(u8 loop_num) {
     if (loop_num <= 1u) return 1u;
     if (loop_num == 2u) return 2u;
-    /* Loop 3 -> x4, Loop 4 -> x6, Loop 5 -> x8, Loop 6 -> x10... */
     return (u8)((loop_num - 1u) << 1);
 }
 
@@ -172,7 +171,7 @@ void rpg_start_run(u8 difficulty) {
     u8 i;
     if (difficulty > DIFF_PREDATOR) difficulty = DIFF_PREDATOR;
     g_run.difficulty = difficulty;
-    g_run.current_loop = (u8)(difficulty + 1u); /* Recruit=L1, Commando=L2, Predator=L3 */
+    g_run.current_loop = (u8)(difficulty + 1u);
     g_run.loop_mult = calc_loop_mult(g_run.current_loop);
     g_run.true_ending_seen = 0u;
     for (i = 0u; i < DROP_CARD_COUNT; i++) g_run.cards[i] = 0u;
@@ -193,7 +192,6 @@ void rpg_advance_next_loop(void) {
 }
 
 void rpg_queue_card_draft(void) {
-    /* Pick 3 distinct cards using LFSR without modulo */
     static const u8 k_triplets[8][3] = {
         { 0u, 1u, 2u }, { 0u, 2u, 4u }, { 1u, 3u, 4u }, { 0u, 3u, 4u },
         { 1u, 2u, 3u }, { 0u, 1u, 4u }, { 2u, 3u, 4u }, { 0u, 1u, 3u }
@@ -249,7 +247,6 @@ u8 rpg_has_skill(u8 skill_id) {
 }
 
 u16 rpg_get_skill_cost(u8 skill_id) {
-    /* Tier inside 3-skill branch without modulo: 0..2, 3..5, 6..8 */
     u8 tier = (skill_id >= 6u) ? (u8)(skill_id - 6u) : ((skill_id >= 3u) ? (u8)(skill_id - 3u) : skill_id);
     return (tier < 3u) ? k_tier_costs[tier] : 99u;
 }
@@ -280,9 +277,7 @@ const char *rpg_get_card_desc(u8 id)   { return (id < DROP_CARD_COUNT) ? k_card_
 
 u32 rpg_calc_score(u32 base_pts, u8 combo, u8 is_trap) {
     u32 pts = base_pts;
-    if (is_trap != 0u && rpg_has_skill(SKILL_TRAP_MASTER) != 0u) {
-        pts += (pts >> 1); /* +50% Trap-Kill score */
-    }
+    if (is_trap != 0u && rpg_has_skill(SKILL_TRAP_MASTER) != 0u) pts += (pts >> 1);
     if (combo == 0u) combo = 1u;
     return pts * (u32)combo * (u32)g_run.loop_mult;
 }

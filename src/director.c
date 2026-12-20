@@ -1,6 +1,6 @@
 /*
- * director.c — 10-Minute Loop Timeline, Elder Predator Crater Boss & 20s Chopper Sprint
- * HUNTER PREDATOR v1.0.0 — Native SNK Neo Geo CDZ Arcade Edition (TATE)
+ * director.c — Timeline 10 Minutes, Musiques CD-DA par Phase, Chef Predator & Sprint Hélico
+ * HUNTER PREDATOR — SNK Neo Geo CD / CDZ (4:3 Horizontal 320x224)
  */
 
 #include "director.h"
@@ -13,7 +13,7 @@
 #include "rpg_save.h"
 #include "sound.h"
 #include "math_rng.h"
-#include "tate_video.h"
+#include "video.h"
 #include "crom_assets.h"
 
 #define CRATER_BOSS_SPAWN_X     464
@@ -24,7 +24,8 @@
 typedef struct {
     s32 x_fp, y_fp, leap_vx, leap_vy;
     u16 decloak_timer;
-    u8  attack_cd, leap_timer, stun_timer, hit_flash, tick;
+    s8  facing_x;
+    u8  attack_cd, leap_timer, stun_timer, log_pinned_timer, hit_flash, tick;
 } elder_boss_t;
 
 static director_state_t g_dir;
@@ -37,7 +38,6 @@ static const s16 g_drop_sites[4][2] = {
     { 464, 496 }, { 184, 400 }, { 560, 320 }, { 384, 688 }
 };
 
-/* Division-free hp (0..240) -> percentage (0..100): (hp * 107) >> 8 */
 static u8 calc_boss_hp_pct(u8 hp) {
     u16 pct = (u16)(((u16)hp * 107u) >> 8);
     return (pct > 100u) ? 100u : (u8)pct;
@@ -47,7 +47,7 @@ static void start_chopper_self_destruct(void) {
     if (g_dir.phase >= DIR_PHASE_CHOPPER) return;
     g_dir.phase = DIR_PHASE_CHOPPER;
     g_dir.boss_active = 0u;
-    g_dir.loop_frames = 1200u; /* Force strictly 00:20 (1200f) */
+    g_dir.loop_frames = 1200u;
     g_dir.rem_min = 0u;
     g_dir.rem_sec = 20u;
     g_dir.fps_tick = 60u;
@@ -55,7 +55,7 @@ static void start_chopper_self_destruct(void) {
 
     map_poi_activate_chopper(CHOPPER_LZ_WORLD_X, CHOPPER_LZ_WORLD_Y);
     traps_trigger_impact(TRAP_HITSTOP_FRAMES, 14u);
-    sound_play_bgm(SND_BGM_BOSS_CHOPPER);
+    sound_play_bgm(BGM_BOSS);
     sound_play_sfx(SND_SFX_CHOPPER_SIREN);
     squad_set_banner(9u, 120u);
 }
@@ -71,13 +71,15 @@ static void spawn_elder_predator(void) {
     g_boss.x_fp = PX_TO_FP(CRATER_BOSS_SPAWN_X);
     g_boss.y_fp = PX_TO_FP(CRATER_BOSS_SPAWN_Y);
     g_boss.leap_vx = 0; g_boss.leap_vy = 0;
+    g_boss.facing_x = 1;
     g_boss.decloak_timer = 90u;
     g_boss.attack_cd = 45u;
     g_boss.leap_timer = 0u; g_boss.stun_timer = 0u;
+    g_boss.log_pinned_timer = 0u;
     g_boss.hit_flash = 0u;  g_boss.tick = 0u;
 
     traps_trigger_impact(0u, 12u);
-    sound_play_bgm(SND_BGM_BOSS_CHOPPER);
+    sound_play_bgm(BGM_BOSS);
     sound_play_sfx(SND_SFX_PREDATOR_CLICK);
     squad_set_banner(10u, 90u);
 }
@@ -130,13 +132,15 @@ static void update_elder_boss(const player_t *pl) {
     s32 vx = 0, vy = 0, ux, uy;
 
     g_boss.tick++;
-    if (g_boss.hit_flash > 0u)     g_boss.hit_flash--;
-    if (g_boss.decloak_timer > 0u) g_boss.decloak_timer--;
-    if (g_boss.stun_timer > 0u)    { g_boss.stun_timer--; return; }
-    if (g_boss.attack_cd > 0u)     g_boss.attack_cd--;
+    if (g_boss.hit_flash > 0u)        g_boss.hit_flash--;
+    if (g_boss.decloak_timer > 0u)    g_boss.decloak_timer--;
+    if (g_boss.log_pinned_timer > 0u) g_boss.log_pinned_timer--;
+    if (g_boss.stun_timer > 0u)       { g_boss.stun_timer--; return; }
+    if (g_boss.attack_cd > 0u)        g_boss.attack_cd--;
 
     bx = FP_TO_PX(g_boss.x_fp); by = FP_TO_PX(g_boss.y_fp);
     dx = (s16)(pl->px - bx);    dy = (s16)(pl->py - by);
+    if (dx < -6) g_boss.facing_x = -1; else if (dx > 6) g_boss.facing_x = 1;
     dist_m = manhattan16(dx, dy);
     math_unit_vec_fp(dx, dy, &ux, &uy);
 
@@ -185,9 +189,8 @@ void director_update(u8 chopper_extracted) {
         u16 sec_left = (u16)((u16)g_dir.rem_min * 60u + (u16)g_dir.rem_sec);
         g_dir.phase = DIR_PHASE_VICTORY;
         g_dir.extraction_bonus = sec_left;
-        /* Extraction Speed Bonus: +1500 pts / sec * loop_mult */
         player_add_score32(rpg_calc_score((u32)sec_left * 1500u, 1u, 0u));
-        sound_play_bgm(SND_BGM_VICTORY);
+        sound_play_bgm(BGM_MENU);
         return;
     }
 
@@ -227,6 +230,7 @@ void director_update(u8 chopper_extracted) {
         squad_set_banner(12u, 70u);
     } else if (g_dir.phase == DIR_PHASE_CONTACT && g_dir.loop_frames <= 18000u) {
         g_dir.phase = DIR_PHASE_NIGHTFALL;
+        sound_play_bgm(BGM_NIGHT);
     } else if (g_dir.phase == DIR_PHASE_NIGHTFALL && g_dir.loop_frames <= 9000u) {
         g_dir.phase = DIR_PHASE_MAX_HUNT;
     }
@@ -247,8 +251,8 @@ void director_update(u8 chopper_extracted) {
         if (g_nuke_fx_tick >= 40u) {
             u8 r = rng_u8();
             g_nuke_fx_tick = 0u;
-            g_nuke_fx_x = (s16)(pl->cam_x + 24 + (s16)(r & 127u));
-            g_nuke_fx_y = (s16)(pl->cam_y + 48 + (s16)((r >> 1) & 127u));
+            g_nuke_fx_x = (s16)(pl->cam_x + 48 + (s16)(r & 127u));
+            g_nuke_fx_y = (s16)(pl->cam_y + 36 + (s16)((r >> 1) & 127u));
             traps_trigger_impact(0u, 6u);
             sound_play_sfx(SND_SFX_CHOPPER_SIREN);
         }
@@ -260,16 +264,26 @@ void director_render(s16 cam_x, s16 cam_y) {
         s16 sx = (s16)(FP_TO_PX(g_boss.x_fp) - cam_x - 24);
         s16 sy = (s16)(FP_TO_PX(g_boss.y_fp) - cam_y - 24);
         u8 pal = (g_boss.hit_flash > 0u) ? 34u : 0u;
-        u8 sprite = (g_dir.boss_unmasked != 0u) ? CROM_ID_ELDER_P2 : CROM_ID_ELDER_P1;
+        u8 alt = (u8)((g_boss.tick >> 3) & 1u);
+        u16 sprite;
 
-        if (g_dir.boss_unmasked == 0u && g_boss.decloak_timer == 0u && g_boss.hit_flash == 0u) {
+        if (g_boss.log_pinned_timer > 0u) {
+            sprite = CROM_ID_ELDER_CRUSHED;
+        } else if (g_dir.boss_unmasked != 0u) {
+            sprite = (alt != 0u || g_boss.leap_timer > 0u) ? CROM_ID_ELDER_P2_1 : CROM_ID_ELDER_P2_0;
+        } else {
+            sprite = (alt != 0u) ? CROM_ID_ELDER_P1_1 : CROM_ID_ELDER_P1_0;
+        }
+
+        if (g_dir.boss_unmasked == 0u && g_boss.decloak_timer == 0u &&
+            g_boss.hit_flash == 0u && g_boss.log_pinned_timer == 0u) {
             if ((g_boss.tick & 1u) != 0u) return;
             pal = 36u;
         }
-        (void)tate_video_draw_asset(sprite, sx, sy, pal);
+        (void)video_draw_asset_ex(sprite, sx, sy, pal, (u8)(g_boss.facing_x < 0));
     } else if (g_dir.phase == DIR_PHASE_CHOPPER && g_nuke_fx_tick < 14u) {
-        (void)tate_video_draw_asset(CROM_ID_FX_GRENADE, (s16)(g_nuke_fx_x - cam_x),
-                                    (s16)(g_nuke_fx_y - cam_y), 0u);
+        (void)video_draw_asset(CROM_ID_FX_GRENADE, (s16)(g_nuke_fx_x - cam_x),
+                               (s16)(g_nuke_fx_y - cam_y), 0u);
     }
 }
 
@@ -315,10 +329,11 @@ u8 director_damage_boss_aoe(s16 cx, s16 cy, s16 radius_m, u8 dmg, u16 decloak_f)
     return 1u;
 }
 
-u8 director_damage_boss_box(s16 cx, s16 cy, s16 half_w, s16 half_h, u8 trap_dmg, u8 stun_f) {
+u8 director_damage_boss_box(s16 cx, s16 cy, s16 half_w, s16 half_h, u8 trap_dmg, u8 stun_f, u8 is_log) {
     if (g_dir.boss_active == 0u) return 0u;
     if (iabs16((s16)(FP_TO_PX(g_boss.x_fp) - cx)) <= (s16)(half_w + 14) &&
         iabs16((s16)(FP_TO_PX(g_boss.y_fp) - cy)) <= (s16)(half_h + 14)) {
+        if (is_log != 0u) g_boss.log_pinned_timer = stun_f;
         apply_boss_damage(trap_dmg, 300u, stun_f);
         player_add_score32(rpg_calc_score(2500u, squad_get()->combo, 1u));
         return 1u;

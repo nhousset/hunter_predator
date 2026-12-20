@@ -1,12 +1,12 @@
 /*
- * player.h — 8.8 Fixed-Point Player Physics, Camera, Mud/Water, Dash & Squad Link
- * HUNTER PREDATOR v1.0.0 — Native SNK Neo Geo CDZ Arcade Edition (TATE)
+ * player.h — Physique 8.8, Caméra 320x224, Boue/Eau, Roulade & Animateur Multi-Frames
+ * HUNTER PREDATOR — SNK Neo Geo CD / CDZ (4:3 Horizontal 320x224)
  */
 
 #ifndef HUNTER_PLAYER_H
 #define HUNTER_PLAYER_H
 
-#include <ngdevkit/types.h>
+#include "neogeo_hw.h"
 #include "input.h"
 
 #define FP_SHIFT                8
@@ -14,11 +14,11 @@
 #define PX_TO_FP(px)            ((s32)(px) << FP_SHIFT)
 #define FP_TO_PX(fp)            ((s16)((fp) >> FP_SHIFT))
 
-#define PLAYER_SPEED_FOCUS      384     /* 1.50 px/frame (Button A silent/magnet mode) */
-#define PLAYER_SPEED_DASH       1152    /* 4.50 px/frame (Button B Mud Dash roll) */
+#define PLAYER_SPEED_FOCUS      384
+#define PLAYER_SPEED_DASH       1152
 
-#define MUD_DASH_FRAMES         15u     /* 15 invincibility + burst frames */
-#define MUD_DASH_COOLDOWN       22u     /* Post-dash recovery frames */
+#define MUD_DASH_FRAMES         15u
+#define MUD_DASH_COOLDOWN       22u
 #define HEAT_MAX                100u
 
 typedef struct {
@@ -32,16 +32,22 @@ typedef struct {
     s8  facing_dy;
     s8  dash_dx;
     s8  dash_dy;
-    u8  dash_timer;         /* >0 while Mud Dash roll is active */
+    u8  is_moving;
+    u8  anim_tick;
+    u8  shoot_anim_timer;
+    s8  shoot_dir_x;
+    u8  shoot_alt;
+    u8  ambush_boost_timer;
+    u8  dash_timer;
     u8  dash_cooldown;
-    u8  invuln_timer;       /* Post-hit / KO relay / Overdrive invulnerability frames */
-    u8  is_muddy;           /* 1 while covered in mud (thermal signature = 0) */
-    u16 mud_timer;          /* Remaining mud frames (900 for Dutch, 600 others) */
+    u8  invuln_timer;
+    u8  is_muddy;
+    u16 mud_timer;
     u8  terrain_under_feet;
-    u8  silent_magnet_mode; /* 1 while Button A is held */
-    u8  heat;               /* Thermal Signature 0..100% */
+    u8  silent_magnet_mode;
+    u8  heat;
     u8  cool_tick;
-    u8  water_wash_tick;    /* Sang Froid skill: 0..120 frames in water before mud washes */
+    u8  water_wash_tick;
     u32 score;
     u16 dog_tags;
 } player_t;
@@ -49,6 +55,7 @@ typedef struct {
 void player_init(s16 spawn_px, s16 spawn_py);
 void player_redeploy_next_loop(s16 spawn_px, s16 spawn_py);
 void player_update(const arcade_input_t *in);
+void player_notify_shot(s8 target_dir_x);
 void player_add_heat(u8 amount);
 void player_add_score(u16 pts);
 void player_add_score32(u32 pts);

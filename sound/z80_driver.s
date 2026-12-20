@@ -1,11 +1,10 @@
 ;;; ============================================================================
-;;; z80_driver.s — Custom Neo Geo CD Z80 / YM2610 Sound Driver (FM + SSG + ADPCM-A)
-;;; HUNTER PREDATOR v1.0.0 — Native SNK Neo Geo CDZ Arcade Edition (TATE)
+;;; z80_driver.s — Custom Neo Geo CD Z80 / YM2610 Sound Driver (ADPCM-A SFX + FM/SSG)
+;;; HUNTER PREDATOR — SNK Neo Geo CD / CDZ (4:3 Horizontal 320x224)
 ;;; ============================================================================
 
         .module hunter_z80
-        .include "nullsound/ports.inc"
-        .include "nullsound/ym2610.inc"
+        .include "neogeo_z80.inc"
         .include "vrom_sfx.inc"
 
         .equ    FIFO_BUF,       0xF800  ; 16-byte ring buffer

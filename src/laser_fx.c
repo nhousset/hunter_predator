@@ -1,6 +1,6 @@
 /*
- * laser_fx.c — Predator 3-Dot Triangle Laser FX, Perfect Dodge, Trap-Kills & Hit Queries
- * HUNTER PREDATOR v1.0.0 — Native SNK Neo Geo CDZ Arcade Edition (TATE)
+ * laser_fx.c — Visée Laser Triangle 3 Points, Esquive Parfaite, Trap-Kills & Collisions
+ * HUNTER PREDATOR — SNK Neo Geo CD / CDZ (4:3 Horizontal 320x224)
  */
 
 #include "enemies_priv.h"
@@ -11,7 +11,7 @@
 #include "map_poi.h"
 #include "sound.h"
 #include "math_rng.h"
-#include "tate_video.h"
+#include "video.h"
 #include "crom_assets.h"
 
 void laser_fx_draw_predator_triangle(u8 lock_timer, s16 cam_x, s16 cam_y) {
@@ -27,7 +27,7 @@ void laser_fx_draw_predator_triangle(u8 lock_timer, s16 cam_x, s16 cam_y) {
         u8 a = (u8)((base_ang + tri_offs[v]) & 31u);
         s16 lx = (s16)(px_s + ((g_cos32[a] * rad) >> 8));
         s16 ly = (s16)(py_s + ((g_sin32[a] * rad) >> 8));
-        (void)tate_video_draw_asset(CROM_ID_FX_LASER_DOT, lx, ly, 0u);
+        (void)video_draw_asset(CROM_ID_FX_LASER_DOT, lx, ly, 0u);
     }
 }
 
@@ -85,7 +85,6 @@ void enemies_find_auto_targets(s16 px, s16 py, s16 max_range_m, s8 *out_idx1, s8
         }
     }
 
-    /* Include uncloaked / unmasked Elder Predator Boss in Manhattan auto-aim! */
     if (director_get_boss_auto_target(&bx, &by) != 0u) {
         s16 bdist = manhattan16((s16)(bx - px), (s16)(by - py));
         if (bdist <= max_range_m) {
@@ -214,8 +213,8 @@ void enemies_reveal_all_onscreen(u16 decloak_frames, u8 stun_frames) {
         s16 ex, ey;
         if (e->active == 0u) continue;
         ex = FP_TO_PX(e->x_fp); ey = FP_TO_PX(e->y_fp);
-        if (ex >= pl->cam_x - 24 && ex <= pl->cam_x + TATE_WIDTH + 24 &&
-            ey >= pl->cam_y - 24 && ey <= pl->cam_y + TATE_HEIGHT + 24) {
+        if (ex >= pl->cam_x - 24 && ex <= pl->cam_x + SCREEN_W + 24 &&
+            ey >= pl->cam_y - 24 && ey <= pl->cam_y + SCREEN_H + 24) {
             if (e->kind == ENEMY_PREDATOR_SCOUT && e->decloak_timer < decloak_frames) {
                 e->decloak_timer = decloak_frames;
             }

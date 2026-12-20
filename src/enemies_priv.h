@@ -1,6 +1,6 @@
 /*
- * enemies_priv.h — Shared internal pool structs between enemies.c and laser_fx.c
- * HUNTER PREDATOR v1.0.0 — Native SNK Neo Geo CDZ Arcade Edition (TATE)
+ * enemies_priv.h — Structures internes partagées entre enemies.c et laser_fx.c
+ * HUNTER PREDATOR — SNK Neo Geo CD / CDZ (4:3 Horizontal 320x224)
  */
 
 #ifndef HUNTER_ENEMIES_PRIV_H
@@ -11,7 +11,8 @@
 typedef struct {
     s32 x_fp, y_fp;
     s8  wander_dx, wander_dy;
-    u8  wander_timer;
+    s8  facing_x;
+    u8  wander_timer, shoot_flash, anim_phase;
     u8  kind, state, hp, is_elite, active;
     u8  attack_cd, lock_timer, hit_flash, stun_timer;
     u16 decloak_timer;

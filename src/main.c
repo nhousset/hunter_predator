@@ -1,33 +1,10 @@
 /*
- * main.c — v1.0.0 Main Loop (Title/Attract, Neo Geo CD 8K BRAM, Endless Loops, Z80 YM2610 Audio)
- * HUNTER PREDATOR v1.0.0 — Native SNK Neo Geo CDZ Arcade Edition (TATE)
+ * main.c — Boucle Principale 60 Hz (4:3 Horizontal 320x224, CD-DA, Boucles Infinies, BRAM 8 Ko)
+ * HUNTER PREDATOR — SNK Neo Geo CD / CDZ (4:3 Horizontal 320x224, 100% Français)
  */
 
-#include <ngdevkit/neogeo.h>
-
-#define DIP_TIME_OPTS_jp(opt)
-#define DIP_INT_OPTS_jp(opt)
-#define DIP_ENUM_OPTS_jp(opt) \
-    opt(0, "DIFFICULTY", ("RECRUIT L1", "COMMANDO L2", "PREDATOR L3"), 0) \
-    opt(1, "TATE MODE",  ("90 CCW CAB", "90 CW CAB"), 0)
-
-#define DIP_TIME_OPTS_us(opt) DIP_TIME_OPTS_jp(opt)
-#define DIP_INT_OPTS_us(opt)  DIP_INT_OPTS_jp(opt)
-#define DIP_ENUM_OPTS_us(opt) DIP_ENUM_OPTS_jp(opt)
-
-#define DIP_TIME_OPTS_eu(opt) DIP_TIME_OPTS_jp(opt)
-#define DIP_INT_OPTS_eu(opt)  DIP_INT_OPTS_jp(opt)
-#define DIP_ENUM_OPTS_eu(opt) DIP_ENUM_OPTS_jp(opt)
-
-#include <ngdevkit/soft-dip.h>
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Woverride-init"
-GENERATE_DIP(jp, "HUNTER PREDATOR");
-GENERATE_DIP(us, "HUNTER PREDATOR");
-GENERATE_DIP(eu, "HUNTER PREDATOR");
-#pragma GCC diagnostic pop
-
-#include "tate_video.h"
+#include "neogeo_hw.h"
+#include "video.h"
 #include "fix_hud.h"
 #include "input.h"
 #include "math_rng.h"
@@ -41,6 +18,30 @@ GENERATE_DIP(eu, "HUNTER PREDATOR");
 #include "player.h"
 #include "weapons.h"
 #include "enemies.h"
+
+/* Official SNK Neo Geo CD Software DIP tables (JP / US / EU) in French (4:3 320x224) */
+typedef struct __attribute__((packed)) {
+    char game_name[16];
+    u16  time_special[2];
+    u8   count_special[2];
+    u8   enum_special[10];
+    char opt_strings[7][12];
+} hunter_soft_dip_t;
+
+#define HUNTER_DIP_INIT { \
+    "HUNTER PREDATOR ", \
+    { 0xFFFFu, 0xFFFFu }, \
+    { 0xFFu, 0xFFu }, \
+    { 0x03u, 0x02u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u }, \
+    { \
+        "DIFFICULTE  ", "RECRUE B1   ", "COMMANDO B2 ", "PREDATEUR B3", \
+        "AUDIO CD-DA ", "ACTIF       ", "MUET        " \
+    } \
+}
+
+const hunter_soft_dip_t __attribute__((section(".text.softdip"), used)) dip_jp_rom = HUNTER_DIP_INIT;
+const hunter_soft_dip_t __attribute__((section(".text.softdip"), used)) dip_us_rom = HUNTER_DIP_INIT;
+const hunter_soft_dip_t __attribute__((section(".text.softdip"), used)) dip_eu_rom = HUNTER_DIP_INIT;
 
 #define SPAWN_WORLD_X   464
 #define SPAWN_WORLD_Y   640
@@ -68,7 +69,6 @@ static void start_fresh_deployment(void) {
 }
 
 static void start_endless_next_loop(void) {
-    /* Preserve cumulative score, Dog Tags, surviving Squad & all Drop Card buffs! */
     squad_prepare_next_loop();
     player_redeploy_next_loop(SPAWN_WORLD_X, SPAWN_WORLD_Y);
     map_poi_init();
@@ -89,17 +89,17 @@ int main(void) {
     sound_init();
     input_init();
     fix_hud_init();
-    tate_video_init();
+    video_init();
     rpg_save_init();
     ui_screens_init();
 
-    last_vb_sample = tate_video_get_stats()->vblank_frames;
+    last_vb_sample = video_get_stats()->vblank_frames;
 
     for (;;) {
         const arcade_input_t *in;
         u8 scr;
 
-        tate_video_begin_frame();
+        video_begin_frame();
         input_update();
         in = input_get();
         if (in->pressed != 0u) (void)rng_u16();
@@ -147,9 +147,9 @@ int main(void) {
                     sq = squad_get();
                     compute_render_cam(pl, &rcam_x, &rcam_y);
 
-                    tate_video_set_thermal_flash(
+                    video_set_thermal_flash(
                         director_get_bg_pal_mode((u8)(sq->thermal_flash_timer > 0u)));
-                    tate_video_scroll_bg(rcam_x, rcam_y);
+                    video_scroll_bg(rcam_x, rcam_y);
 
                     map_poi_render(rcam_x, rcam_y);
                     traps_render(rcam_x, rcam_y);
@@ -158,7 +158,7 @@ int main(void) {
                     director_render(rcam_x, rcam_y);
                     player_render(rcam_x, rcam_y);
 
-                    fix_hud_update_gameplay(pl, tate_video_get_stats(), fps_display);
+                    fix_hud_update_gameplay(pl, video_get_stats(), fps_display);
                     if (scr == SCR_ATTRACT_DEMO) {
                         ui_screens_draw_attract_overlay();
                     } else if (paused != 0u) {
@@ -169,11 +169,11 @@ int main(void) {
         }
 
         sound_update_frame();
-        tate_video_present();
+        video_present();
 
         sec_tick++;
         if (sec_tick >= 60u) {
-            u32 cur_vb = tate_video_get_stats()->vblank_frames;
+            u32 cur_vb = video_get_stats()->vblank_frames;
             u32 delta_vb = cur_vb - last_vb_sample;
             last_vb_sample = cur_vb;
             if (delta_vb <= 60u)      fps_display = 60u;

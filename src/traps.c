@@ -1,6 +1,6 @@
 /*
- * traps.c — Interactive Environmental Traps (traps[12]), Hitstop & Screen Shake
- * HUNTER PREDATOR v1.0.0 — Native SNK Neo Geo CDZ Arcade Edition (TATE)
+ * traps.c — Pièges Interactifs, Animation 4 États du Rondin Suspendu, Hitstop & Screen Shake
+ * HUNTER PREDATOR — SNK Neo Geo CD / CDZ (4:3 Horizontal 320x224)
  */
 
 #include "traps.h"
@@ -10,14 +10,14 @@
 #include "rpg_save.h"
 #include "sound.h"
 #include "math_rng.h"
-#include "tate_video.h"
+#include "video.h"
 #include "crom_assets.h"
 
 typedef struct {
-    s16 zone_x, zone_y;     /* Impact kill-zone center */
-    s16 trig_x, trig_y;     /* Rope/pulley/lever trigger point (< 24 px for Button B) */
-    u16 cooldown;           /* 0 = ARMED, >0 = frames until rearmed */
-    u8  anim_timer;         /* Falling / explosion visual frames */
+    s16 zone_x, zone_y;
+    s16 trig_x, trig_y;
+    u16 cooldown;
+    u8  anim_timer;
     u8  kind;
 } Trap;
 
@@ -26,22 +26,17 @@ typedef struct {
     s16 zx, zy, tx, ty;
 } trap_cfg_t;
 
-/* 12 traps placed across North Crater Boss Arena, East Log Ravine, South Ruins & West Clearing */
 static const trap_cfg_t g_trap_layout[MAX_TRAPS] = {
-    /* 0..3: North Crater Boss Arena traps (Deadfall Log centerpiece + Punji + 2 Barrels!) */
     { TRAP_DEADFALL_LOG, 464, 136, 404, 148 },
     { TRAP_PUNJI_PIT,    464, 192, 492, 196 },
     { TRAP_BARREL,       368, 128, 368, 128 },
     { TRAP_BARREL,       560, 128, 560, 128 },
-    /* 4..6: East Giant Log Ravine choke point */
     { TRAP_DEADFALL_LOG, 688, 480, 636, 480 },
     { TRAP_PUNJI_PIT,    616, 480, 596, 492 },
     { TRAP_BARREL,       744, 480, 744, 480 },
-    /* 7..9: South Guerrilla Camp & Ruins corridors */
     { TRAP_BARREL,       256, 752, 256, 752 },
     { TRAP_BARREL,       448, 752, 448, 752 },
     { TRAP_PUNJI_PIT,    368, 816, 392, 816 },
-    /* 10..11: Central Crossroads & West Deforested Clearing */
     { TRAP_BARREL,       472, 456, 472, 456 },
     { TRAP_PUNJI_PIT,    224, 448, 246, 448 },
 };
@@ -78,19 +73,19 @@ static void execute_trap(Trap *tr) {
         tr->cooldown = rpg_modify_trap_cooldown(1500u);
         tr->anim_timer = 16u;
         kills = enemies_trap_kill_box(tr->zone_x, tr->zone_y, 44, 44, rpg_modify_trap_damage(16u), 20u, 1u);
-        boss_hit = director_damage_boss_box(tr->zone_x, tr->zone_y, 48, 48, rpg_modify_trap_damage(36u), 24u);
+        boss_hit = director_damage_boss_box(tr->zone_x, tr->zone_y, 48, 48, rpg_modify_trap_damage(36u), 24u, 0u);
         traps_trigger_impact(TRAP_HITSTOP_FRAMES, TRAP_SHAKE_FRAMES);
     } else if (tr->kind == TRAP_PUNJI_PIT) {
         tr->cooldown = rpg_modify_trap_cooldown(480u);
         tr->anim_timer = 24u;
         kills = enemies_trap_kill_box(tr->zone_x, tr->zone_y, 32, 32, rpg_modify_trap_damage(14u), 60u, 1u);
-        boss_hit = director_damage_boss_box(tr->zone_x, tr->zone_y, 38, 38, rpg_modify_trap_damage(32u), 60u);
+        boss_hit = director_damage_boss_box(tr->zone_x, tr->zone_y, 38, 38, rpg_modify_trap_damage(32u), 60u, 0u);
         traps_trigger_impact(TRAP_HITSTOP_FRAMES, 6u);
     } else {
         tr->cooldown = rpg_modify_trap_cooldown(720u);
-        tr->anim_timer = 28u;
+        tr->anim_timer = 42u;
         kills = enemies_trap_kill_box(tr->zone_x, tr->zone_y, 44, 28, rpg_modify_trap_damage(40u), 45u, 1u);
-        boss_hit = director_damage_boss_box(tr->zone_x, tr->zone_y, 52, 36, rpg_modify_trap_damage(85u), 50u);
+        boss_hit = director_damage_boss_box(tr->zone_x, tr->zone_y, 52, 36, rpg_modify_trap_damage(85u), 60u, 1u);
         traps_trigger_impact(TRAP_HITSTOP_FRAMES, (u8)(TRAP_SHAKE_FRAMES + 4u));
     }
 
@@ -119,7 +114,6 @@ u8 traps_check_bullet_detonation(s16 bx, s16 by) {
         Trap *tr = &traps[i];
         if (tr->kind == TRAP_BARREL && tr->cooldown == 0u) {
             if (iabs16((s16)(bx - tr->zone_x)) <= 12 && iabs16((s16)(by - tr->zone_y)) <= 12) {
-                /* Auto-fire detonates barrel when any enemy or Boss is near the barrel! */
                 if (enemies_any_near(tr->zone_x, tr->zone_y, 56) != 0u ||
                     director_is_boss_near(tr->zone_x, tr->zone_y, 64) != 0u) {
                     execute_trap(tr);
@@ -151,24 +145,15 @@ void traps_update(void) {
 }
 
 u8 traps_consume_hitstop(void) {
-    if (g_shake_frames > 0u) {
-        g_shake_frames--;
-    }
-    if (g_hitstop_frames > 0u) {
-        g_hitstop_frames--;
-        return 1u;
-    }
+    if (g_shake_frames > 0u)   g_shake_frames--;
+    if (g_hitstop_frames > 0u) { g_hitstop_frames--; return 1u; }
     return 0u;
 }
 
 void traps_get_camera_shake(s16 *out_dx, s16 *out_dy) {
     static const s8 shake_lut_x[4] = { -2,  2, -2,  2 };
     static const s8 shake_lut_y[4] = {  2, -2, -2,  2 };
-    if (g_shake_frames == 0u) {
-        *out_dx = 0;
-        *out_dy = 0;
-        return;
-    }
+    if (g_shake_frames == 0u) { *out_dx = 0; *out_dy = 0; return; }
     *out_dx = (s16)shake_lut_x[g_shake_frames & 3u];
     *out_dy = (s16)shake_lut_y[g_shake_frames & 3u];
 }
@@ -180,30 +165,44 @@ void traps_render(s16 cam_x, s16 cam_y) {
         s16 zx = (s16)(tr->zone_x - cam_x);
         s16 zy = (s16)(tr->zone_y - cam_y);
 
-        /* Explosion / slam visual burst */
         if (tr->anim_timer > 0u) {
             if (tr->kind == TRAP_DEADFALL_LOG) {
-                s16 drop_off = (tr->anim_timer > 20u) ? (s16)(-(s16)((tr->anim_timer - 20u) << 1)) : 0;
-                (void)tate_video_draw_asset(CROM_ID_TRAP_LOG, (s16)(zx - 32), (s16)(zy - 16 + drop_off), 34u);
+                /* 4-State Giant Deadfall Log sequence: Falling (1) -> Crushing Impact (2) -> Lodged (3) */
+                if (tr->anim_timer > 28u) {
+                    s16 drop = (s16)(-(s16)(tr->anim_timer - 28u));
+                    (void)video_draw_asset(CROM_ID_TRAP_LOG_1, (s16)(zx - 32), (s16)(zy - 16 + drop), 0u);
+                } else if (tr->anim_timer > 12u) {
+                    (void)video_draw_asset(CROM_ID_TRAP_LOG_2, (s16)(zx - 32), (s16)(zy - 16), 0u);
+                    (void)video_draw_asset(CROM_ID_FX_GRENADE, (s16)(zx - 8), (s16)(zy - 4), 0u);
+                } else {
+                    (void)video_draw_asset(CROM_ID_TRAP_LOG_3, (s16)(zx - 32), (s16)(zy - 14), 0u);
+                }
             } else if (tr->kind == TRAP_PUNJI_PIT) {
-                (void)tate_video_draw_asset(CROM_ID_TRAP_PUNJI, (s16)(zx - 16), (s16)(zy - 16), 34u);
+                (void)video_draw_asset(CROM_ID_TRAP_PUNJI, (s16)(zx - 16), (s16)(zy - 16), 34u);
+                (void)video_draw_asset(CROM_ID_FX_GRENADE, (s16)(zx - 8), (s16)(zy - 8), 0u);
+            } else {
+                (void)video_draw_asset(CROM_ID_FX_GRENADE, (s16)(zx - 8), (s16)(zy - 8), 0u);
             }
-            (void)tate_video_draw_asset(CROM_ID_FX_GRENADE, (s16)(zx - 8), (s16)(zy - 8), 0u);
             continue;
         }
 
-        if (tr->cooldown > 0u) continue;
+        if (tr->cooldown > 0u) {
+            /* Show lodged fallen trunk (state 3) briefly after slam before clearing */
+            if (tr->kind == TRAP_DEADFALL_LOG && tr->cooldown > 360u) {
+                (void)video_draw_asset(CROM_ID_TRAP_LOG_3, (s16)(zx - 32), (s16)(zy - 14), 0u);
+            }
+            continue;
+        }
 
-        /* Armed trap visuals + trigger lever */
         if (tr->kind == TRAP_BARREL) {
-            (void)tate_video_draw_asset(CROM_ID_TRAP_BARREL, (s16)(zx - 8), (s16)(zy - 8), 0u);
+            (void)video_draw_asset(CROM_ID_TRAP_BARREL, (s16)(zx - 8), (s16)(zy - 8), 0u);
         } else if (tr->kind == TRAP_PUNJI_PIT) {
-            (void)tate_video_draw_asset(CROM_ID_TRAP_PUNJI, (s16)(zx - 16), (s16)(zy - 16), 0u);
-            (void)tate_video_draw_asset(CROM_ID_TRAP_LEVER, (s16)(tr->trig_x - cam_x - 8), (s16)(tr->trig_y - cam_y - 8), 0u);
+            (void)video_draw_asset(CROM_ID_TRAP_PUNJI, (s16)(zx - 16), (s16)(zy - 16), 0u);
+            (void)video_draw_asset(CROM_ID_TRAP_LEVER, (s16)(tr->trig_x - cam_x - 8), (s16)(tr->trig_y - cam_y - 8), 0u);
         } else {
-            /* Giant Suspended Log hovers slightly higher (-10 px Y) with rope pulley trigger */
-            (void)tate_video_draw_asset(CROM_ID_TRAP_LOG, (s16)(zx - 32), (s16)(zy - 22), 0u);
-            (void)tate_video_draw_asset(CROM_ID_TRAP_LEVER, (s16)(tr->trig_x - cam_x - 8), (s16)(tr->trig_y - cam_y - 8), 0u);
+            /* State 0: Giant Suspended Log hovering high with rope pulley trigger */
+            (void)video_draw_asset(CROM_ID_TRAP_LOG_0, (s16)(zx - 32), (s16)(zy - 22), 0u);
+            (void)video_draw_asset(CROM_ID_TRAP_LEVER, (s16)(tr->trig_x - cam_x - 8), (s16)(tr->trig_y - cam_y - 8), 0u);
         }
     }
 }

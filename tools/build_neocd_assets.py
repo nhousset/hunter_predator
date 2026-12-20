@@ -54,7 +54,7 @@ def build_prg(raw_prg: bytes) -> bytes:
         raw_prg += b"\x00" * (4 - rem)
     if len(raw_prg) < 0x240 or len(raw_prg) > MAX_PRG_BYTES:
         raise ValueError(f"Invalid HUNTER.PRG size: {len(raw_prg)} bytes (max {MAX_PRG_BYTES})")
-    if raw_prg[0x100:0x108] != b"NEO-GEO\x00":
+    if raw_prg[0x100:0x107] != b"NEO-GEO" or raw_prg[0x107] not in (0x00, 0x02):
         raise ValueError(f"Invalid 68000 big-endian header at 0x100: {raw_prg[0x100:0x108]!r}")
 
     sp0 = struct.unpack_from(">I", raw_prg, 0x000)[0]
@@ -145,12 +145,12 @@ def build_pcm(pcm_raw: bytes) -> bytes:
     if len(pcm_raw) == 0 or len(pcm_raw) > MAX_PCM_BYTES:
         raise ValueError(f"Invalid PCM bank size: {len(pcm_raw)} (max {MAX_PCM_BYTES})")
     last_active = len(pcm_raw) - 1
-    while last_active > 0 and pcm_raw[last_active] in (0x00, 0x08):
+    while last_active > 0 and pcm_raw[last_active] in (0x00, 0x08, 0x80):
         last_active -= 1
     kept = min(MAX_PCM_BYTES, max(65536, ((last_active + 4096 + 16383) // 16384) * 16384))
     buf = bytearray(pcm_raw[:kept])
     for i in range(last_active + 1, kept):
-        buf[i] = 0x08
+        buf[i] = 0x80
     return bytes(buf)
 
 

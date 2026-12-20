@@ -1,6 +1,6 @@
 /*
  * map_poi.c — 4-Biome 1024x1024 World Map, pois[8] Exploration & Off-Screen HUD Arrows
- * HUNTER PREDATOR v1.0.0 — Native SNK Neo Geo CDZ Arcade Edition (TATE)
+ * HUNTER PREDATOR v1.0.0 — SNK Neo Geo CD / CDZ (4:3 Horizontal 320x224)
  *
  * 4 Distinct Tactical Biomes (GDD section 5.A):
  *   - North (rows 2..15, cols 19..37): Dark Swamp & Ancient Crater Boss Arena
@@ -18,7 +18,7 @@
 #include "rpg_save.h"
 #include "sound.h"
 #include "math_rng.h"
-#include "tate_video.h"
+#include "video.h"
 #include "crom_assets.h"
 
 const u8 g_metatile_attr[MT_COUNT] = {
@@ -258,46 +258,60 @@ void map_poi_render(s16 cam_x, s16 cam_y) {
         const PointOfInterest *p = &pois[i];
         if (p->active == 0u) continue;
         if (p->kind == POI_CHOPPER_LZ) {
-            (void)tate_video_draw_asset(CROM_ID_POI_CHOPPER, (s16)(p->wx - cam_x - 24), (s16)(p->wy - cam_y - 24), 0u);
+            (void)video_draw_asset(CROM_ID_POI_CHOPPER, (s16)(p->wx - cam_x - 24), (s16)(p->wy - cam_y - 24), 0u);
         } else if (p->kind == POI_HOSTAGE) {
-            (void)tate_video_draw_asset(CROM_ID_POI_HOSTAGE, (s16)(p->wx - cam_x - 16), (s16)(p->wy - cam_y - 16), 0u);
+            (void)video_draw_asset(CROM_ID_POI_HOSTAGE, (s16)(p->wx - cam_x - 16), (s16)(p->wy - cam_y - 16), 0u);
         } else if (p->kind == POI_SUPPLY_DROP) {
-            (void)tate_video_draw_asset(CROM_ID_POI_CRATE, (s16)(p->wx - cam_x - 8), (s16)(p->wy - cam_y - 8), 0u);
+            (void)video_draw_asset(CROM_ID_POI_CRATE, (s16)(p->wx - cam_x - 8), (s16)(p->wy - cam_y - 8), 0u);
             if (p->hold_progress > 0u && ((p->hold_progress & 4u) == 0u)) {
-                (void)tate_video_draw_asset(CROM_ID_FX_RETICLE, (s16)(p->wx - cam_x - 8), (s16)(p->wy - cam_y - 8), 0u);
+                (void)video_draw_asset(CROM_ID_FX_RETICLE, (s16)(p->wx - cam_x - 8), (s16)(p->wy - cam_y - 8), 0u);
             }
         } else {
-            (void)tate_video_draw_asset(CROM_ID_POI_BLOOD, (s16)(p->wx - cam_x - 8), (s16)(p->wy - cam_y - 8), 0u);
+            (void)video_draw_asset(CROM_ID_POI_BLOOD, (s16)(p->wx - cam_x - 8), (s16)(p->wy - cam_y - 8), 0u);
         }
     }
 }
 
 void map_poi_draw_hud_arrows(s16 cam_x, s16 cam_y, u8 blink_tick) {
+    static const char *const k_poi_tags[4] = { "OTAGE", "CAISSE", "PISTE", "HÉLICO" };
     u8 i;
     if ((blink_tick & 8u) != 0u) return;
 
     for (i = 0u; i < MAX_POIS; i++) {
         const PointOfInterest *p = &pois[i];
+        const char *tag;
         s16 sx, sy;
         u8 tx, ty, pal, glyph;
 
         if (p->active == 0u) continue;
         sx = (s16)(p->wx - cam_x);
         sy = (s16)(p->wy - cam_y);
-        if (sx >= 8 && sx < (TATE_WIDTH - 8) && sy >= 40 && sy < (TATE_HEIGHT - 24)) continue;
+        if (sx >= 8 && sx < (SCREEN_W - 8) && sy >= 40 && sy < (SCREEN_H - 16)) continue;
 
+        tag = k_poi_tags[p->kind & 3u];
         pal = (p->kind == POI_CHOPPER_LZ) ? HUD_PAL_RED :
               ((p->kind == POI_SUPPLY_DROP) ? HUD_PAL_GOLD : HUD_PAL_GREEN);
 
-        tx = (sx < 8) ? 0u : ((sx >= TATE_WIDTH - 8) ? 27u : (u8)((u16)sx >> 3));
-        ty = (sy < 48) ? 5u : ((sy >= TATE_HEIGHT - 32) ? 35u : (u8)((u16)sy >> 3));
+        tx = (sx < 8) ? 0u : ((sx >= SCREEN_W - 8) ? 33u : (u8)((u16)sx >> 3));
+        if (tx > 33u) tx = 33u;
+        ty = (sy < 44) ? 5u : ((sy >= SCREEN_H - 20) ? 25u : (u8)((u16)sy >> 3));
+        if (ty < 5u) ty = 5u; else if (ty > 25u) ty = 25u;
 
-        if (sy < 48)                     glyph = HUD_GLYPH_ARR_UP;
-        else if (sy >= TATE_HEIGHT - 32) glyph = HUD_GLYPH_ARR_DOWN;
-        else if (sx < 8)                 glyph = HUD_GLYPH_ARR_LEFT;
-        else                             glyph = HUD_GLYPH_ARR_RIGHT;
-
-        fix_hud_put_tile(tx, ty, pal, glyph);
+        if (sy < 44) {
+            glyph = HUD_GLYPH_ARR_UP;
+            fix_hud_put_tile(tx, 5u, pal, glyph);
+            fix_hud_puts((u8)(tx + 1u), 5u, pal, tag);
+        } else if (sy >= SCREEN_H - 20) {
+            glyph = HUD_GLYPH_ARR_DOWN;
+            fix_hud_put_tile(tx, 25u, pal, glyph);
+            fix_hud_puts((u8)(tx + 1u), 25u, pal, tag);
+        } else if (sx < 8) {
+            fix_hud_put_tile(0u, ty, pal, HUD_GLYPH_ARR_LEFT);
+            fix_hud_puts(1u, ty, pal, tag);
+        } else {
+            fix_hud_puts(33u, ty, pal, tag);
+            fix_hud_put_tile(39u, ty, pal, HUD_GLYPH_ARR_RIGHT);
+        }
     }
 }
 

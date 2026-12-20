@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""ECMA-130 / Yellow Book RAW MODE1/2352 (.bin + .cue) encoder & verifier for SNK Neo Geo CDZ.
+"""ECMA-130 / Yellow Book & Red Book Mixed-Mode RAW (.bin + .cue) encoder & verifier for Neo Geo CDZ.
 
-Converts a 2048-byte logical ISO9660 Level 1 image into a single-file RAW CD-ROM image
-(hunter_predator.bin + hunter_predator.cue):
+Converts a 2048-byte logical ISO9660 Level 1 image + Red Book CD-DA PCM tracks into a
+single-file Mixed-Mode RAW CD-ROM image (hunter_predator.bin + hunter_predator.cue):
   - Track 01 (MODE1/2352): Sync (12B) + BCD MSF at lba+150 (3B) + Mode 0x01 (1B) +
     User Data (2048B) + ECMA-130 EDC (4B LE, poly 0xD8018001 over 0..2063) +
     Intermediate zeros (8B) + Reed-Solomon RSPC P-Parity (172B) & Q-Parity (104B)
-    over GF(2^8) (x^8 + x^4 + x^3 + x^2 + 1 = 0x11D) on bytes 12..2075 (no header masking).
-  - Track 02 (AUDIO): 2-second transition pregap (INDEX 00, 150 silent 2352B frames) +
-    4-second Red Book minimum silent CD-DA track (INDEX 01, 300 silent 2352B frames)
-    stored inside the same single hunter_predator.bin file for mixed-mode CDZ TOC compliance.
+    over GF(2^8) (x^8 + x^4 + x^3 + x^2 + 1 = 0x11D) on bytes 12..2075.
+  - Track 02..NN (AUDIO): 2-second transition pregap (INDEX 00, 150 silent 2352B frames) +
+    44.1 kHz 16-bit signed LE stereo PCM sectors (INDEX 01, >= 300 frames each)
+    stored inside the same single hunter_predator.bin file for Mixed-Mode CDZ TOC compliance.
 """
 
 from __future__ import annotations
@@ -22,8 +22,8 @@ import struct
 LOGICAL_SECTOR = 2048
 RAW_SECTOR = 2352
 MSF_PREGAP = 150        # 00:02:00 standard CD-ROM lead-in offset for LBA 0
-AUDIO_PREGAP = 150      # 00:02:00 Track 02 INDEX 00 transition pregap
-AUDIO_FRAMES = 300      # 00:04:00 Red Book minimum 4-second CD-DA track
+AUDIO_PREGAP = 150      # 00:02:00 INDEX 00 transition pregap per CD-DA track
+AUDIO_MIN_FRAMES = 300  # 00:04:00 Red Book minimum 4-second CD-DA track
 SYNC_12B = b"\x00" + (b"\xff" * 10) + b"\x00"
 
 
@@ -49,6 +49,10 @@ def frames_to_msf_str(frames: int) -> str:
     mm, rem = divmod(frames, 4500)
     ss, ff = divmod(rem, 75)
     return f"{mm:02d}:{ss:02d}:{ff:02d}"
+
+
+def msf_to_frames(mm: int, ss: int, ff: int) -> int:
+    return (mm * 60 + ss) * 75 + ff
 
 
 def lba_to_bcd_msf(lba: int) -> tuple[int, int, int]:
@@ -100,36 +104,64 @@ def encode_mode1_2352_sector(user_2048: bytes | memoryview, lba: int) -> bytes:
     sec[15] = 0x01  # CD-ROM Mode 1
     sec[16:2064] = user_2048
     struct.pack_into("<I", sec, 2064, compute_edc(sec, 2064))
-    # sec[2068:2076] is already 8 zero bytes (ECMA-130 Mode 1 intermediate field)
     _ecc_compute_plane(sec, 86, 24, 2, 86, 2076)   # P-Parity (172 bytes: 2076..2247)
     _ecc_compute_plane(sec, 52, 43, 86, 88, 2248)  # Q-Parity (104 bytes: 2248..2351)
     return bytes(sec)
 
 
-def convert_iso_bytes_to_bincue(iso_bytes: bytes, out_bin: Path, out_cue: Path) -> int:
+def convert_iso_bytes_to_bincue(
+    iso_bytes: bytes,
+    out_bin: Path,
+    out_cue: Path,
+    audio_tracks: list[dict[str, object]] | None = None,
+) -> tuple[int, int]:
+    """Encode Track 01 MODE1/2352 + Track 02..NN AUDIO into out_bin & out_cue."""
     if len(iso_bytes) == 0 or (len(iso_bytes) % LOGICAL_SECTOR) != 0:
         raise ValueError(f"ISO payload ({len(iso_bytes)} B) is not a multiple of 2048")
     data_sectors = len(iso_bytes) // LOGICAL_SECTOR
     mv = memoryview(iso_bytes)
 
+    cue_lines = [
+        f'FILE "{out_bin.name}" BINARY',
+        "  TRACK 01 MODE1/2352",
+        "    INDEX 01 00:00:00",
+    ]
+
     out_bin.parent.mkdir(parents=True, exist_ok=True)
+    cursor_frames = data_sectors
     with open(out_bin, "wb") as fp:
         for lba in range(data_sectors):
             fp.write(encode_mode1_2352_sector(mv[lba * LOGICAL_SECTOR : (lba + 1) * LOGICAL_SECTOR], lba))
-        fp.write(b"\x00" * ((AUDIO_PREGAP + AUDIO_FRAMES) * RAW_SECTOR))
 
-    idx00_msf = frames_to_msf_str(data_sectors)
-    idx01_msf = frames_to_msf_str(data_sectors + AUDIO_PREGAP)
-    cue_text = (
-        f'FILE "{out_bin.name}" BINARY\n'
-        f"  TRACK 01 MODE1/2352\n"
-        f"    INDEX 01 00:00:00\n"
-        f"  TRACK 02 AUDIO\n"
-        f"    INDEX 00 {idx00_msf}\n"
-        f"    INDEX 01 {idx01_msf}\n"
-    )
-    out_cue.write_bytes(cue_text.encode("ascii"))
-    return data_sectors
+        if not audio_tracks:
+            # Fallback single 4-second silent CD-DA track
+            fp.write(b"\x00" * ((AUDIO_PREGAP + AUDIO_MIN_FRAMES) * RAW_SECTOR))
+            cue_lines.extend([
+                "  TRACK 02 AUDIO",
+                f"    INDEX 00 {frames_to_msf_str(cursor_frames)}",
+                f"    INDEX 01 {frames_to_msf_str(cursor_frames + AUDIO_PREGAP)}",
+            ])
+            cursor_frames += AUDIO_PREGAP + AUDIO_MIN_FRAMES
+        else:
+            for idx, trk in enumerate(audio_tracks):
+                trk_no = idx + 2
+                pregap = int(trk.get("pregap_sectors", AUDIO_PREGAP))
+                pcm_path = Path(str(trk["pcm_path"]))
+                pcm_bytes = pcm_path.read_bytes()
+                if len(pcm_bytes) < AUDIO_MIN_FRAMES * RAW_SECTOR or (len(pcm_bytes) % RAW_SECTOR) != 0:
+                    raise ValueError(f"Track {trk_no:02d} ({pcm_path}): invalid Red Book PCM length {len(pcm_bytes)}")
+                audio_secs = len(pcm_bytes) // RAW_SECTOR
+                fp.write(b"\x00" * (pregap * RAW_SECTOR))
+                fp.write(pcm_bytes)
+                cue_lines.extend([
+                    f"  TRACK {trk_no:02d} AUDIO",
+                    f"    INDEX 00 {frames_to_msf_str(cursor_frames)}",
+                    f"    INDEX 01 {frames_to_msf_str(cursor_frames + pregap)}",
+                ])
+                cursor_frames += pregap + audio_secs
+
+    out_cue.write_bytes(("\n".join(cue_lines) + "\n").encode("ascii"))
+    return data_sectors, cursor_frames
 
 
 def verify_sector_edc_ecc(sec: bytes | memoryview, lba: int) -> None:
@@ -176,18 +208,41 @@ def verify_mode1_2352_disc(bin_path: Path, cue_path: Path) -> dict[str, bytes]:
     cue_txt = cue_path.read_text(encoding="ascii")
     if f'FILE "{bin_path.name}" BINARY' not in cue_txt or "TRACK 01 MODE1/2352" not in cue_txt:
         raise AssertionError(f"Invalid CUE header in {cue_path}")
-    m = re.search(r"TRACK 02 AUDIO\s+INDEX 00 (\d\d):(\d\d):(\d\d)", cue_txt)
-    if not m:
-        raise AssertionError("Missing TRACK 02 AUDIO INDEX 00 in CUE")
-    data_sectors = (int(m.group(1)) * 60 + int(m.group(2))) * 75 + int(m.group(3))
+
+    audio_matches = list(re.finditer(
+        r"TRACK (\d\d) AUDIO\s+INDEX 00 (\d\d):(\d\d):(\d\d)\s+INDEX 01 (\d\d):(\d\d):(\d\d)",
+        cue_txt,
+    ))
+    if not audio_matches:
+        raise AssertionError("Missing TRACK 02..NN AUDIO entries in Mixed-Mode CUE")
 
     raw = bin_path.read_bytes()
-    total_frames = data_sectors + AUDIO_PREGAP + AUDIO_FRAMES
-    if len(raw) != total_frames * RAW_SECTOR:
-        raise AssertionError(f"BIN size {len(raw)} != {total_frames * RAW_SECTOR} ({total_frames} frames)")
+    if len(raw) % RAW_SECTOR != 0:
+        raise AssertionError(f"BIN size {len(raw)} is not an exact multiple of {RAW_SECTOR} B")
+    total_frames = len(raw) // RAW_SECTOR
 
+    parsed_audio: list[tuple[int, int, int]] = []
+    for idx, m in enumerate(audio_matches):
+        trk_no = int(m.group(1))
+        if trk_no != idx + 2:
+            raise AssertionError(f"Non-sequential audio track number {trk_no:02d} (expected {idx + 2:02d})")
+        idx00 = msf_to_frames(int(m.group(2)), int(m.group(3)), int(m.group(4)))
+        idx01 = msf_to_frames(int(m.group(5)), int(m.group(6)), int(m.group(7)))
+        if idx01 - idx00 != AUDIO_PREGAP:
+            raise AssertionError(f"Track {trk_no:02d}: pregap {idx01 - idx00} != {AUDIO_PREGAP} sectors")
+        parsed_audio.append((trk_no, idx00, idx01))
+
+    data_sectors = parsed_audio[0][1]
     mv = memoryview(raw)
-    # Full syndrome verification on key metadata/boot sectors + EDC/header sweep on all data sectors
+
+    for pos, (trk_no, idx00, idx01) in enumerate(parsed_audio):
+        end_frame = parsed_audio[pos + 1][1] if (pos + 1) < len(parsed_audio) else total_frames
+        if end_frame - idx01 < AUDIO_MIN_FRAMES:
+            raise AssertionError(f"Track {trk_no:02d}: audio length {end_frame - idx01} < {AUDIO_MIN_FRAMES} frames")
+        pregap_slice = mv[idx00 * RAW_SECTOR : idx01 * RAW_SECTOR]
+        if any(pregap_slice):
+            raise AssertionError(f"Track {trk_no:02d}: INDEX 00 pregap contains non-zero samples")
+
     pvd_sec = mv[16 * RAW_SECTOR : 17 * RAW_SECTOR]
     if bytes(pvd_sec[12:16]) != b"\x00\x02\x16\x01":
         raise AssertionError(f"PVD Sector 16 BCD MSF mismatch: {bytes(pvd_sec[12:16]).hex()}")
@@ -195,9 +250,8 @@ def verify_mode1_2352_disc(bin_path: Path, cue_path: Path) -> dict[str, bytes]:
         sec = mv[lba * RAW_SECTOR : (lba + 1) * RAW_SECTOR]
         if lba < 32 or lba >= data_sectors - 4 or (lba & 15) == 0:
             verify_sector_edc_ecc(sec, lba)
-        else:
-            if bytes(sec[0:12]) != SYNC_12B or compute_edc(sec, 2068) != 0:
-                raise AssertionError(f"Sector {lba}: Sync/EDC failure")
+        elif bytes(sec[0:12]) != SYNC_12B or compute_edc(sec, 2068) != 0:
+            raise AssertionError(f"Sector {lba}: Sync/EDC failure")
 
     def read_user_extent(lba: int, byte_len: int) -> bytes:
         out = bytearray()
@@ -229,19 +283,22 @@ def verify_mode1_2352_disc(bin_path: Path, cue_path: Path) -> dict[str, bytes]:
             files[name] = read_user_extent(ext_lba, dlen)
         pos += rlen
 
-    if files.get("HUNTER.PRG", b"")[0x100:0x107] != b"NEO-GEO":
-        raise AssertionError("HUNTER.PRG 'NEO-GEO' header missing from MODE1/2352 extraction")
+    prg = files.get("HUNTER.PRG", b"")
+    if prg[0x100:0x107] != b"NEO-GEO" or prg[0x114] != 0x02:
+        raise AssertionError("HUNTER.PRG 'NEO-GEO' header or Eyecatcher=0x02 missing")
     return files
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="Verify RAW MODE1/2352 Neo Geo CDZ BIN+CUE image.")
+    ap = argparse.ArgumentParser(description="Verify Mixed-Mode RAW MODE1/2352 Neo Geo CDZ BIN+CUE image.")
     ap.add_argument("--verify-bin", type=Path, required=True)
     ap.add_argument("--verify-cue", type=Path, required=True)
     args = ap.parse_args()
     files = verify_mode1_2352_disc(args.verify_bin, args.verify_cue)
-    print(f"[mode1-2352-verify] OK: {args.verify_bin} ({args.verify_bin.stat().st_size} B), "
-          f"files={sorted(files.keys())}, PRG[0x100]={files['HUNTER.PRG'][0x100:0x107]!r}")
+    cue_tracks = args.verify_cue.read_text(encoding="ascii").count("TRACK ")
+    print(f"[mode1-2352-verify] OK: {args.verify_bin} ({args.verify_bin.stat().st_size} B, "
+          f"{cue_tracks} tracks), files={sorted(files.keys())}, "
+          f"PRG[0x100]={files['HUNTER.PRG'][0x100:0x108]!r}")
 
 
 if __name__ == "__main__":

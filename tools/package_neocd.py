@@ -21,13 +21,13 @@ from PIL import Image, ImageEnhance
 from iso_to_mode1_2352 import verify_mode1_2352_disc
 
 GAMELIST_DESC_FR = (
-    "HUNTER PREDATOR est un Tactical Arcade Score-Attack Survivor vertical (TATE 224x320) "
-    "natif pour SNK Neo Geo CD / CDZ (Stick 8 directions + 3 boutons A/B/C). Le tir est "
-    "100 % automatique : gérez votre Signature Thermique, plongez dans la boue pour redevenir "
-    "invisible aux lasers Predators et relayer vos 5 commandos (Dutch, Blain, Billy, Dillon, "
-    "Anna), déclenchez les pièges mortels du Cratère contre l'Elder Predator et foncez vers "
-    "l'hélicoptère avant l'explosion finale ! Inclut Loops infinis, arbre RPG 3x3 et "
-    "sauvegarde interne Neo Geo CD 8 Ko."
+    "HUNTER PREDATOR est un Tactical Arcade Score-Attack Survivor 100 % en français en format "
+    "4:3 horizontal natif (320x224) pour SNK Neo Geo CD / CDZ (Stick 8 directions + 3 boutons "
+    "A/B/C). Le tir est 100 % automatique : gérez votre Signature Thermique, plongez dans la "
+    "boue pour redevenir invisible aux lasers Predators et relayer vos 5 commandos (Dutch, "
+    "Blain, Billy, Dillon, Anna), abattez les rondins géants du Cratère sur l'Elder Predator "
+    "et rejoignez l'hélicoptère avant l'explosion finale ! Bande-son stéréo CD-DA, écran "
+    "Comment Jouer animé, arbre QG 3x3 et sauvegarde interne Neo Geo CD 8 Ko."
 )
 
 

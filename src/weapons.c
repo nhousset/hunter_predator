@@ -1,6 +1,6 @@
 /*
- * weapons.c — 5-Hero Auto-Weapons (M16/M203, M134, Shotgun, Dual MP5, Flare) & Magnet
- * HUNTER PREDATOR v1.0.0 — Native SNK Neo Geo CDZ Arcade Edition (TATE)
+ * weapons.c — Armes Automatiques Manhattan, Flash de Tir, Embuscade +25% & Aimant Butin
+ * HUNTER PREDATOR — SNK Neo Geo CD / CDZ (4:3 Horizontal 320x224)
  */
 
 #include "weapons.h"
@@ -12,19 +12,19 @@
 #include "rpg_save.h"
 #include "sound.h"
 #include "math_rng.h"
-#include "tate_video.h"
+#include "video.h"
 #include "crom_assets.h"
 
-/* Bullet kind flags */
 #define BKIND_STANDARD      0u
-#define BKIND_EXPLOSIVE     1u  /* Dutch / Dillon M203 grenade: AoE blast + decloak */
-#define BKIND_FLARE         2u  /* Anna mini-flare: AoE Predator reveal */
-#define BKIND_AP_REVEAL     3u  /* Arsenal Tier 2 (Balles Perforantes): uncloaks Predator! */
+#define BKIND_EXPLOSIVE     1u
+#define BKIND_FLARE         2u
+#define BKIND_AP_REVEAL     3u
 
 typedef struct {
     s32 x_fp, y_fp, vx_fp, vy_fp;
     u8  ttl, dmg, pierce, kind;
-    u8  sprite_id, last_hit_enemy, active;
+    u16 sprite_id;
+    u8  last_hit_enemy, active;
 } bullet_t;
 
 typedef struct {
@@ -93,6 +93,7 @@ void weapons_spawn_anna_flare(s16 px, s16 py) {
     if (vx == 0 && vy == 0) vy = -768;
     enemies_aoe_blast(px, py, 140, 1u, PRED_DECLOAK_FRAMES);
     alloc_bullet(px, py, vx, vy, 28u, 2u, 2u, BKIND_FLARE);
+    player_notify_shot(pl->facing_dx);
 }
 
 static void fire_hero_burst(const player_t *pl, const hero_def_t *def, u8 hero, s8 t1, s8 t2) {
@@ -102,11 +103,13 @@ static void fire_hero_burst(const player_t *pl, const hero_def_t *def, u8 hero, 
     u8 dmg = (u8)(base_d * squad_get_damage_mult(pl->is_muddy));
     u8 bkind = (rpg_roll_ap_reveal() != 0u) ? BKIND_AP_REVEAL : BKIND_STANDARD;
 
+    if (pl_mud_ambush_bonus() != 0u) dmg = (u8)(dmg + ((dmg >= 4u) ? (dmg >> 2) : 1u));
     if (!enemies_get_pos((u8)t1, &tx1, &ty1)) return;
     dx = (s16)(tx1 - pl->px);
     dy = (s16)(ty1 - pl->py);
     math_unit_vec_fp(dx, dy, &ux, &uy);
 
+    player_notify_shot((dx < 0) ? (s8)(-1) : (s8)1);
     sound_play_sfx((hero == HERO_BLAIN || hero == HERO_BILLY) ? SND_SFX_SHOT_HEAVY : SND_SFX_SHOT_M16);
 
     if (hero == HERO_DUTCH) {
@@ -164,7 +167,6 @@ void weapons_init(void) {
 
 static void update_bullets(void) {
     u8 i, live = 0u;
-
     for (i = 0u; i < MAX_PLAYER_BULLETS; i++) {
         bullet_t *b = &player_bullets[i];
         s16 bx, by;
@@ -259,7 +261,6 @@ void weapons_update(void) {
     const hero_def_t *def = squad_active_def();
 
     if (sq->alive_count == 0u) return;
-
     if (g_fire_cooldown > 0u) g_fire_cooldown--;
 
     if (pl->silent_magnet_mode != 0u) {
@@ -290,22 +291,24 @@ void weapons_render(s16 cam_x, s16 cam_y) {
         if (loot_items[i].active != 0u) {
             s16 sx = (s16)(FP_TO_PX(loot_items[i].x_fp) - cam_x - 8);
             s16 sy = (s16)(FP_TO_PX(loot_items[i].y_fp) - cam_y - 8);
-            (void)tate_video_draw_asset(CROM_ID_FX_DOGTAG, sx, sy, 0u);
+            (void)video_draw_asset(CROM_ID_FX_DOGTAG, sx, sy, 0u);
         }
     }
 
     if (g_locked_t1 >= 0 && enemies_get_pos((u8)g_locked_t1, &tx, &ty)) {
-        (void)tate_video_draw_asset(CROM_ID_FX_RETICLE, (s16)(tx - cam_x - 8), (s16)(ty - cam_y - 8), 0u);
+        (void)video_draw_asset(CROM_ID_FX_RETICLE, (s16)(tx - cam_x - 8), (s16)(ty - cam_y - 8), 0u);
     }
     if (squad_get()->active_idx == HERO_DILLON && g_locked_t2 >= 0 && enemies_get_pos((u8)g_locked_t2, &tx, &ty)) {
-        (void)tate_video_draw_asset(CROM_ID_FX_RETICLE, (s16)(tx - cam_x - 8), (s16)(ty - cam_y - 8), 0u);
+        (void)video_draw_asset(CROM_ID_FX_RETICLE, (s16)(tx - cam_x - 8), (s16)(ty - cam_y - 8), 0u);
     }
 
     for (i = 0u; i < MAX_PLAYER_BULLETS; i++) {
         if (player_bullets[i].active != 0u) {
-            s16 sx = (s16)(FP_TO_PX(player_bullets[i].x_fp) - cam_x - 8);
-            s16 sy = (s16)(FP_TO_PX(player_bullets[i].y_fp) - cam_y - 8);
-            (void)tate_video_draw_asset(player_bullets[i].sprite_id, sx, sy, 0u);
+            const bullet_t *b = &player_bullets[i];
+            s16 sx = (s16)(FP_TO_PX(b->x_fp) - cam_x - 8);
+            s16 sy = (s16)(FP_TO_PX(b->y_fp) - cam_y - 8);
+            u16 spr = (b->sprite_id == CROM_ID_FX_PLASMA && (b->ttl & 2u) != 0u) ? CROM_ID_FX_PLASMA_1 : b->sprite_id;
+            (void)video_draw_asset_ex(spr, sx, sy, 0u, (u8)(b->vx_fp < 0));
         }
     }
 }
