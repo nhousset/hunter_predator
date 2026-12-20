@@ -66,8 +66,15 @@ def build_prg(raw_prg: bytes) -> bytes:
 
     if sp0 != 0x0010F300:
         raise ValueError(f"Expected initial SSP 0x0010F300, got 0x{sp0:08X}")
-    if spur != 0x00C00432 or not all(0x200 <= v < 0x800 for v in (cd_v21, cd_v22, cd_v23)):
-        raise ValueError("Invalid CD-ROM trampoline vectors at 0x54..0x63")
+    if (cd_v21, cd_v22, cd_v23, spur) != (0x00C004F2, 0x00C004EC, 0x00C004E6, 0x00C004E0):
+        raise ValueError(
+            f"Expected BIOS CD vectors 0xC004F2..0xC004E0 at 0x54..0x60, got "
+            f"0x{cd_v21:08X}, 0x{cd_v22:08X}, 0x{cd_v23:08X}, 0x{spur:08X}"
+        )
+    for v_off in range(0, 0x100, 4):
+        v_val = struct.unpack_from(">I", raw_prg, v_off)[0]
+        if (v_val & 1) != 0:
+            raise ValueError(f"Odd/uninitialized 68000 vector at 0x{v_off:02X}: 0x{v_val:08X}")
     if raw_prg[0x13A:0x13C] != b"\x00\x00":
         raise ValueError("Header 0x13A Z80 CDDA offset must be 0x0000")
     for vec_name, vec_addr in (("IRQ1/Timer", irq_l1), ("IRQ2/VBlank", irq_l2), ("IRQ3", irq_l3)):

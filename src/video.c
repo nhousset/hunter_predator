@@ -90,7 +90,7 @@ static void load_all_palettes_vblank(void) {
     u16 p, c;
     *(vu8 *)0x3A0001u = 0u; *(vu8 *)0x3A000Fu = 0u;
     *(vu8 *)0xFF0111u = 0u; *(vu8 *)0xFF0115u = 0u;
-    *(vu8 *)0xFF0119u = 1u; *(vu8 *)0xFF000Fu = 0x38u;
+    *(vu8 *)0xFF0119u = 1u;
     for (p = 0u; p < 5u; p++) {
         u16 base = (u16)(p << 4);
         for (c = 0u; c < 16u; c++) MMAP_PALBANK1[base + c] = g_fix_palettes[p][c];

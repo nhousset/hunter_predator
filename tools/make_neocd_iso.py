@@ -23,11 +23,12 @@ from iso_to_mode1_2352 import (
 
 SECTOR_SIZE = 2048
 PAD_SECTORS = 150  # Mandatory 150-sector (2-second) Mode 1 trailing postgap
-REC_DATE_7B = bytes([126, 12, 20, 0, 0, 0, 0])
+REC_DATE_7B = bytes([95, 12, 20, 12, 0, 0, 0])  # 1995-12-20 12:00:00 UTC
 
-EXACT_CPY_TXT = b"Copyright by SNK corporation\r\n"
-EXACT_BIB_TXT = b"Bibliographiced by SNK corporation\r\n"
-EXACT_ABS_TXT = b"Abstracted by SNK corporation\r\n"
+# Exact SNK System ROM recognition strings (no trailing CRLF so $126000..$1277FF checksum is 0x0000)
+EXACT_CPY_TXT = b"Copyright by SNK corporation"
+EXACT_BIB_TXT = b"Bibliographiced by SNK corporation"
+EXACT_ABS_TXT = b"Abstracted by SNK corporation"
 EXACT_IPL_TXT = (
     b"HUNTER.FIX,0,0\r\n"
     b"HUNTER.SPR,0,0\r\n"
@@ -97,15 +98,15 @@ def build_pvd(total_sectors: int, root_lba: int, root_size: int, path_tbl_size: 
     pvd[156:190] = make_dir_record(b"\x00", root_lba, root_size, is_dir=True)
     pvd[190:318] = str_pad("", 128)
     pvd[318:446] = str_pad("NICOLAS HOUSSET", 128)
-    pvd[446:574] = str_pad("NGDEVKIT NEOGEO CDZ", 128)
+    pvd[446:574] = str_pad("NGDEVKIT NEOGEO CD", 128)
     pvd[574:702] = str_pad("HUNTER PREDATOR 4_3 FR", 128)
-    pvd[702:739] = str_pad("CPY.TXT", 37)
-    pvd[739:776] = str_pad("ABS.TXT", 37)
-    pvd[776:813] = str_pad("BIB.TXT", 37)
-    pvd[813:830] = b"2026122000000000\x00"
-    pvd[830:847] = b"2026122000000000\x00"
+    pvd[702:739] = str_pad("CPY.TXT", 37)  # ECMA-119 8.4.23 Copyright File Identifier
+    pvd[739:776] = str_pad("ABS.TXT", 37)  # ECMA-119 8.4.24 Abstract File Identifier
+    pvd[776:813] = str_pad("BIB.TXT", 37)  # ECMA-119 8.4.25 Bibliographic File Identifier
+    pvd[813:830] = b"1995122012000000\x00"
+    pvd[830:847] = b"1995122012000000\x00"
     pvd[847:864] = b"0000000000000000\x00"
-    pvd[864:881] = b"2026122000000000\x00"
+    pvd[864:881] = b"1995122012000000\x00"
     pvd[881] = 0x01
     pvd[883:1395] = b"\x20" * 512
     return bytes(pvd)
@@ -123,6 +124,7 @@ def build_bin_and_cue(
         "ABS.TXT", "BIB.TXT", "CPY.TXT",
         "HUNTER.FIX", "HUNTER.PCM", "HUNTER.PRG", "HUNTER.SPR", "HUNTER.Z80",
         "IPL.TXT",
+        "TITLE_E.SYS", "TITLE_J.SYS", "TITLE_U.SYS",
     ])
     payloads: dict[str, bytes] = {}
     for fn in disc_names:

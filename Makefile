@@ -36,9 +36,10 @@ endif
 
 ADPCMTOOL       := /usr/bin/adpcmtool.py
 
-CFLAGS          := -m68000 -std=c99 -O2 -fomit-frame-pointer -ffreestanding -fno-pic \
+CFLAGS          := -m68000 -mstrict-align -fno-store-merging -fno-tree-slp-vectorize -fno-builtin \
+                   -std=c99 -O2 -fomit-frame-pointer -ffreestanding -fno-pic \
                    -Wall -Wextra -Werror -Isrc -I$(GEN_DIR)
-LDFLAGS         := -m68000 -nostdlib -Wl,--build-id=none -T src/neocd.ld -lgcc
+LDFLAGS         := -m68000 -mstrict-align -nostdlib -Wl,--build-id=none -T src/neocd.ld -lgcc
 
 FIX_BANK_BIN    := $(NEOCD_DIR)/fix_bank.bin
 SPR_PLANE_A     := $(NEOCD_DIR)/spr_plane_a.bin
@@ -184,7 +185,7 @@ $(CRT0_OBJ): src/neocd_crt0.s
 	@mkdir -p $(OBJ_DIR)
 	$(M68K_GCC) -m68000 -c $< -o $@
 
-$(OBJ_DIR)/%.o: src/%.c $(GEN_DIR)/crom_assets.h $(GEN_DIR)/cdda_tracks.h
+$(OBJ_DIR)/%.o: src/%.c $(wildcard src/*.h) $(GEN_DIR)/crom_assets.h $(GEN_DIR)/cdda_tracks.h
 	@mkdir -p $(OBJ_DIR)
 	$(M68K_GCC) $(CFLAGS) -c $< -o $@
 
@@ -201,10 +202,11 @@ $(PRG_RAW_BIN): $(ELF)
 	$(M68K_OBJCOPY) -O binary -S $< $@
 
 # -----------------------------------------------------------------------------
-# 6. Neo Geo CD Disc Assets (.FIX/.SPR/.Z80/.PCM/.PRG) + Mixed-Mode BIN+CUE
+# 6. Neo Geo CD Disc Assets (.FIX/.SPR/.Z80/.PCM/.PRG + TITLE_J/U/E.SYS) + BIN+CUE
 # -----------------------------------------------------------------------------
-$(NEOCD_CUE) $(NEOCD_BIN): tools/build_neocd_assets.py tools/make_neocd_iso.py \
-                           tools/iso_to_mode1_2352.py \
+$(NEOCD_CUE) $(NEOCD_BIN): tools/build_neocd_assets.py tools/build_title_sys.py \
+                           tools/make_neocd_iso.py tools/iso_to_mode1_2352.py \
+                           tools/verify_neocd_master.py assets_raw/title_screen.jpeg \
                            $(PRG_RAW_BIN) $(Z80_RAW_BIN) $(CDDA_MANIFEST) \
                            $(FIX_BANK_BIN) $(SPR_PLANE_A) $(SPR_PLANE_B) $(PCM_BANK_BIN)
 	@mkdir -p $(DISC_DIR)
@@ -216,11 +218,19 @@ $(NEOCD_CUE) $(NEOCD_BIN): tools/build_neocd_assets.py tools/make_neocd_iso.py \
 		--raw-z80 $(Z80_RAW_BIN) \
 		--pcm-in $(PCM_BANK_BIN) \
 		--out-dir $(DISC_DIR)
+	$(PYTHON) tools/build_title_sys.py \
+		--title-image assets_raw/title_screen.jpeg \
+		--out-dir $(DISC_DIR) \
+		--preview $(GEN_DIR)/title_sys_preview.png
 	$(PYTHON) tools/make_neocd_iso.py \
 		--stage-dir $(DISC_DIR) \
 		--cdda-manifest $(CDDA_MANIFEST) \
 		--out-bin $(NEOCD_BIN) \
 		--out-cue $(NEOCD_CUE)
+	$(PYTHON) tools/verify_neocd_master.py \
+		--bin $(NEOCD_BIN) \
+		--cue $(NEOCD_CUE) \
+		--elf $(ELF)
 
 dist: $(NEOCD_CUE) $(NEOCD_BIN)
 	$(PYTHON) tools/package_neocd.py \
@@ -228,6 +238,10 @@ dist: $(NEOCD_CUE) $(NEOCD_BIN)
 		--bin $(NEOCD_BIN) \
 		--title-image assets_raw/title_screen.jpeg \
 		--dist-dir dist
+	$(PYTHON) tools/verify_neocd_master.py \
+		--bin dist/neogeocd/hunter_predator.bin \
+		--cue dist/neogeocd/hunter_predator.cue \
+		--elf $(ELF)
 
 clean:
 	rm -rf $(OBJ_DIR) $(ELF) $(NEOCD_DIR)

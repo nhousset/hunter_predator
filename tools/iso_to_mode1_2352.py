@@ -208,6 +208,8 @@ def verify_mode1_2352_disc(bin_path: Path, cue_path: Path) -> dict[str, bytes]:
     cue_txt = cue_path.read_text(encoding="ascii")
     if f'FILE "{bin_path.name}" BINARY' not in cue_txt or "TRACK 01 MODE1/2352" not in cue_txt:
         raise AssertionError(f"Invalid CUE header in {cue_path}")
+    if re.search(r"\b(PREGAP|POSTGAP)\b", cue_txt, re.IGNORECASE):
+        raise AssertionError(f"Forbidden PREGAP/POSTGAP directive in {cue_path} (must use physical INDEX 00)")
 
     audio_matches = list(re.finditer(
         r"TRACK (\d\d) AUDIO\s+INDEX 00 (\d\d):(\d\d):(\d\d)\s+INDEX 01 (\d\d):(\d\d):(\d\d)",
@@ -247,11 +249,7 @@ def verify_mode1_2352_disc(bin_path: Path, cue_path: Path) -> dict[str, bytes]:
     if bytes(pvd_sec[12:16]) != b"\x00\x02\x16\x01":
         raise AssertionError(f"PVD Sector 16 BCD MSF mismatch: {bytes(pvd_sec[12:16]).hex()}")
     for lba in range(data_sectors):
-        sec = mv[lba * RAW_SECTOR : (lba + 1) * RAW_SECTOR]
-        if lba < 32 or lba >= data_sectors - 4 or (lba & 15) == 0:
-            verify_sector_edc_ecc(sec, lba)
-        elif bytes(sec[0:12]) != SYNC_12B or compute_edc(sec, 2068) != 0:
-            raise AssertionError(f"Sector {lba}: Sync/EDC failure")
+        verify_sector_edc_ecc(mv[lba * RAW_SECTOR : (lba + 1) * RAW_SECTOR], lba)
 
     def read_user_extent(lba: int, byte_len: int) -> bytes:
         out = bytearray()

@@ -12,7 +12,11 @@
 #define FP_SHIFT                8
 #define FP_ONE                  256
 #define PX_TO_FP(px)            ((s32)(px) << FP_SHIFT)
-#define FP_TO_PX(fp)            ((s16)((fp) >> FP_SHIFT))
+static inline s16 fp_to_px_m68k(s32 fp) {
+    __asm__("" : "+d"(fp));
+    return (s16)(fp >> FP_SHIFT);
+}
+#define FP_TO_PX(fp)            fp_to_px_m68k((s32)(fp))
 
 #define PLAYER_SPEED_FOCUS      384
 #define PLAYER_SPEED_DASH       1152
