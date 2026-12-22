@@ -1,18 +1,15 @@
-# Plan de Migration Économique — HUNTER PREDATOR (4:3, Animations Assets, How-To-Play, FR, CD-DA)
+# Roadmap d'Exécution Consolidée — HUNTER PREDATOR (Vraie Neo Geo CD)
 
-Exécute ces 4 chantiers directement sur la base existante en respectant `.antigravityrules` :
+1. **Chantier 1 — Mastering Hardware Neo Geo CD & Audio CD-DA 7 Pistes (`tools/` & `src/cdda_audio.c`)** :
+   - Corriger le `.cue/.bin` Mixed-Mode (`INDEX 00`/`INDEX 01` sans `PREGAP`), le PVD ISO9660 avec **M-Path Table Big-Endian**, l'ordre ECMA-119 `702/739/776` (`CPY/ABS/BIB.TXT`), générer `TITLE_J/U/E.SYS` (`7200` octets), préserver les vecteurs IRQ CD `$54..$5C` et câbler les pistes `02_menu` à `08_roulette` (incluant la bascule musicale en Pause `START` et sur la Roulette).
 
-1. **Chantier A — Bascule Vidéo 4:3 Horizontal Natif (`320x224`)** :
-   - Supprimer toute rotation TATE dans le code vidéo, le HUD `FIX`, les entrées stick et `tools/`.
-   - Passer la caméra en `320x224`, le ring-buffer de décor à 21 colonnes x 15 tuiles natives LSPC2, et la police `FIX` horizontale lisible en français.
+2. **Chantier 2 — Pipeline Graphique Multi-Palettes SNK & Détourage `#FF00FF` (`tools/`)** :
+   - Découper proprement toutes les nouvelles planches `hd_*` + `howtoplay_screen` (détourage magenta sans halo, sprites `32x48` héros/Predators, `64x64` Boss, `96x64` Hélico, médaillons `48x48`).
+   - Encoder les écrans 4:3, vignettes cinématiques et biomes de sol en **multi-palettes par tuile `16x16` (160..240 palettes RGB555 + tramage Bayer 2x2)** et générer une police `FIX` ombrée à dégradé métallique.
 
-2. **Chantier B — Animations Réelles (`assets_raw/`) & Écran Animé `COMMENT JOUER`** :
-   - Supprimer tout sprite procédural de substitution. Découper dans `tools/` les séquences d'animation multi-frames des 5 membres d'escouade (attente, marche, tir, roulade, boue, portraits), des ennemis/Predators/Boss, des pièges (rondin animé) et des écrans vers `HUNTER.SPR`.
-   - Intégrer l'état `STATE_HOW_TO_PLAY` (`assets_raw/howtoplay_screen.jpg`) dans `ui_screens.c` entre l'Écran-Titre et le Choix de Difficulté/QG (ainsi que dans l'*Attract Mode*), avec **animation séquentielle façon Metal Slug** (inclinaison du Stick 4 directions + enfoncement tour à tour des boutons A Rouge, B Jaune, C Vert et surbrillance de leur colonne `COMBAT` / `DANS LA BOUE`, skippable via `A` ou `START` ou auto-avancé après 360 frames).
+3. **Chantier 3 — Donjon Procédural `4096x2048`, Ravin/Pont & Palmiers Destructibles (`src/proc_map.c`, `src/palm_grid.c`, `src/destructibles.c`)** :
+   - Générer la carte `256x128` tuiles avec montagnes, crevasse centrale, pont obligatoire, grandes arènes et couloirs bouclés **sans aucun cul-de-sac**.
+   - Intégrer la grille `O(1)` de 350+ palmiers destructibles avec cachette tramée sous frondaison (`COUVERT` + Bouton A) et les structures destructibles (caisses, jeeps, hélicos crashés, cabanes) abritant seulement 6 Capsules Dorées rares.
 
-3. **Chantier C — Localisation Intégrale en Français** :
-   - Traduire 100 % des textes UI, HUD, difficultés, arbre QG RPG, cartes de largage, alertes gameplay et dialogues de cutscenes en français.
-
-4. **Chantier D — Audio CD-DA (`music_raw/`) & Mastering Mixed-Mode `MODE1/2352`** :
-   - Scanner `music_raw/` par ordre alphabétique (`02_*`, `03_*`...), convertir chaque piste en Red Book CD-DA (`44.1 kHz, 16-bit stéréo`, alignée sur `2352` octets + pregap `150` secteurs ; générer des pistes `.wav` témoins propres si `music_raw/` est vide).
-   - Assembler `dist/neogeocd/hunter_predator.bin` + `hunter_predator.cue` en Mixed-Mode valide (`TRACK 01 MODE1/2352` ECMA-130 complet + `TRACK 02..N AUDIO`) et piloter la lecture/boucle en C via `BIOSF_CDDACMD` (`$C0056A`).
+4. **Chantier 4 — Tir Nerveux Cumulatif, Chasse Predator, Roulette, HUD & Hélico (`src/weapons.c`, `src/hunt_xp.c`, `src/fix_hud.c`, `src/heli_extract.c`, `src/ui_screens.c`)** :
+   - Implémenter les projectiles rapides cumulables (`LV.1..5`, sprites composites + armes auto), les trophées Predator remplissant la jauge de palier, l'escalade `1..5` crânes, la Roulette animée au palier, l'écran pause `AMELIORATIONS RECOLTEES`, l'écran animé `COMMENT JOUER`, le nouveau HUD complet et l'arrivée/décollage animé du Huey en fin de niveau.
