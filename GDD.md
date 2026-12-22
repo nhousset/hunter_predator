@@ -1,75 +1,38 @@
 # HUNTER PREDATOR — Game Design Document (SNK Neo Geo CD / CDZ)
 
-## 1. Vision & Cible Matérielle
-**HUNTER PREDATOR** est un *Tactical Arcade Score-Attack Survivor* en vue de dessus (top-down 75°) inspiré de *Predator (1987)*, *Mercs*, *Metal Slug*, *Shock Troopers* et *Vampire Survivors*.
-
-- **Plateforme** : SNK Neo Geo CD / CDZ (format Mixed-Mode `.cue` + `.bin` `MODE1/2352` + pistes audio `CD-DA`)
-- **Affichage** : **4:3 Horizontal Natif (`320x224`)** à 60 FPS constants
-- **Langue** : **100 % Français** (interface, écran `COMMENT JOUER`, HUD, compétences, briefings et cinématiques)
-- **Audio** : Bande-son **CD-DA 44.1 kHz Stéréo** (pistes personnalisées depuis `music_raw/` lues en boucle par le lecteur CD) + bruitages arcade Z80 / YM2610 ADPCM-A
-- **Contrôles** : Stick 8 directions + **3 Boutons (A, B, C)** + `START`
-
----
+## 1. Concept & Signature Arcade
+*Tactical Arcade Score-Attack Survivor* en vue 3/4 top-down (`320x224` 4:3, 60 FPS, 100 % Français) fusionnant *Predator (1987)*, *Shock Troopers*, *Metal Slug* et *Vampire Survivors* sur **SNK Neo Geo CD**.
 
 ## 2. Contrôles 3 Boutons & Écran Animé « COMMENT JOUER »
-Le tir principal est **100 % automatique** vers l'ennemi visible le plus proche (distance de Manhattan `|dx| + |dy|`). Les 3 boutons servent exclusivement à la tactique :
+- **Tir 100 % Automatique Rapide & Nerveux** vers la cible la plus proche (`9.0` à `12.0 px/frame`, hit-flash blanc 1 frame, recul canon).
+- **Stick 8 directions** : Mouvement, esquive, navigation dans le donjon de jungle.
+- **Bouton A (Rouge)** : *Hors couvert* = maintenu pour couper le tir (Silence, refroidit la Chaleur, active l'Aimant). *Sous un palmier intact ou dans la boue* = Furtivité totale (`COUVERT`), brise l'aggro/laser Predator et charge un tir d'embuscade (+50 % dégâts).
+- **Bouton B (Jaune)** : *Hors boue* = Roulade d'invincibilité / Esquive Parfaite sur lock laser / Activation de piège. *Dans la boue* = **Relais d'Escouade** (alterne entre Dutch, Blain, Billy, Dillon et Anna en `32x48`).
+- **Bouton C (Vert)** : **Surcharge Thermique** (brise le camouflage des Predators + attaque ultime) / Embuscade explosive en sortie de boue.
+- **Bouton START** : Pause tactique ouvrant l'écran **`AMELIORATIONS RECOLTEES`** (`hd_collected_upgrades`) avec musique dédiée (`07_pause`).
+- **Écran `COMMENT JOUER` (`howtoplay_screen`)** : Affiché après l'écran-titre (`hd_title_screen`), anime séquentiellement sur 6 s le Stick et l'enfoncement des boutons A, B, C façon *Metal Slug* (skippable via `A`/`START`).
 
-| Entrée | Hors de la Boue (`COMBAT`) | Dans une Flaque de Boue (`DANS LA BOUE`) |
-| :--- | :--- | :--- |
-| **Stick 8 dir.** | Déplacement, esquive, exploration vers les objectifs. | Repositionnement discret dans la flaque. |
-| **Bouton A (Rouge)** | **Relâché** : Tir auto actif (fait monter la *Chaleur*). **Maintenu** : Coupe le tir bruyant, refroidit la *Chaleur* et aspire les *Plaques*. | Silence thermique, charge un tir d'embuscade (+dégâts) et **Aimant Butin**. |
-| **Bouton B (Jaune)** | **Roulade / Plongeon** (invincibilité). **Devant un mécanisme** : active le piège. **Sur un lock laser** : **Esquive Parfaite** (ralenti 0,5 s + combo). | **RELAIS D'ESCOUADE** : Change instantanément de commando (*Onde de boue* répulsive + soin lent en réserve). |
-| **Bouton C (Vert)** | **Surcharge & Impulsion Thermique** (jauge pleine) : fige l'écran 1 s, brise le camouflage des Predators et lance l'attaque ultime. | **Embuscade +25 %** (sortie de boue explosive à dégâts majorés). |
-| **Bouton D (Bleu)** | *Inactif / Non utilisé* | *Inactif / Non utilisé* |
+## 3. Donjon de Jungle Procédural (`4096x2048`) — Ravin, Pont & Zéro Cul-de-Sac
+À chaque run et `BOUCLE +1`, `proc_map.c` génère une carte `256x128` tuiles (`16x8` méta-blocs `256x256`) :
+- **Montagnes & Ravins (`hd_cliffs_ravine_bridges`)** : Massifs rocheux infranchissables (bloquent marche et balles) et grande **Crevasse abyssale** coupant la carte en deux régions (bloque la marche, laisse passer les tirs/lasers).
+- **Pont Obligatoire** : Un **Pont Suspendu** ou **Pont de Tronc Géant** enjambe le ravin et sert de goulet d'étranglement stratégique vers le secteur du Boss et la LZ Hélico.
+- **Grandes Arènes & Couloirs « Braid Maze »** : 4 à 5 grandes arènes ouvertes (`512x512+`) reliées par des canyons sinueux avec **suppression systématique des culs-de-sac** (chaque couloir boucle sur au moins 2 issues).
+- **350+ Palmiers Destructibles & Cachettes (`hd_palms_jungle_props`)** : Grille `O(1)` (`128x64` cellules). Un palmier intact (`4 PV`) affiche une couronne **tramée semi-transparente** quand le joueur se cache dessous ; sous les rafales, il passe en tronc criblé (`2 PV`), puis s'abat en 4 frames (`0 PV`) en laissant une souche éclatée.
 
-### Séquence de Démarrage & Animation « COMMENT JOUER » (Style Metal Slug)
-1. **Écran-Titre (`title_screen.jpg`)** -> Appui sur `START` (ou rotation automatique en *Attract Mode* après 10 s).
-2. **Écran `COMMENT JOUER` (`howtoplay_screen.jpg`, durée 6 secondes / skippable avec `A` ou `START`)** :
-   - Affiche le panel arcade Neo Geo en français (`TIR 100% AUTOMATIQUE !`) avec la double grille `COMBAT` / `DANS LA BOUE`.
-   - **Animation cyclique en 4 temps (90 frames par étape)** :
-     - *Temps 1 (Stick)* : Le pommeau rouge du stick s'incline successivement Gauche -> Haut -> Droite -> Bas.
-     - *Temps 2 (Bouton A Rouge)* : Le bouton A s'enfonce (`+2 px` + reflet pressé) pendant que sa colonne (`TIR AUTO / SILENCE` & `AIMANT BUTIN`) clignote en surbrillance.
-     - *Temps 3 (Bouton B Jaune)* : Le bouton B s'enfonce pendant que sa colonne (`ROULADE / PIEGE` & `RELAIS ESCOUADE`) s'illumine.
-     - *Temps 4 (Bouton C Vert)* : Le bouton C s'enfonce pendant que sa colonne (`SURCHARGE` & `EMBUSCADE +25%`) s'illumine (le bouton D bleu reste grisé/fixe).
-   - Le message `APPUYEZ SUR A OU START` clignote au bas de l'écran ; valider passe avec un son sec ADPCM au **Choix de Difficulté / Camp de Base QG**.
+## 4. Armes Cumulables, Points de Chasse Predator & Roulette de Palier
+- **Cumul Vampire Survivors (`LV.1` à `LV.5` sur 12 améliorations — `hd_bonus_icons_clean`)** :
+  - *Sprites Composites LSPC2* (`hd_destructible_props_loot`) : Balle traçante simple -> double -> triple salve sur un seul sprite à hitbox élargie + éventails diagonaux, tir arrière, obus de feu, traits cyan perforants, grenades auto en cloche et mines auto.
+- **Chasse aux Predators = Source Principale de Bonus (`hd_predator_trophies_roulette`)** :
+  - Tuer des Predators lâche des **Trophées** (Cœur plasma `+50`, Bio-masque `+100`, Lames `+120`, Crâne d'or Boss `+250` ; ennemis mineurs = éclat `+5`).
+  - **Jauge de Palier & Roulette** : À chaque palier atteint (`100, 180, 280, 400...`), la musique bascule sur `08_roulette` et le **Cadre de Roulette lumineux** fait défiler les médaillons avant de tirer au sort un bonus (`NV.+1`).
+  - **Escalade à 5 Crânes** : Chaque palier augmente la densité et le rang des Predators (1 à 5 crânes rouges au HUD) pour alimenter les paliers suivants.
+- **Caches Destructibles Rares (`hd_destructible_props_loot`)** :
+  - Seulement **6 Capsules Dorées rares** par carte sont cachées dans ~2 palmiers secrets et ~4 structures destructibles (caisses, coffres, carcasses de Jeep, épaves d'hélico, cabanes en bambou). Ces trouvailles rares offrent un **choix manuel parmi 3 médaillons**.
 
----
+## 5. HUD Tactique Complet (`hd_tactical_hud`) & Extraction Hélico Animée (`hd_helicopter_extraction`)
+- **HUD Hybride `FIX` + Sprites** : Portrait `32x32` (propre/boueux) + PV + 5 badges escouade (Haut-Gauche) ; Chrono `10:00`, Jauge Palier Predator, Menace `1..5` Crânes et alertes FR (Haut-Centre) ; Score, Combo, Kills Predator, Plaques et mini-icônes d'armes `Lv` (Haut-Droite) ; Jauges Thermique/Couvert et Surcharge `[C]` (Bas) ; Flèches Radar 8 directions aux bords (Rouge = Predator, Or = Trophée/Capsule, Cyan = Pont/Objectif, Vert = Hélico).
+- **Extraction Finale Animée (`00:20` / Mort de l'Elder Predator `64x64`)** : Fumigène vert LZ -> approche de l'ombre grandissante et descente du Huey `96x64` -> stationnaire avec rotors 4 frames, souffle de poussière et échelle de corde -> accrochage du commando à l'échelle, décollage cabré hors-champ et flash blanc d'autodestruction -> Victoire (Dutch au cigare multi-palettes `hd_portraits_cutscenes`), Classement (`hd_highscore_screen`) ou `BOUCLE +1`.
 
-## 3. Agencement HUD Horizontal (`320x224` — Couche `FIX` en Français)
-- **Haut Gauche** : Portrait `32x32` du perso actif (propre ou boueux), barre de PV, statut des 5 membres (`[D][B][L][I][A]`).
-- **Haut Centre** : Chrono (`10:00` -> `00:00`), `BOUCLE` (`x1`, `x2`, `x4`...) et alertes (`VERROUILLAGE !`, `BOUE ACTIVE`, `REJOINS L'HELICO !`).
-- **Haut Droite** : `SCORE`, `COMBO x1..x8`, jauge `CHALEUR / BOUE` et jauge `SURCHARGE`.
-- **Bords d'écran** : Flèches clignotantes vers les objectifs hors-champ (`OTAGE`, `CAISSE`, `PISTE`, `HELICO`).
-
----
-
-## 4. Animations des Personnages & Assets (`assets_raw/`)
-Toutes les entités utilisent les planches pixel art fournies dans `assets_raw/` avec leurs états d'animation réels :
-- **Escouade (`squad_sprites.jpg` & `commando_mud.jpg`)** :
-  - **5 commandos jouables** : **Dutch** (M16 + lance-grenades, boue +50 %), **Blain** (Minigun M134 perforante, chaleur x2), **Billy** (Pompe + machette, dégâts x3 en sortie de boue), **Dillon** (Double MP5, +50 % score *Contre-Tir*), **Anna** (Carabine + leurres auto, rayon aimant x2).
-  - Animations par perso : *Attente*, *Marche 8 directions (3-4 frames)*, *Tir + flash canon*, *Roulade / Plongeon*, *Variante couverte de boue*, *Splash de relais* et *Portrait HUD*.
-- **Ennemis (`predators_sheet.jpg`)** : Guérilleros (course + tir), Chiens aliens (course quadrupède), *Predator Scouts & Hunters* (marche, camouflage scintillant, visée laser 3 points rouges, tir plasma) et *Chef Predator* (masqué Phase 1, démasqué mandibules ouvertes Phase 2, écrasé sous rondin).
-- **Décors, Pièges & Écrans (`jungle_tileset.jpg`, `scenes_cultes.jpg`, `traps_boss.jpg`, `title_screen.jpg`, `howtoplay_screen.jpg`, `cutscenes*.jpg`, `end_screen.jpg`)**.
-
----
-
-## 5. Carte Multi-Biomes (`1024x1024`), Timeline 10 Min & Boucles de Score
-- **4 Biomes connectés** : *Camp Rebelle* (Sud, otages et barils), *Clairière Déforestée* (Ouest, caisses), *Rivière & Tronc Géant* (Est, l'eau lave instantanément la boue), *Marais & Cratère* (Nord, boue abondante et arène de pièges du Boss).
-- **Timeline d'une Boucle (10 minutes)** :
-  - `10:00 – 07:30` : *Assaut du Camp* | `07:30 – 05:00` : *Contact !* | `05:00 – 02:30` : *Traque Nocturne* | `02:30 – 01:00` : *Chasse Maximale* | `01:00 – 00:20` : *Duel du Cratère (Chef Predator)* | `00:20 – 00:00` : *Autodestruction ("Rejoins l'hélico !")*.
-- **Difficultés & Boucles Infinies** : `RECRUE` (Boucle 1, `x1`), `COMMANDO` (Boucle 2, `x2`), `PREDATEUR` (Boucle 3, `x4` + Vraie Fin), puis `BOUCLE +1` (`x6`, `x8`...) en conservant score, escouade et améliorations.
-
----
-
-## 6. Progression RPG au QG & Pistes Musicales CD-DA (`music_raw/`)
-- **Camp de Base (QG en Français)** : Sauvegarde sur mémoire Neo Geo CD de **3 branches × 3 niveaux** :
-  - *Survie* : `Peau de Boue` -> `Roulade Commando` -> `Sang-Froid`
-  - *Arsenal* : `Chargeur Étendu` -> `Balles Perforantes` -> `Refroidissement`
-  - *Guérilla* : `Sapeur` -> `Réflexe Laser` -> `Maître des Pièges`
-- **Cartes de Largage (en run)** : 1 choix sur 3 en français (*Munitions Incendiaires*, *Bottes de Marais*, *Détecteur Thermique*, *Poulies Renforcées*, *Ration Médicale*).
-- **Pistes CD-DA (`music_raw/` -> Pistes 02+ du CD)** :
-  - `02_menu.*` : Écran-titre, Comment Jouer, QG RPG & Crédits
-  - `03_jungle.*` : Assaut du Camp & Jungle (`10:00` -> `05:00`)
-  - `04_hunt.*` : Traque Nocturne (`05:00` -> `01:00`)
-  - `05_boss.*` : Duel du Cratère & Sprint Hélico (`01:00` -> `00:00`)
-  *(Adaptation dynamique au nombre réel de fichiers présents dans `music_raw/`).*
+## 6. Pistes Audio CD-DA (`music_raw/` -> Pistes 02..08) & QG RPG (`hd_hq_screen`)
+- **CD-DA** : `02_menu`, `03_jungle`, `04_hunt`, `05_boss`, `06_victory`, `07_pause` (écran START), `08_roulette` (tirage bonus), doublées par les SFX Z80 / YM2610 ADPCM-A.
+- **QG Sauvegardé** : Arbre 3x3 (*Survie*, *Arsenal*, *Guérilla*) sauvegardé sur mémoire interne Neo Geo CD (`BIOSF_CRDACCESS`).
