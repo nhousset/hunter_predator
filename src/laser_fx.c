@@ -1,6 +1,6 @@
 /*
- * laser_fx.c — Visée Laser Triangle 3 Points, Esquive Parfaite, Trap-Kills & Collisions
- * HUNTER PREDATOR — SNK Neo Geo CD / CDZ (4:3 Horizontal 320x224)
+ * laser_fx.c — Visée Laser 3 Points, Collisions Composites, Trophées Predator & Explosions
+ * HUNTER PREDATOR — SNK Neo Geo CD / CDZ (4:3 Horizontal 320x224, 100% Français)
  */
 
 #include "enemies_priv.h"
@@ -8,7 +8,9 @@
 #include "player.h"
 #include "squad.h"
 #include "weapons.h"
-#include "map_poi.h"
+#include "proc_map.h"
+#include "destructibles.h"
+#include "hunt_xp.h"
 #include "sound.h"
 #include "math_rng.h"
 #include "video.h"
@@ -17,7 +19,7 @@
 void laser_fx_draw_predator_triangle(u8 lock_timer, s16 cam_x, s16 cam_y) {
     const player_t *pl = player_get();
     s16 px_s = (s16)(pl->px - cam_x - 8);
-    s16 py_s = (s16)(pl->py - cam_y - 8);
+    s16 py_s = (s16)(pl->py - cam_y - 20);
     s16 rad = (s16)((lock_timer >> 1) + 3u);
     u8 base_ang = (u8)((g_enemy_frame_tick >> 1) & 31u);
     static const u8 tri_offs[3] = { 0u, 11u, 21u };
@@ -39,7 +41,7 @@ void enemy_apply_damage_ex(u8 idx, u8 dmg, u8 is_reveal, u8 is_trap) {
         if (e->decloak_timer == 0u) sound_play_sfx(SND_SFX_PREDATOR_CLICK);
         e->decloak_timer = PRED_DECLOAK_FRAMES;
     }
-    e->hit_flash = 4u;
+    e->hit_flash = 3u;
     if (e->hp > dmg) {
         e->hp = (u8)(e->hp - dmg);
         player_add_score(15u);
@@ -48,21 +50,29 @@ void enemy_apply_damage_ex(u8 idx, u8 dmg, u8 is_reveal, u8 is_trap) {
 
     {
         s16 ex = FP_TO_PX(e->x_fp), ey = FP_TO_PX(e->y_fp);
-        u8 counter_kill = (u8)(e->kind == ENEMY_PREDATOR_SCOUT && e->state == STATE_LASER_LOCK);
+        u8 is_pred = (u8)(e->kind == ENEMY_PREDATOR_SCOUT);
+        u8 counter_kill = (u8)(is_pred != 0u && e->state == STATE_LASER_LOCK);
         u16 base_pts = (is_trap != 0u) ? 2500u :
                        ((e->is_elite != 0u) ? 4000u :
-                        ((counter_kill != 0u) ? 1000u :
-                         ((e->kind == ENEMY_PREDATOR_SCOUT) ? 400u : 120u)));
+                        ((counter_kill != 0u) ? 1000u : ((is_pred != 0u) ? 500u : 120u)));
+
         if (pl_mud_ambush_bonus() != 0u) base_pts = (u16)(base_pts + 500u);
-        if (e->is_elite != 0u) {
-            u8 k;
-            player_add_dog_tags_bulk(50u);
-            for (k = 0u; k < 5u; k++) weapons_drop_dog_tag(ex, ey, (s8)((s8)(k << 2) - 8));
+        if (is_pred != 0u || is_trap != 0u) {
+            destructibles_spawn_explosion(ex, (s16)(ey - 10));
         }
+
+        /* Drop Predator Hunt Trophies (+50/+100/+120) or Minor Shard (+5) */
+        if (is_pred != 0u) {
+            hunt_xp_on_predator_killed(e->is_elite, 0u, ex, ey);
+            weapons_drop_dog_tag(ex, ey, 8);
+            if (e->is_elite != 0u) player_add_dog_tags_bulk(12u);
+        } else {
+            hunt_xp_spawn_trophy(TROPHY_SHARD, ex, ey);
+            if ((rng_u8() & 1u) == 0u) weapons_drop_dog_tag(ex, ey, -5);
+        }
+
         e->active = 0u;
         squad_register_kill_ex(base_pts, counter_kill, is_trap);
-        weapons_drop_dog_tag(ex, ey, -5);
-        if (e->kind == ENEMY_PREDATOR_SCOUT) weapons_drop_dog_tag(ex, ey, 6);
     }
 }
 
@@ -71,12 +81,13 @@ void enemies_find_auto_targets(s16 px, s16 py, s16 max_range_m, s8 *out_idx1, s8
     s16 d1 = (s16)(max_range_m + 1), d2 = (s16)(max_range_m + 1);
     s8 b1 = -1, b2 = -1;
     s16 bx, by;
+    u8 has_radar = (u8)(hunt_xp_get_level(UPG_RADAR) >= 1u);
 
     for (i = 0u; i < MAX_ENEMIES; i++) {
         const enemy_slot_t *e = &g_enemy_pool[i];
         s16 dist_m;
         if (e->active == 0u) continue;
-        if (e->kind == ENEMY_PREDATOR_SCOUT && e->decloak_timer == 0u) continue;
+        if (e->kind == ENEMY_PREDATOR_SCOUT && e->decloak_timer == 0u && has_radar == 0u) continue;
 
         dist_m = manhattan16((s16)(FP_TO_PX(e->x_fp) - px), (s16)(FP_TO_PX(e->y_fp) - py));
         if (dist_m <= max_range_m) {
@@ -105,8 +116,11 @@ u8 enemies_get_pos(u8 idx, s16 *out_x, s16 *out_y) {
     return 1u;
 }
 
-u8 enemies_hit_point(s16 bx, s16 by, u8 dmg, u8 is_reveal, u8 *io_last_hit_idx) {
+u8 enemies_hit_point_ex(s16 bx, s16 by, u8 hit_rad, u8 dmg, u8 is_reveal, u8 *io_last_hit_idx) {
     u8 i;
+    s16 rx = (s16)hit_rad;
+    s16 ry = (s16)(hit_rad + 6u);
+
     if (*io_last_hit_idx != (u8)BOSS_TARGET_IDX &&
         director_hit_boss_bullet(bx, by, dmg, is_reveal) != 0u) {
         *io_last_hit_idx = (u8)BOSS_TARGET_IDX;
@@ -115,14 +129,22 @@ u8 enemies_hit_point(s16 bx, s16 by, u8 dmg, u8 is_reveal, u8 *io_last_hit_idx) 
     for (i = 0u; i < MAX_ENEMIES; i++) {
         const enemy_slot_t *e = &g_enemy_pool[i];
         if (e->active == 0u || i == *io_last_hit_idx) continue;
-        if (e->kind == ENEMY_PREDATOR_SCOUT && e->decloak_timer == 0u && is_reveal == 0u) continue;
-        if (iabs16((s16)(bx - FP_TO_PX(e->x_fp))) <= 13 && iabs16((s16)(by - FP_TO_PX(e->y_fp))) <= 15) {
+        if (e->kind == ENEMY_PREDATOR_SCOUT && e->decloak_timer == 0u &&
+            is_reveal == 0u && hunt_xp_get_level(UPG_RADAR) == 0u) {
+            continue;
+        }
+        if (iabs16((s16)(bx - FP_TO_PX(e->x_fp))) <= rx &&
+            iabs16((s16)(by - (FP_TO_PX(e->y_fp) - 10))) <= ry) {
             *io_last_hit_idx = i;
             enemy_apply_damage_ex(i, dmg, is_reveal, 0u);
             return 1u;
         }
     }
     return 0u;
+}
+
+u8 enemies_hit_point(s16 bx, s16 by, u8 dmg, u8 is_reveal, u8 *io_last_hit_idx) {
+    return enemies_hit_point_ex(bx, by, 14u, dmg, is_reveal, io_last_hit_idx);
 }
 
 void enemies_aoe_blast(s16 cx, s16 cy, s16 radius_m, u8 dmg, u16 decloak_frames) {
@@ -195,7 +217,7 @@ void enemies_repel_radius(s16 cx, s16 cy, s16 radius_m, u8 stun_frames) {
             math_unit_vec_fp(dx, dy, &ux, &uy);
             nx = (s16)(ex + (s16)((ux * 22) >> 8));
             ny = (s16)(ey + (s16)((uy * 22) >> 8));
-            if (map_get_attr_px(nx, ny) != TILE_SOLID) {
+            if (map_blocks_move_px(nx, ny) == 0u) {
                 e->x_fp = PX_TO_FP(nx);
                 e->y_fp = PX_TO_FP(ny);
             }

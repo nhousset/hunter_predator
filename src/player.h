@@ -1,6 +1,6 @@
 /*
- * player.h — Physique 8.8, Caméra 320x224, Boue/Eau, Roulade & Animateur Multi-Frames
- * HUNTER PREDATOR — SNK Neo Geo CD / CDZ (4:3 Horizontal 320x224)
+ * player.h — Physique 8.8, Sprites 32x48, Couvert Palmier Tramé (+50% Embuscade), Boue & Roulade
+ * HUNTER PREDATOR — SNK Neo Geo CD / CDZ (4:3 Horizontal 320x224, 100% Français)
  */
 
 #ifndef HUNTER_PLAYER_H
@@ -18,8 +18,8 @@ static inline s16 fp_to_px_m68k(s32 fp) {
 }
 #define FP_TO_PX(fp)            fp_to_px_m68k((s32)(fp))
 
-#define PLAYER_SPEED_FOCUS      384
-#define PLAYER_SPEED_DASH       1152
+#define PLAYER_SPEED_FOCUS      400
+#define PLAYER_SPEED_DASH       1200
 
 #define MUD_DASH_FRAMES         15u
 #define MUD_DASH_COOLDOWN       22u
@@ -46,6 +46,9 @@ typedef struct {
     u8  dash_cooldown;
     u8  invuln_timer;
     u8  is_muddy;
+    u8  under_palm;
+    u8  in_cover;           /* 1 si dans la boue OU sous un palmier intact + Bouton A maintenu */
+    u8  cover_charge;
     u16 mud_timer;
     u8  terrain_under_feet;
     u8  silent_magnet_mode;

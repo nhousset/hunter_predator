@@ -1,38 +1,35 @@
 /*
- * video.c — Native 4:3 Horizontal (320x224) 21-Column Sticky BG Engine, Sprite Staging & VBlank
- * HUNTER PREDATOR — SNK Neo Geo CD / CDZ (4:3 Horizontal 320x224)
- *
- * Background: 21 native LSPC2 vertical columns (21 x 16 = 336 px) x 15 tiles tall (240 px).
- * Entities & full-screen UI panels (up to 14 tiles = 224 px tall) occupy sprites 24..380.
+ * video.c — Native 4:3 (320x224) Per-Tile Multi-Palette LSPC2 Engine & 256x128 Sticky BG
+ * HUNTER PREDATOR — SNK Neo Geo CD / CDZ (4:3 Horizontal 320x224, 100% Français)
  */
 
 #include "video.h"
 #include "fix_hud.h"
-#include "map_poi.h"
+#include "proc_map.h"
 #include "crom_assets.h"
 
 #define STAGED_MAX_TILES_TALL 14u
 
+/* Compact 10-byte strip descriptor: streams per-tile multi-palette attributes directly in VBlank */
 typedef struct {
-    u16 scb1_tiles[STAGED_MAX_TILES_TALL];
-    u16 scb1_attrs[STAGED_MAX_TILES_TALL];
-    u16 scb3, scb4;
+    u16 asset_id;
+    u16 scb3;
+    u16 scb4;
+    u8  src_col;
+    u8  pal_override;
+    u8  hflip;
     u8  tiles_tall;
 } staged_strip_t;
 
-/* Division-free ROM LUT for mc = 0..64: slot(mc) = mc % 21 */
+#define R21 0u,1u,2u,3u,4u,5u,6u,7u,8u,9u,10u,11u,12u,13u,14u,15u,16u,17u,18u,19u,20u
 static const u8 g_col_to_ring_slot[WORLD_MAP_COLS + 1u] = {
-    0u,  1u,  2u,  3u,  4u,  5u,  6u,  7u,  8u,  9u,  10u, 11u, 12u, 13u, 14u, 15u,
-    16u, 17u, 18u, 19u, 20u, 0u,  1u,  2u,  3u,  4u,  5u,  6u,  7u,  8u,  9u,  10u,
-    11u, 12u, 13u, 14u, 15u, 16u, 17u, 18u, 19u, 20u, 0u,  1u,  2u,  3u,  4u,  5u,
-    6u,  7u,  8u,  9u,  10u, 11u, 12u, 13u, 14u, 15u, 16u, 17u, 18u, 19u, 20u, 0u, 1u
+    R21, R21, R21, R21, R21, R21, R21, R21, R21, R21, R21, R21, 0u, 1u, 2u, 3u, 4u
 };
+#undef R21
 
 static u16 g_bg_scb1[NEO_BG_STRIP_COUNT][NEO_BG_TILES_PER_STRIP * 2u];
-static u16 g_bg_scb3[NEO_BG_STRIP_COUNT];
-static u16 g_bg_scb4[NEO_BG_STRIP_COUNT];
-static s8  g_bg_cached_col[NEO_BG_STRIP_COUNT];
-static s8  g_bg_cached_row[NEO_BG_STRIP_COUNT];
+static u16 g_bg_scb3[NEO_BG_STRIP_COUNT], g_bg_scb4[NEO_BG_STRIP_COUNT];
+static s16 g_bg_cached_col[NEO_BG_STRIP_COUNT], g_bg_cached_row[NEO_BG_STRIP_COUNT];
 static u8  g_bg_strip_dirty[NEO_BG_STRIP_COUNT];
 static u8  g_bg_pos_dirty, g_bg_enabled, g_bg_hide_pending;
 
@@ -46,24 +43,28 @@ static video_stats_t  g_stats;
 static volatile u8  g_vblank_flag = 0u;
 static volatile u32 g_vblank_counter = 0u;
 
-/* Palette slots 0..4 reserved for upright 8x8 FIX layer text & HUD */
-static const u16 g_fix_palettes[5][16] = {
-    { 0x8000u, 0x0FFFu, 0x8111u, 0x0FD6u, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
-    { 0x8000u, 0x07F8u, 0x8121u, 0x0DFCu, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
-    { 0x8000u, 0x0F43u, 0x8311u, 0x0FA6u, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
-    { 0x8000u, 0x0FC3u, 0x8320u, 0x0FFAu, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
-    { 0x8000u, 0x09CDu, 0x8123u, 0x0CFEu, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
+/* 6 SNK Arcade Shaded Metallic Vertical-Gradient FIX Palettes (colors 1=outline, 2=bevel, 3..7=gradient) */
+static const u16 g_fix_palettes[6][16] = {
+    { 0x8000u, 0x8000u, 0x8223u, 0x0FFFu, 0x0EEFu, 0x0CCDu, 0x09ABu, 0x0678u, 0,0,0,0,0,0,0,0 },
+    { 0x8000u, 0x8000u, 0x8131u, 0x0DFFu, 0x08FAu, 0x04E6u, 0x02B4u, 0x0172u, 0,0,0,0,0,0,0,0 },
+    { 0x8000u, 0x8000u, 0x8311u, 0x0FFDu, 0x0FA8u, 0x0F53u, 0x0C22u, 0x0811u, 0,0,0,0,0,0,0,0 },
+    { 0x8000u, 0x8000u, 0x8320u, 0x0FFEu, 0x0FE9u, 0x0FC4u, 0x0D92u, 0x0951u, 0,0,0,0,0,0,0,0 },
+    { 0x8000u, 0x8000u, 0x8123u, 0x0EFFu, 0x0BFDu, 0x07CDu, 0x049Bu, 0x0268u, 0,0,0,0,0,0,0,0 },
+    { 0x8000u, 0x8000u, 0x8111u, 0x0BBBu, 0x0999u, 0x0777u, 0x0555u, 0x0333u, 0,0,0,0,0,0,0,0 },
 };
 
 void rom_callback_VBlank(void) { g_vblank_flag = 1u; g_vblank_counter++; }
 
 static void wait_vblank_irq(void) {
     while (g_vblank_flag == 0u) {}
-    g_vblank_flag = 0u; *REG_WATCHDOGW = 0u;
+    g_vblank_flag = 0u;
+    *REG_WATCHDOGW = 0u;
 }
 
 static u16 brighten_ng_color(u16 w) {
-    u16 r = (u16)(((w >> 8) & 0x0Fu) + 4u), g = (u16)(((w >> 4) & 0x0Fu) + 4u), b = (u16)((w & 0x0Fu) + 2u);
+    u16 r = (u16)(((w >> 8) & 0x0Fu) + 4u);
+    u16 g = (u16)(((w >> 4) & 0x0Fu) + 4u);
+    u16 b = (u16)((w & 0x0Fu) + 2u);
     if (r > 15u) r = 15u;
     if (g > 15u) g = 15u;
     if (b > 15u) b = 15u;
@@ -89,9 +90,8 @@ static void restore_crom_slot_vblank(u8 slot, u8 highlight) {
 static void load_all_palettes_vblank(void) {
     u16 p, c;
     *(vu8 *)0x3A0001u = 0u; *(vu8 *)0x3A000Fu = 0u;
-    *(vu8 *)0xFF0111u = 0u; *(vu8 *)0xFF0115u = 0u;
-    *(vu8 *)0xFF0119u = 1u;
-    for (p = 0u; p < 5u; p++) {
+    *(vu8 *)0xFF0111u = 0u; *(vu8 *)0xFF0115u = 0u; *(vu8 *)0xFF0119u = 1u;
+    for (p = 0u; p < 6u; p++) {
         u16 base = (u16)(p << 4);
         for (c = 0u; c < 16u; c++) MMAP_PALBANK1[base + c] = g_fix_palettes[p][c];
     }
@@ -99,18 +99,28 @@ static void load_all_palettes_vblank(void) {
         u16 base = (u16)(g_crom_palettes[p].slot << 4);
         for (c = 0u; c < 16u; c++) MMAP_PALBANK1[base + c] = g_crom_palettes[p].colors[c];
     }
-    MMAP_PALBANK1[(34u << 4) + 0u] = 0x8000u;
-    for (c = 1u; c < 16u; c++) MMAP_PALBANK1[(34u << 4) + c] = (c < 5u) ? 0x0F53u : 0x0FFFu;
-    MMAP_PALBANK1[0x0FFFu] = 0x8121u;
+    MMAP_PALBANK1[(14u << 4)] = 0x8000u;
+    MMAP_PALBANK1[(34u << 4)] = 0x8000u;
+    for (c = 1u; c < 16u; c++) {
+        MMAP_PALBANK1[(14u << 4) + c] = 0x7FFFu;
+        MMAP_PALBANK1[(34u << 4) + c] = (c < 4u) ? 0x0FA5u : 0x7FFFu;
+    }
+    MMAP_PALBANK1[0x0FFFu] = 0x8010u;
+}
+
+void video_invalidate_bg_cache(void) {
+    u8 s;
+    for (s = 0u; s < NEO_BG_STRIP_COUNT; s++) {
+        g_bg_cached_col[s] = -1; g_bg_cached_row[s] = -1; g_bg_strip_dirty[s] = 0u;
+    }
 }
 
 static void reset_bg_ring_cache(void) {
     u8 s;
-    for (s = 0u; s < NEO_BG_STRIP_COUNT; s++) {
-        g_bg_cached_col[s] = -1; g_bg_cached_row[s] = -1;
-        g_bg_strip_dirty[s] = 0u; g_bg_scb3[s] = 0u; g_bg_scb4[s] = 0u;
-    }
-    g_bg_pos_dirty = 0u; g_bg_enabled = 0u;
+    video_invalidate_bg_cache();
+    for (s = 0u; s < NEO_BG_STRIP_COUNT; s++) { g_bg_scb3[s] = 0u; g_bg_scb4[s] = 0u; }
+    g_bg_pos_dirty = 0u;
+    g_bg_enabled = 0u;
 }
 
 void video_init(void) {
@@ -121,8 +131,7 @@ void video_init(void) {
     g_bg_hide_pending = 0u;
     g_stats.vblank_frames = 0u; g_stats.active_sprites = 0u;
     g_stats.entity_sprites = 0u; g_stats.bg_sprites = 0u;
-    g_stats.bg_dirty_strips = 0u; g_stats.peak_scanline_sprites = 0u;
-    g_stats.budget_clamped = 0u;
+    g_stats.bg_dirty_strips = 0u; g_stats.peak_scanline_sprites = 0u; g_stats.budget_clamped = 0u;
     reset_bg_ring_cache();
     wait_vblank_irq();
     *REG_VRAMMOD = 0x200u;
@@ -136,73 +145,55 @@ void video_init(void) {
 void video_begin_frame(void) {
     u16 y;
     u8 base_load = (g_bg_enabled != 0u) ? NEO_BG_STRIP_COUNT : 0u;
-    g_staged_count = 0u;
-    g_hi_active = 0u;
-    g_stats.budget_clamped = 0u;
-    g_stats.bg_dirty_strips = 0u;
+    g_staged_count = 0u; g_hi_active = 0u;
+    g_stats.budget_clamped = 0u; g_stats.bg_dirty_strips = 0u;
     for (y = 0u; y < (u16)SCREEN_H; y++) g_scanline_counts[y] = base_load;
 }
 
 void video_scroll_bg(s16 cam_x, s16 cam_y) {
-    u8 col_left, row_top, sub_x, sub_y, k, s, head_slot;
+    u16 col_left, row_top, k;
+    u8 sub_x, sub_y, s, head_slot;
     s16 hx_left, hy_top;
 
     if (cam_x < 0) cam_x = 0; else if (cam_x > CAM_MAX_X) cam_x = CAM_MAX_X;
     if (cam_y < 0) cam_y = 0; else if (cam_y > CAM_MAX_Y) cam_y = CAM_MAX_Y;
-
     if (g_bg_enabled == 0u) {
         u16 y;
         g_bg_enabled = 1u;
-        for (y = 0u; y < (u16)SCREEN_H; y++) {
-            g_scanline_counts[y] = (u8)(g_scanline_counts[y] + NEO_BG_STRIP_COUNT);
-        }
+        for (y = 0u; y < (u16)SCREEN_H; y++) g_scanline_counts[y] = (u8)(g_scanline_counts[y] + NEO_BG_STRIP_COUNT);
     }
 
-    col_left = (u8)((u16)cam_x >> METATILE_SHIFT);
-    row_top  = (u8)((u16)cam_y >> METATILE_SHIFT);
-    sub_x    = (u8)((u16)cam_x & 15u);
-    sub_y    = (u8)((u16)cam_y & 15u);
+    col_left = (u16)((u16)cam_x >> METATILE_SHIFT); row_top = (u16)((u16)cam_y >> METATILE_SHIFT);
+    sub_x = (u8)((u16)cam_x & 15u); sub_y = (u8)((u16)cam_y & 15u);
 
-    /* Stream dirty vertical 15-tile columns into RAM staging buffer */
     for (k = 0u; k < NEO_BG_STRIP_COUNT; k++) {
-        u8 mc = (u8)(col_left + k);
-        u8 map_c = (mc < WORLD_MAP_COLS) ? mc : (u8)(WORLD_MAP_COLS - 1u);
+        u16 mc = (u16)(col_left + k);
+        u16 map_c = (mc < WORLD_MAP_COLS) ? mc : (u16)(WORLD_MAP_COLS - 1u);
         s = g_col_to_ring_slot[mc];
-        if (g_bg_cached_col[s] != (s8)mc || g_bg_cached_row[s] != (s8)row_top) {
+        if (g_bg_cached_col[s] != (s16)mc || g_bg_cached_row[s] != (s16)row_top) {
             u16 *dst = g_bg_scb1[s];
             u8 t;
             for (t = 0u; t < NEO_BG_TILES_PER_STRIP; t++) {
-                u8 mr = (u8)(row_top + t);
-                u16 mt = (mr < WORLD_MAP_ROWS) ? world_map[mr][map_c] : MT_TREE;
+                u16 mr = (u16)(row_top + t);
+                u8 mt = (mr < WORLD_MAP_ROWS) ? g_world_map[mr][map_c] : MT_CLIFF_MID;
                 *dst++ = g_metatile_crom_tile[mt];
                 *dst++ = g_metatile_scb1_pal[mt];
             }
-            g_bg_cached_col[s] = (s8)mc;
-            g_bg_cached_row[s] = (s8)row_top;
-            g_bg_strip_dirty[s] = 1u;
-            g_stats.bg_dirty_strips++;
+            g_bg_cached_col[s] = (s16)mc; g_bg_cached_row[s] = (s16)row_top;
+            g_bg_strip_dirty[s] = 1u; g_stats.bg_dirty_strips++;
         }
     }
 
-    /* 2-segment sticky chain across sprites 1..21: leftmost column col_left sits at -sub_x */
     head_slot = g_col_to_ring_slot[col_left];
-    hx_left = (s16)(-(s16)sub_x);
-    hy_top  = (s16)(-(s16)sub_y);
-
+    hx_left = (s16)(-(s16)sub_x); hy_top = (s16)(-(s16)sub_y);
     g_bg_scb3[head_slot] = LSPC_SCB3_VAL(hy_top, 0u, NEO_BG_TILES_PER_STRIP);
     g_bg_scb4[head_slot] = LSPC_SCB4_VAL(hx_left);
-    for (s = (u8)(head_slot + 1u); s < NEO_BG_STRIP_COUNT; s++) {
-        g_bg_scb3[s] = (u16)(1u << 6);
-        g_bg_scb4[s] = 0u;
-    }
+    for (s = (u8)(head_slot + 1u); s < NEO_BG_STRIP_COUNT; s++) { g_bg_scb3[s] = (u16)(1u << 6); g_bg_scb4[s] = 0u; }
     if (head_slot > 0u) {
         s16 hx_wrap = (s16)(hx_left + (s16)((u16)(NEO_BG_STRIP_COUNT - head_slot) << METATILE_SHIFT));
         g_bg_scb3[0] = LSPC_SCB3_VAL(hy_top, 0u, NEO_BG_TILES_PER_STRIP);
         g_bg_scb4[0] = LSPC_SCB4_VAL(hx_wrap);
-        for (s = 1u; s < head_slot; s++) {
-            g_bg_scb3[s] = (u16)(1u << 6);
-            g_bg_scb4[s] = 0u;
-        }
+        for (s = 1u; s < head_slot; s++) { g_bg_scb3[s] = (u16)(1u << 6); g_bg_scb4[s] = 0u; }
     }
     g_bg_pos_dirty = 1u;
 }
@@ -210,8 +201,7 @@ void video_scroll_bg(s16 cam_x, s16 cam_y) {
 u8 video_draw_asset_ex(u16 asset_id, s16 sx, s16 sy, u8 pal_override, u8 hflip) {
     const crom_asset_t *asset;
     s16 hy_start, hy_end, y;
-    u8 strips, tall, pal, s, t;
-    u16 flip_bit = (hflip != 0u) ? 0x0001u : 0x0000u;
+    u8 strips, tall, s;
 
     if (asset_id >= CROM_ASSET_COUNT) return 0u;
     asset = &g_crom_assets[asset_id];
@@ -238,15 +228,14 @@ u8 video_draw_asset_ex(u16 asset_id, s16 sx, s16 sy, u8 pal_override, u8 hflip) 
         }
     }
     for (y = hy_start; y < hy_end; y++) g_scanline_counts[y] = (u8)(g_scanline_counts[y] + strips);
-    pal = (pal_override != 0u) ? pal_override : asset->palette_slot;
 
     for (s = 0u; s < strips; s++) {
         staged_strip_t *dst = &g_staged_strips[g_staged_count++];
-        u8 src_col = (hflip != 0u) ? (u8)(strips - 1u - s) : s;
-        u16 tile = (u16)(asset->base_tile + (u16)src_col * (u16)tall);
-        u16 attr = (u16)(((u16)pal << 8) | flip_bit);
+        dst->asset_id = asset_id;
+        dst->src_col = (hflip != 0u) ? (u8)(strips - 1u - s) : s;
+        dst->pal_override = pal_override;
+        dst->hflip = (u8)((hflip != 0u) ? 1u : 0u);
         dst->tiles_tall = tall;
-        for (t = 0u; t < tall; t++) { dst->scb1_tiles[t] = tile++; dst->scb1_attrs[t] = attr; }
         if (s == 0u) { dst->scb3 = LSPC_SCB3_VAL(sy, 0u, tall); dst->scb4 = LSPC_SCB4_VAL(sx); }
         else         { dst->scb3 = (u16)(1u << 6); dst->scb4 = 0u; }
     }
@@ -305,11 +294,26 @@ static void flush_entities_vblank(void) {
     *REG_VRAMMOD = 1u;
     for (i = 0u; i < g_staged_count; i++) {
         const staged_strip_t *st = &g_staged_strips[i];
+        const crom_asset_t *asset = &g_crom_assets[st->asset_id];
         u16 hw_spr = (u16)(NEO_FIRST_ENTITY_SPRITE + i);
+        u16 col_off = (u16)st->src_col * (u16)st->tiles_tall;
+        u16 tile = (u16)(asset->base_tile + col_off);
+        u16 flip_bit = (u16)st->hflip;
+
         *REG_VRAMADDR = (u16)(ADDR_SCB1 + (hw_spr << 6));
-        for (t = 0u; t < st->tiles_tall; t++) {
-            *REG_VRAMRW = st->scb1_tiles[t];
-            *REG_VRAMRW = st->scb1_attrs[t];
+        if (st->pal_override != 0u || asset->has_tile_pals == 0u) {
+            u8 pal = (st->pal_override != 0u) ? st->pal_override : asset->palette_slot;
+            u16 attr = (u16)(((u16)pal << 8) | flip_bit);
+            for (t = 0u; t < st->tiles_tall; t++) {
+                *REG_VRAMRW = tile++;
+                *REG_VRAMRW = attr;
+            }
+        } else {
+            const u8 *tp = &g_crom_tile_pals[asset->tile_pal_offset + col_off];
+            for (t = 0u; t < st->tiles_tall; t++) {
+                *REG_VRAMRW = tile++;
+                *REG_VRAMRW = (u16)(((u16)(*tp++) << 8) | flip_bit);
+            }
         }
     }
     *REG_VRAMMOD = 0x200u;
@@ -354,7 +358,7 @@ void video_present(void) {
         u16 p, c;
         for (p = 0u; p < CROM_PALETTE_COUNT; p++) {
             u16 slot = g_crom_palettes[p].slot;
-            if (slot >= 64u && slot <= 68u) {
+            if (slot >= 96u) {
                 u16 base = (u16)(slot << 4);
                 for (c = 1u; c < 16u; c++) {
                     u16 w = g_crom_palettes[p].colors[c];
@@ -362,15 +366,16 @@ void video_present(void) {
                         w = (u16)(0x8000u | (((w & 0x0E00u) >> 1) & 0x0F00u) |
                                   (((w & 0x00E0u) >> 1) & 0x00F0u) | (w & 0x000Fu));
                     } else if (g_thermal_flash == PAL_MODE_WHITEOUT) {
-                        w = 0x0FFFu;
+                        w = 0x7FFFu;
+                    } else if (g_thermal_flash == PAL_MODE_THERMAL) {
+                        w = (u16)(0x0000u | ((w & 0x000Fu) << 8) | 0x002Au);
                     }
                     MMAP_PALBANK1[base + c] = w;
                 }
             }
         }
-        MMAP_PALBANK1[0x0FFFu] = (g_thermal_flash == PAL_MODE_THERMAL) ? 0x0315u :
-                                 ((g_thermal_flash == PAL_MODE_WHITEOUT) ? 0x0FFFu :
-                                  ((g_thermal_flash == PAL_MODE_NIGHTFALL) ? 0x8012u : 0x8121u));
+        MMAP_PALBANK1[0x0FFFu] = (g_thermal_flash == PAL_MODE_WHITEOUT) ? 0x7FFFu :
+                                 ((g_thermal_flash == PAL_MODE_THERMAL) ? 0x0316u : 0x8010u);
         g_prev_thermal_flash = g_thermal_flash;
     }
 

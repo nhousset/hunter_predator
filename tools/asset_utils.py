@@ -1,0 +1,184 @@
+#!/usr/bin/env python3
+"""asset_utils.py — Extension-tolerant asset resolver, #FF00FF de-halo matting & RGB555 Bayer codec.
+
+HUNTER PREDATOR — SNK Neo Geo CD / CDZ (4:3 Horizontal 320x224, Masterpiece Edition)
+"""
+
+from __future__ import annotations
+
+from collections import deque
+from pathlib import Path
+from typing import Dict, List, Optional, Sequence, Tuple
+import numpy as np
+from PIL import Image
+
+SUPPORTED_IMG_EXTS = (".png", ".jpg", ".jpeg", ".PNG", ".JPG", ".JPEG")
+
+# Ordered 2x2 Bayer matrix centered around 0 (-1.5, +0.5, +1.5, -0.5)
+BAYER_2X2 = np.array([[-3, 1], [3, -1]], dtype=np.int16)
+
+
+def resolve_raw_asset(assets_dir: str | Path, stem_or_name: str,
+                      fallbacks: Sequence[str] = ()) -> Path:
+    """Resolve an asset in assets_dir regardless of whether it is .png, .jpg, or .jpeg."""
+    base_dir = Path(assets_dir)
+    candidates = [stem_or_name, *fallbacks]
+    for cand in candidates:
+        p_direct = base_dir / cand
+        if p_direct.is_file():
+            return p_direct
+        stem = Path(cand).stem if Path(cand).suffix.lower() in (".png", ".jpg", ".jpeg") else cand
+        for ext in SUPPORTED_IMG_EXTS:
+            p = base_dir / f"{stem}{ext}"
+            if p.is_file():
+                return p
+    raise FileNotFoundError(f"Asset {stem_or_name!r} (.png/.jpg/.jpeg) not found in {base_dir}")
+
+
+def rgb24_to_neogeo16(r: int, g: int, b: int) -> int:
+    """Encode 8-bit RGB into big-endian 16-bit Neo Geo RGB555 + Dark Bit word."""
+    r6 = min(63, (int(r) * 63 + 127) // 255)
+    g6 = min(63, (int(g) * 63 + 127) // 255)
+    b6 = min(63, (int(b) * 63 + 127) // 255)
+    dark = 1 if ((r6 & 1) + (g6 & 1) + (b6 & 1)) <= 1 else 0
+    r5, g5, b5 = r6 >> 1, g6 >> 1, b6 >> 1
+    return (
+        (dark << 15)
+        | ((r5 & 1) << 14)
+        | ((g5 & 1) << 13)
+        | ((b5 & 1) << 12)
+        | (((r5 >> 1) & 0x0F) << 8)
+        | (((g5 >> 1) & 0x0F) << 4)
+        | ((b5 >> 1) & 0x0F)
+    )
+
+
+def neogeo16_to_rgb24(w: int) -> Tuple[int, int, int]:
+    """Decode big-endian 16-bit Neo Geo color word back to 24-bit RGB."""
+    r5 = (((w >> 8) & 0x0F) << 1) | ((w >> 14) & 1)
+    g5 = (((w >> 4) & 0x0F) << 1) | ((w >> 13) & 1)
+    b5 = ((w & 0x0F) << 1) | ((w >> 12) & 1)
+    num = 246 if (w & 0x8000) else 255
+    return ((r5 * num + 15) // 31, (g5 * num + 15) // 31, (b5 * num + 15) // 31)
+
+
+def matte_magenta_clean(rgb: np.ndarray, preserve_dither_holes: bool = True,
+                        min_comp_px: int = 8) -> Tuple[np.ndarray, np.ndarray]:
+    """Strip #FF00FF background (R>205, G<65, B>205) and eliminate JPEG pink halo on 1px outlines.
+
+    Returns (clean_rgb_uint8, fg_mask_bool).
+    """
+    h, w, _ = rgb.shape
+    arr = rgb.astype(np.int16).copy()
+    r, g, b = arr[:, :, 0], arr[:, :, 1], arr[:, :, 2]
+
+    # 1. Pure & JPEG-compressed interior #FF00FF gaps (bridges, rotor arcs, canopy holes)
+    mag_excess = np.minimum(r, b) - g
+    pure_mag = ((r > 205) & (g < 65) & (b > 205)) | (
+        (r > 175) & (b > 168) & (g < 96) & (mag_excess > 92) & (np.abs(r - b) < 48)
+    )
+
+    # 2. Border-connected JPEG magenta background flood
+    soft_mag = pure_mag | ((r > 155) & (b > 150) & (g < 96) & (mag_excess > 78) & (np.abs(r - b) < 48))
+    bg = np.zeros((h, w), dtype=bool)
+    q: deque[Tuple[int, int]] = deque()
+    for x in range(w):
+        for by in (0, h - 1):
+            if soft_mag[by, x] and not bg[by, x]:
+                bg[by, x] = True; q.append((by, x))
+    for y in range(h):
+        for bx in (0, w - 1):
+            if soft_mag[y, bx] and not bg[y, bx]:
+                bg[y, bx] = True; q.append((y, bx))
+    while q:
+        cy, cx = q.popleft()
+        for ny, nx in ((cy - 1, cx), (cy + 1, cx), (cy, cx - 1), (cy, cx + 1)):
+            if 0 <= ny < h and 0 <= nx < w and not bg[ny, nx] and soft_mag[ny, nx]:
+                bg[ny, nx] = True; q.append((ny, nx))
+
+    if preserve_dither_holes:
+        bg |= pure_mag
+    fg = ~bg
+
+    # 3. Strip 1px outer bright JPEG pink fringe (without eating dark translucent shadows)
+    adj_bg = ~fg
+    adj_bg = (
+        np.pad(adj_bg[1:, :], ((0, 1), (0, 0)), constant_values=True)
+        | np.pad(adj_bg[:-1, :], ((1, 0), (0, 0)), constant_values=True)
+        | np.pad(adj_bg[:, 1:], ((0, 0), (0, 1)), constant_values=True)
+        | np.pad(adj_bg[:, :-1], ((0, 0), (1, 0)), constant_values=True)
+    )
+    rim = fg & adj_bg
+    pink_fringe = rim & (r > 158) & (b > 158) & (mag_excess > 72) & (np.abs(r - b) < 44)
+    if (~pink_fringe & fg).sum() >= 24:
+        fg[pink_fringe] = False
+
+    # 3b. Neutralize all JPEG-blended purple/magenta tint (shadows, rotor blur, 1-2px outlines)
+    adj_bg = ~fg
+    dist1 = (
+        np.pad(adj_bg[1:, :], ((0, 1), (0, 0)), constant_values=True)
+        | np.pad(adj_bg[:-1, :], ((1, 0), (0, 0)), constant_values=True)
+        | np.pad(adj_bg[:, 1:], ((0, 0), (0, 1)), constant_values=True)
+        | np.pad(adj_bg[:, :-1], ((0, 0), (1, 0)), constant_values=True)
+    )
+    dist2 = (
+        dist1
+        | np.pad(dist1[1:, :], ((0, 1), (0, 0)), constant_values=True)
+        | np.pad(dist1[:-1, :], ((1, 0), (0, 0)), constant_values=True)
+        | np.pad(dist1[:, 1:], ((0, 0), (0, 1)), constant_values=True)
+        | np.pad(dist1[:, :-1], ((0, 0), (1, 0)), constant_values=True)
+    )
+    purple_tint = fg & (
+        ((mag_excess >= 38) & (np.abs(r - b) <= 44))
+        | (dist2 & (mag_excess >= 16) & (np.abs(r - b) <= 48))
+    )
+    if purple_tint.any():
+        sh = np.clip(g[purple_tint] + 10, 14, 132)
+        arr[purple_tint, 0] = sh
+        arr[purple_tint, 1] = sh
+        arr[purple_tint, 2] = sh
+
+    # 4. Prune tiny isolated JPEG dust specks (< min_comp_px) unless part of dithered area
+    if min_comp_px > 1:
+        vis = np.zeros((h, w), dtype=bool)
+        for sy in range(h):
+            for sx in range(w):
+                if fg[sy, sx] and not vis[sy, sx]:
+                    comp = [(sy, sx)]
+                    vis[sy, sx] = True
+                    cq: deque[Tuple[int, int]] = deque([(sy, sx)])
+                    while cq:
+                        cy, cx = cq.popleft()
+                        for ny in range(max(0, cy - 2), min(h, cy + 3)):
+                            for nx in range(max(0, cx - 2), min(w, cx + 3)):
+                                if fg[ny, nx] and not vis[ny, nx]:
+                                    vis[ny, nx] = True
+                                    comp.append((ny, nx))
+                                    cq.append((ny, nx))
+                    if len(comp) < min_comp_px:
+                        for py, px in comp:
+                            fg[py, px] = False
+
+    clean = np.clip(arr, 0, 255).astype(np.uint8)
+    # Never leave exact (255, 0, 255) on an opaque foreground pixel
+    exact_mag_fg = fg & (clean[:, :, 0] == 255) & (clean[:, :, 1] == 0) & (clean[:, :, 2] == 255)
+    clean[exact_mag_fg, 2] = 254
+    return clean, fg
+
+
+def apply_bayer_dither_rgb(rgb: np.ndarray, fg: Optional[np.ndarray] = None,
+                           strength: int = 3) -> np.ndarray:
+    """Apply subtle 2x2 ordered Bayer dithering on non-outline foreground pixels for RGB555."""
+    h, w, _ = rgb.shape
+    bayer = np.tile(BAYER_2X2, ((h + 1) // 2, (w + 1) // 2))[:h, :w] * strength
+    arr = rgb.astype(np.int16)
+    luma = (arr[:, :, 0] + arr[:, :, 1] * 2 + arr[:, :, 2]) >> 2
+    # Avoid dithering pitch-black 1px outlines or pure specular white
+    active = (luma >= 18) & (luma <= 244)
+    if fg is not None:
+        active &= fg
+    out = arr.copy()
+    for ch in range(3):
+        plane = out[:, :, ch]
+        plane[active] = np.clip(plane[active] + bayer[active], 0, 255)
+    return out.astype(np.uint8)

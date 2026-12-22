@@ -1,15 +1,5 @@
 #!/usr/bin/env python3
-"""package_neocd.py — Populate static ready-to-copy dist/neogeocd/ bundle (zero scripts).
-
-Output layout:
-  dist/neogeocd/
-  ├── hunter_predator.cue
-  ├── hunter_predator.bin
-  ├── gamelist.hunter_predator.xml
-  └── images/
-      ├── hunter_predator-image.png
-      └── hunter_predator-marquee.png
-"""
+"""package_neocd.py — Populate static ready-to-copy dist/neogeocd/ bundle (zero scripts)."""
 
 from __future__ import annotations
 
@@ -18,16 +8,17 @@ from pathlib import Path
 import shutil
 from PIL import Image, ImageEnhance
 
+from asset_utils import resolve_raw_asset
 from iso_to_mode1_2352 import verify_mode1_2352_disc
 
 GAMELIST_DESC_FR = (
     "HUNTER PREDATOR est un Tactical Arcade Score-Attack Survivor 100 % en français en format "
     "4:3 horizontal natif (320x224) pour SNK Neo Geo CD / CDZ (Stick 8 directions + 3 boutons "
-    "A/B/C). Le tir est 100 % automatique : gérez votre Signature Thermique, plongez dans la "
-    "boue pour redevenir invisible aux lasers Predators et relayer vos 5 commandos (Dutch, "
-    "Blain, Billy, Dillon, Anna), abattez les rondins géants du Cratère sur l'Elder Predator "
-    "et rejoignez l'hélicoptère avant l'explosion finale ! Bande-son stéréo CD-DA, écran "
-    "Comment Jouer animé, arbre QG 3x3 et sauvegarde interne Neo Geo CD 8 Ko."
+    "A/B/C + START). Explorez un donjon de jungle procédural 4096x2048 coupé par une crevasse "
+    "abyssale et son pont obligatoire, cachez-vous sous 350+ palmiers destructibles ou dans la "
+    "boue pour briser la visée laser Predator, récoltez les trophées de chasse pour déclencher "
+    "la Roulette de Palier (LV.1..5 sur 12 médaillons), écrasez l'Elder Predator sous les pièges "
+    "et accrochez-vous à l'échelle du Huey lors de l'extraction finale ! Bande-son CD-DA 7 pistes."
 )
 
 
@@ -38,7 +29,9 @@ def make_box_preview(title_img: Image.Image) -> Image.Image:
 
 
 def make_marquee(title_img: Image.Image) -> Image.Image:
-    crop = title_img.crop((168, 128, 984, 496)).convert("RGBA").resize((520, 234), Image.Resampling.LANCZOS)
+    sw, sh = title_img.size
+    crop = title_img.crop((int(sw * 0.15), int(sh * 0.12), int(sw * 0.85), int(sh * 0.52)))
+    crop = crop.convert("RGBA").resize((520, 234), Image.Resampling.LANCZOS)
     w, h = crop.size
     px = crop.load()
     for y in range(h):
@@ -64,7 +57,7 @@ def build_gamelist_xml() -> str:
     <marquee>./images/hunter_predator-marquee.png</marquee>
     <developer>Nicolas Housset</developer>
     <publisher>COMMANDO TEAM</publisher>
-    <releasedate>20261220T000000</releasedate>
+    <releasedate>20261222T000000</releasedate>
     <players>1</players>
     <genre>Shoot'em Up / Action</genre>
   </game>
@@ -76,11 +69,16 @@ def main() -> None:
     ap = argparse.ArgumentParser(description="Build static dist/neogeocd/ release folder.")
     ap.add_argument("--cue", type=Path, required=True)
     ap.add_argument("--bin", type=Path, required=True)
-    ap.add_argument("--title-image", type=Path, default=Path("assets_raw/title_screen.jpeg"))
+    ap.add_argument("--assets-dir", type=Path, default=Path("assets_raw"))
+    ap.add_argument("--title-image", type=Path, default=None)
     ap.add_argument("--dist-dir", type=Path, default=Path("dist"))
     args = ap.parse_args()
 
     verify_mode1_2352_disc(args.bin, args.cue)
+
+    title_path = args.title_image
+    if title_path is None or not title_path.is_file():
+        title_path = resolve_raw_asset(args.assets_dir, "hd_title_screen", ("title_screen",))
 
     if args.dist_dir.exists():
         shutil.rmtree(args.dist_dir)
@@ -92,10 +90,10 @@ def main() -> None:
     shutil.copy2(args.bin, neocd_dir / "hunter_predator.bin")
     (neocd_dir / "gamelist.hunter_predator.xml").write_text(build_gamelist_xml(), encoding="utf-8")
 
-    title_im = Image.open(args.title_image)
+    title_im = Image.open(title_path)
     make_box_preview(title_im).save(img_dir / "hunter_predator-image.png", optimize=True)
     make_marquee(title_im).save(img_dir / "hunter_predator-marquee.png", optimize=True)
-    print(f"[package_neocd] Ready -> {neocd_dir}/ (static RAW MODE1/2352 BIN/CUE + XML + PNGs)")
+    print(f"[package_neocd] Ready -> {neocd_dir}/ (from {title_path.name})")
 
 
 if __name__ == "__main__":

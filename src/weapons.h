@@ -1,6 +1,6 @@
 /*
- * weapons.h — Armes Automatiques des 5 Commandos, Grenades/Fusées & Aimant à Plaques
- * HUNTER PREDATOR — SNK Neo Geo CD / CDZ (4:3 Horizontal 320x224)
+ * weapons.h — Tirs Rapides (9..12 px/f), Sprites Composites Cumulables (LV.1..5), Grenades & Mines
+ * HUNTER PREDATOR — SNK Neo Geo CD / CDZ (4:3 Horizontal 320x224, 100% Français)
  */
 
 #ifndef HUNTER_WEAPONS_H
@@ -8,11 +8,12 @@
 
 #include "neogeo_hw.h"
 
-#define MAX_PLAYER_BULLETS      24u
-#define MAX_LOOT_ITEMS          32u
+#define MAX_PLAYER_BULLETS      28u
+#define MAX_LOOT_ITEMS          24u
+#define MAX_AUTO_MINES          6u
 
-#define MAGNET_RADIUS_BASE      180
-#define MAGNET_RADIUS_PICKUP    14
+#define MAGNET_RADIUS_BASE      160
+#define MAGNET_RADIUS_PICKUP    16
 
 void weapons_init(void);
 void weapons_update(void);

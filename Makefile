@@ -1,5 +1,5 @@
 # =============================================================================
-# HUNTER PREDATOR v1.0.0 — Native SNK Neo Geo CD / CDZ Makefile (4:3 320x224 FR)
+# HUNTER PREDATOR — Native SNK Neo Geo CD / CDZ Makefile (4:3 320x224 FR HD)
 # =============================================================================
 
 GAME_NAME       := hunter_predator
@@ -54,10 +54,11 @@ SPR_PLANE_SIZE  := 0x100000
 Z80_BANK_SIZE   := 0x008000
 PCM_BANK_SIZE   := 0x080000
 
-QUANT_STAMP     := $(GEN_DIR)/.quantized_v2.stamp
-SCREENS_STAMP   := $(GEN_DIR)/.screens_audio.stamp
-CDDA_STAMP      := $(GEN_DIR)/.cdda_tracks.stamp
+QUANT_STAMP     := $(GEN_DIR)/.quantized_hd.stamp
+SCREENS_STAMP   := $(GEN_DIR)/.screens_audio_hd.stamp
+CDDA_STAMP      := $(GEN_DIR)/.cdda_tracks_7.stamp
 
+ASSETS_RAW_ALL  := $(wildcard assets_raw/*)
 MUSIC_RAW_FILES := $(wildcard music_raw/*)
 
 CRT0_OBJ        := $(OBJ_DIR)/neocd_crt0.o
@@ -67,11 +68,16 @@ OBJS            := $(CRT0_OBJ) \
                    $(OBJ_DIR)/fix_hud.o \
                    $(OBJ_DIR)/input.o \
                    $(OBJ_DIR)/math_rng.o \
+                   $(OBJ_DIR)/cdda_audio.o \
                    $(OBJ_DIR)/sound.o \
                    $(OBJ_DIR)/rpg_save.o \
                    $(OBJ_DIR)/ui_screens.o \
-                   $(OBJ_DIR)/map_poi.o \
-                   $(OBJ_DIR)/traps.o \
+                   $(OBJ_DIR)/ui_pause_upg.o \
+                   $(OBJ_DIR)/proc_map.o \
+                   $(OBJ_DIR)/palm_grid.o \
+                   $(OBJ_DIR)/destructibles.o \
+                   $(OBJ_DIR)/hunt_xp.o \
+                   $(OBJ_DIR)/heli_extract.o \
                    $(OBJ_DIR)/director.o \
                    $(OBJ_DIR)/squad.o \
                    $(OBJ_DIR)/player.o \
@@ -84,7 +90,7 @@ ELF             := $(BUILD_DIR)/$(GAME_NAME).elf
 NEOCD_BIN       := $(NEOCD_DIR)/hunter_predator.bin
 NEOCD_CUE       := $(NEOCD_DIR)/hunter_predator.cue
 
-.PHONY: all neocd assets dist clean distclean
+.PHONY: all neocd assets previews dist clean distclean
 
 all: $(NEOCD_CUE)
 
@@ -92,9 +98,6 @@ neocd: $(NEOCD_CUE)
 
 assets: $(FIX_BANK_BIN) $(QUANT_STAMP) $(PCM_BANK_BIN) $(Z80_RAW_BIN) $(CDDA_STAMP)
 
-# -----------------------------------------------------------------------------
-# 1. Native 4:3 Horizontal FIX DRAM 8x8 font, French accents & HUD tiles (<= 128 KiB)
-# -----------------------------------------------------------------------------
 $(FIX_BANK_BIN): tools/build_fix_srom.py
 	@mkdir -p $(NEOCD_DIR) $(GEN_DIR)
 	$(PYTHON) tools/build_fix_srom.py \
@@ -102,28 +105,20 @@ $(FIX_BANK_BIN): tools/build_fix_srom.py
 		--preview $(GEN_DIR)/srom_font_preview.png \
 		--size $(FIX_BANK_SIZE)
 
-# -----------------------------------------------------------------------------
-# 2. Multi-frame Animations + Title/HowToPlay/Cutscenes & YM2610 ADPCM-A PCM Bank
-# -----------------------------------------------------------------------------
 $(NORM_DIR)/manifest_sprites.json: tools/normalize_ai_sheet.py \
                                    tools/asset_presets.py \
-                                   assets_raw/squad_sprites.jpeg \
-                                   assets_raw/predators_sheet.jpeg \
-                                   assets_raw/jungle_tileset.jpeg \
-                                   assets_raw/traps_boss.jpeg \
-                                   assets_raw/scenes_cultes.jpeg
+                                   tools/asset_utils.py \
+                                   $(ASSETS_RAW_ALL)
 	@mkdir -p $(NORM_DIR)
 	$(PYTHON) tools/normalize_ai_sheet.py \
 		--assets-dir assets_raw \
 		--out-dir $(NORM_DIR)
 
 $(SCREENS_STAMP): tools/build_screens_audio.py \
+                  tools/build_adpcma_sfx.py \
+                  tools/asset_utils.py \
                   $(NORM_DIR)/manifest_sprites.json \
-                  assets_raw/title_screen.jpeg \
-                  assets_raw/howtoplay_screen.jpg \
-                  assets_raw/cutscenes.jpeg \
-                  assets_raw/end_screen.jpeg \
-                  assets_raw/cutscene_cigar.jpeg
+                  $(ASSETS_RAW_ALL)
 	@mkdir -p $(NORM_DIR) $(GEN_DIR) $(NEOCD_DIR)
 	$(PYTHON) tools/build_screens_audio.py \
 		--assets-dir assets_raw \
@@ -139,7 +134,7 @@ $(SCREENS_STAMP): tools/build_screens_audio.py \
 $(NORM_DIR)/manifest_all.json $(GEN_DIR)/vrom_sfx.inc $(PCM_BANK_BIN): $(SCREENS_STAMP)
 	@test -f $@ || (rm -f $(SCREENS_STAMP) && $(MAKE) $(SCREENS_STAMP))
 
-$(QUANT_STAMP): tools/quantize_crom.py $(NORM_DIR)/manifest_all.json
+$(QUANT_STAMP): tools/quantize_crom.py tools/asset_utils.py $(NORM_DIR)/manifest_all.json
 	@mkdir -p $(GEN_DIR) $(NEOCD_DIR)
 	$(PYTHON) tools/quantize_crom.py \
 		--manifest $(NORM_DIR)/manifest_all.json \
@@ -154,9 +149,6 @@ $(QUANT_STAMP): tools/quantize_crom.py $(NORM_DIR)/manifest_all.json
 $(GEN_DIR)/crom_assets.h $(GEN_DIR)/crom_assets.c $(SPR_PLANE_A) $(SPR_PLANE_B): $(QUANT_STAMP)
 	@test -f $@ || (rm -f $(QUANT_STAMP) && $(MAKE) $(QUANT_STAMP))
 
-# -----------------------------------------------------------------------------
-# 3. Red Book CD-DA Audio Tracks (44.1 kHz, 16-bit stereo LE, 2352B aligned)
-# -----------------------------------------------------------------------------
 $(CDDA_STAMP): tools/build_cdda_tracks.py $(MUSIC_RAW_FILES)
 	@mkdir -p $(CDDA_DIR) $(GEN_DIR)
 	$(PYTHON) tools/build_cdda_tracks.py \
@@ -169,18 +161,12 @@ $(CDDA_STAMP): tools/build_cdda_tracks.py $(MUSIC_RAW_FILES)
 $(CDDA_MANIFEST) $(GEN_DIR)/cdda_tracks.h: $(CDDA_STAMP)
 	@test -f $@ || (rm -f $(CDDA_STAMP) && $(MAKE) $(CDDA_STAMP))
 
-# -----------------------------------------------------------------------------
-# 4. Z80 / YM2610 Sound Driver (32 KiB <= 64 KiB Neo Geo CD Z80 RAM)
-# -----------------------------------------------------------------------------
 $(Z80_RAW_BIN): sound/z80_driver.s sound/neogeo_z80.inc $(GEN_DIR)/vrom_sfx.inc
 	@mkdir -p $(OBJ_DIR) $(GEN_DIR) $(NEOCD_DIR)
 	$(Z80_AS) -Isound -I$(GEN_DIR) -o $(OBJ_DIR)/z80_driver.rel sound/z80_driver.s
 	$(Z80_LD) -ni -b CODE=0x0100 $(GEN_DIR)/z80_driver.ihx $(OBJ_DIR)/z80_driver.rel
 	$(Z80_OBJCOPY) -I ihex -O binary --gap-fill 0xff --pad-to $(Z80_BANK_SIZE) $(GEN_DIR)/z80_driver.ihx $@
 
-# -----------------------------------------------------------------------------
-# 5. Motorola 68000 Neo Geo CDZ Compilation (Big-Endian Unswapped HUNTER.PRG)
-# -----------------------------------------------------------------------------
 $(CRT0_OBJ): src/neocd_crt0.s
 	@mkdir -p $(OBJ_DIR)
 	$(M68K_GCC) -m68000 -c $< -o $@
@@ -201,12 +187,9 @@ $(PRG_RAW_BIN): $(ELF)
 	@mkdir -p $(NEOCD_DIR)
 	$(M68K_OBJCOPY) -O binary -S $< $@
 
-# -----------------------------------------------------------------------------
-# 6. Neo Geo CD Disc Assets (.FIX/.SPR/.Z80/.PCM/.PRG + TITLE_J/U/E.SYS) + BIN+CUE
-# -----------------------------------------------------------------------------
 $(NEOCD_CUE) $(NEOCD_BIN): tools/build_neocd_assets.py tools/build_title_sys.py \
                            tools/make_neocd_iso.py tools/iso_to_mode1_2352.py \
-                           tools/verify_neocd_master.py assets_raw/title_screen.jpeg \
+                           tools/verify_neocd_master.py $(ASSETS_RAW_ALL) \
                            $(PRG_RAW_BIN) $(Z80_RAW_BIN) $(CDDA_MANIFEST) \
                            $(FIX_BANK_BIN) $(SPR_PLANE_A) $(SPR_PLANE_B) $(PCM_BANK_BIN)
 	@mkdir -p $(DISC_DIR)
@@ -219,7 +202,7 @@ $(NEOCD_CUE) $(NEOCD_BIN): tools/build_neocd_assets.py tools/build_title_sys.py 
 		--pcm-in $(PCM_BANK_BIN) \
 		--out-dir $(DISC_DIR)
 	$(PYTHON) tools/build_title_sys.py \
-		--title-image assets_raw/title_screen.jpeg \
+		--assets-dir assets_raw \
 		--out-dir $(DISC_DIR) \
 		--preview $(GEN_DIR)/title_sys_preview.png
 	$(PYTHON) tools/make_neocd_iso.py \
@@ -232,11 +215,17 @@ $(NEOCD_CUE) $(NEOCD_BIN): tools/build_neocd_assets.py tools/build_title_sys.py 
 		--cue $(NEOCD_CUE) \
 		--elf $(ELF)
 
+previews: $(NEOCD_CUE) tools/render_previews.py
+	$(PYTHON) tools/render_previews.py \
+		--disc-dir $(DISC_DIR) \
+		--crom-source $(GEN_DIR)/crom_assets.c \
+		--out-dir $(BUILD_DIR)
+
 dist: $(NEOCD_CUE) $(NEOCD_BIN)
 	$(PYTHON) tools/package_neocd.py \
 		--cue $(NEOCD_CUE) \
 		--bin $(NEOCD_BIN) \
-		--title-image assets_raw/title_screen.jpeg \
+		--assets-dir assets_raw \
 		--dist-dir dist
 	$(PYTHON) tools/verify_neocd_master.py \
 		--bin dist/neogeocd/hunter_predator.bin \

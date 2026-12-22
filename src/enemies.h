@@ -1,6 +1,6 @@
 /*
- * enemies.h — Horde Thermique, Camouflage Predator, Laser 3 Points & Esquive Parfaite
- * HUNTER PREDATOR — SNK Neo Geo CD / CDZ (4:3 Horizontal 320x224)
+ * enemies.h — Horde Thermique 32x48, Meutes 48x32, Escalade 1..5 Crânes Predator & Laser 3 Points
+ * HUNTER PREDATOR — SNK Neo Geo CD / CDZ (4:3 Horizontal 320x224, 100% Français)
  */
 
 #ifndef HUNTER_ENEMIES_H
@@ -8,8 +8,8 @@
 
 #include "neogeo_hw.h"
 
-#define MAX_ENEMIES             32u
-#define MAX_ENEMY_BULLETS       24u
+#define MAX_ENEMIES             28u
+#define MAX_ENEMY_BULLETS       22u
 
 #define ENEMY_GUERRILLA         0u
 #define ENEMY_HOUND             1u
@@ -32,8 +32,10 @@ void enemies_spawn_elite_predator(s16 wx, s16 wy);
 void enemies_spawn_enemy_shot(s16 sx, s16 sy, s16 dx, s16 dy, u8 is_plasma);
 
 void enemies_find_auto_targets(s16 px, s16 py, s16 max_range_m, s8 *out_idx1, s8 *out_idx2);
+u8   enemies_find_nearest_predator(s16 px, s16 py, s16 *out_wx, s16 *out_wy);
 u8   enemies_get_pos(u8 idx, s16 *out_x, s16 *out_y);
 
+u8   enemies_hit_point_ex(s16 bx, s16 by, u8 hit_rad, u8 dmg, u8 is_reveal, u8 *io_last_hit_idx);
 u8   enemies_hit_point(s16 bx, s16 by, u8 dmg, u8 is_reveal, u8 *io_last_hit_idx);
 void enemies_aoe_blast(s16 cx, s16 cy, s16 radius_m, u8 dmg, u16 decloak_frames);
 u8   enemies_melee_cleave(s16 cx, s16 cy, s16 radius_m, u8 dmg, u8 decloak);

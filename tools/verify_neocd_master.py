@@ -311,6 +311,51 @@ def audit_prg_and_elf(prg: bytes, elf_path: Path | None) -> None:
                             raise AssertionError(f"MC68000 odd word/long address at 0x{pc}: {op} {args}")
 
 
+def audit_codebase_and_budgets(repo_root: Path, files: dict[str, bytes], n_audio: int) -> tuple[int, int]:
+    if n_audio != 7:
+        raise AssertionError(f"Expected 7 CD-DA tracks (TRACK 02..08 AUDIO), got {n_audio}")
+
+    spr_tiles = len(files["HUNTER.SPR"]) // 128
+    if not (3000 <= spr_tiles <= 10000):
+        raise AssertionError(f"HUNTER.SPR tile count {spr_tiles} outside target [3000..10000]")
+
+    sh_files = [p for p in repo_root.rglob("*.sh") if ".git" not in p.parts]
+    if sh_files:
+        raise AssertionError(f"Forbidden .sh files in repository: {sh_files}")
+
+    checked_dirs = [repo_root / "src", repo_root / "tools", repo_root / "build" / "generated"]
+    for d in checked_dirs:
+        if not d.is_dir():
+            continue
+        for p in sorted(d.iterdir()):
+            if p.is_file() and p.suffix in (".c", ".h", ".py"):
+                n_lines = len(p.read_text(encoding="utf-8").splitlines())
+                if n_lines > 400:
+                    raise AssertionError(f"File {p.relative_to(repo_root)} has {n_lines} lines (> 400 limit)")
+
+    crom_h = repo_root / "build" / "generated" / "crom_assets.h"
+    n_pals = 0
+    if crom_h.is_file():
+        m = re.search(r"#define\s+CROM_PALETTE_COUNT\s+(\d+)u", crom_h.read_text(encoding="utf-8"))
+        n_pals = int(m.group(1)) if m else 0
+        if not (160 <= n_pals <= 240):
+            raise AssertionError(f"CROM_PALETTE_COUNT={n_pals} outside multi-palette target [160..240]")
+
+    vid_h = (repo_root / "src" / "video.h").read_text(encoding="utf-8")
+    m_spr = re.search(r"#define\s+NEO_MAX_SPRITES\s+(\d+)u", vid_h)
+    m_sl = re.search(r"#define\s+NEO_MAX_SCANLINE_SPRITES\s+(\d+)u", vid_h)
+    if not m_spr or int(m_spr.group(1)) >= 380 or not m_sl or int(m_sl.group(1)) >= 96:
+        raise AssertionError("video.h must enforce NEO_MAX_SPRITES < 380 and NEO_MAX_SCANLINE_SPRITES < 96")
+
+    pstats = repo_root / "build" / "preview_stats.json"
+    if pstats.is_file():
+        import json
+        for sname, st in json.loads(pstats.read_text(encoding="utf-8")).items():
+            if st["sprites"] >= 380 or st["peak_scanline"] >= 96:
+                raise AssertionError(f"Preview {sname} exceeded LSPC2 budget: {st}")
+    return spr_tiles, n_pals
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description="Audit SNK Neo Geo CD Front/Top/CDZ Mixed-Mode Master.")
     ap.add_argument("--bin", type=Path, required=True)
@@ -318,13 +363,15 @@ def main() -> None:
     ap.add_argument("--elf", type=Path, default=Path("build/hunter_predator.elf"))
     args = ap.parse_args()
 
+    repo_root = Path(__file__).resolve().parent.parent
     iso_bytes, n_audio = audit_cue_and_extract_iso(args.bin, args.cue)
     files = audit_iso9660_and_bios_files(iso_bytes)
     audit_prg_and_elf(files["HUNTER.PRG"], args.elf)
+    spr_tiles, n_pals = audit_codebase_and_budgets(repo_root, files, n_audio)
     print(
         f"[verify-neocd-master] PASS: {args.bin} ({args.bin.stat().st_size} B) + {args.cue.name} | "
-        f"T01={len(iso_bytes)//2048} MODE1/2352 (100% EDC/ECC + L/M-Path + CPY/ABS/BIB + TITLE_J/U/E.SYS) + "
-        f"{n_audio} CD-DA tracks | MC68000 strict-align + Front/Top/CDZ vectors OK"
+        f"T01={len(iso_bytes)//2048} MODE1/2352 (EDC/ECC + L/M-Path BE + 702/739/776 + TITLE_J/U/E.SYS) + "
+        f"{n_audio} CD-DA | SPR={spr_tiles} tiles, {n_pals}+6 pals | 0 .sh, 100% <=400L, MC68000 OK"
     )
 
 
