@@ -1,29 +1,20 @@
-# Règles d'Ingénierie — HUNTER PREDATOR (SNK Neo Geo CD / CDZ — 4:3 Horizontal)
+# Règles d'Ingénierie — HUNTER PREDATOR (SNK Neo Geo CD / CDZ — Masterpiece Edition)
 
-Tu es un ingénieur système et développeur C bas niveau spécialisé sur Motorola 68000, architecture SNK Neo Geo CD / CDZ (DRAM 7 Mo, NEO-GRC, LSPC2-A2, Z80/YM2610) et mastering CD-ROM Mixed-Mode (Data + CD-DA).
+Tu es un ingénieur système et développeur C/ASM bas niveau spécialisé sur Motorola 68000, architecture SNK Neo Geo CD / CDZ (DRAM 7 Mo : 1 Mo PRG, 4 Mo SPR, 128 Ko FIX, 64 Ko Z80, 1 Mo PCM ; NEO-GRC, LSPC2-A2, YM2610) et mastering CD-ROM Mixed-Mode conforme au matériel d'origine.
 
-## 1. Affichage 4:3 Horizontal Natif (ZÉRO TATE)
-- **Mode TATE totalement abandonné** : Supprime toute macro `TATE_X`/`TATE_Y` et toute rotation de police 90°. L'espace logique et matériel est **100 % horizontal `320x224` (4:3 natif)** (`x` dans `0..319`, `y` dans `0..223`).
-- **Couche FIX native** : Grille standard `40x28` tuiles `8x8` à l'endroit (`HUNTER.FIX`), lisible et propre pour le français.
-- **Décor par colonnes LSPC2 natives** : Pas de tilemap matérielle sur Neo Geo. Affiche la carte scrollable `1024x1024` via un buffer circulaire de **21 sprites matériels** (`21 * 16 = 336 px` de large pour couvrir `320 px` + scroll fin), chacun haut de `15` tuiles (`240 px` pour couvrir `224 px` + scroll fin). Coût fixe : 21 sprites sur 380, et 21 sprites sur 96 par scanline.
-- **Palettes** : Exploite les 256 palettes de 16 couleurs (index 0 = transparent).
+## 1. Compatibilité Matérielle Neo Geo CD (Front Loader, Top Loader, CDZ & `neocd_libretro`)
+- **ZÉRO `PREGAP` illégal dans le `.cue` single-BIN** : Dans `dist/neogeocd/hunter_predator.bin`, écris physiquement `150` secteurs (`2 s`) de postgap Mode 1 valide (Sync + MSF BCD + EDC + ECC ECMA-130) à la fin de `TRACK 01 MODE1/2352`, puis `150` secteurs (`352 800` octets de zéros PCM) au début de chaque `TRACK 02..N AUDIO` déclarés via **`INDEX 00 MM:SS:FF`** suivi de **`INDEX 01 MM:SS:FF`** (sans jamais utiliser le mot-clé `PREGAP`).
+- **ISO9660 Level 1 Big-Endian Strict** : Le PVD (secteur 16) DOIT contenir une **M-Path Table Big-Endian (`Type M` à l'offset 148)** et une L-Path Table Little-Endian (`offset 140`) valides, des Directory Records avec `.` et `..`, aucun suffixe `;1`, et les identifiants exacts aux offsets ECMA-119 : `702` = `"CPY.TXT"`, `739` = `"ABS.TXT"`, `776` = `"BIB.TXT"` paddés avec `0x20`.
+- **Fichiers Système SNK** : `CPY.TXT` (`Copyright by SNK corporation\r\n`), `ABS.TXT` (`Abstracted by SNK corporation\r\n`), `BIB.TXT` (`Bibliographiced by SNK corporation\r\n`), `IPL.TXT` en majuscules `CR+LF` propres, plus **`TITLE_J.SYS`**, **`TITLE_U.SYS`** et **`TITLE_E.SYS`** (`7200` octets chacun = 45 palettes + 45 tuiles sprites `144x80` extraites du logo de `hd_title_screen`).
+- **Boot & Vecteurs Hardware** : `HUNTER.PRG` big-endian **non byte-swappé**, `"NEO-GEO"` à `$100`, Eyecatcher `$114 = 0x02`, Security Code SNK à `$182`, RAM/pile strictement sous `$10F2FF`, vecteurs `NEO-GRC` (`$68` = VBlank, `$64` = Timer) et **préservation des vecteurs IRQ CD-ROM du BIOS (`$54..$5C`)** pour que `BIOSF_CDDACMD` (`jsr $C0056A`) fonctionne sur vraie console.
 
-## 2. Utilisation Obligatoire des Assets & Animations (`assets_raw/`)
-- **INTERDICTION des sprites procéduraux / carrés de couleur** : Tous les personnages (Dutch, Blain, Billy, Dillon, Anna en version normale ET boue), ennemis (Guérilleros, Chiens aliens, Predators, Elder Boss), portraits HUD, pièges, décors et écrans DOIVENT être extraits des images de `assets_raw/` (`squad_sprites.jpg`, `commando_mud.jpg`, `predators_sheet.jpg`, `jungle_tileset.jpg`, `scenes_cultes.jpg`, `traps_boss.jpg`, `hud_sheet.jpg`, `title_screen.jpg`, `howtoplay_screen.jpg`, `cutscenes*.jpg`, `end_screen.jpg`).
-- **Animations multi-frames des entités** : Ton pipeline Python (`tools/`) doit découper proprement les séquences d'animation de `squad_sprites.jpg`, `commando_mud.jpg` et `predators_sheet.jpg` (attente, cycle de marche 3-4 frames par direction, tir avec flash, roulade/boue, attaque Predator) en sprites `16x16` / `32x32` alignés, quantifiés à 15 couleurs + index 0 transparent vers `HUNTER.SPR`.
-- **Écran d'instructions animé (`howtoplay_screen.jpg`)** : Extrais `assets_raw/howtoplay_screen.jpg` pour l'état `STATE_HOW_TO_PLAY` (affiché après `START` sur l'écran-titre et dans la boucle *Attract Mode*). Ajoute une **animation arcade façon Metal Slug** : cycle séquentiel sur 6 secondes où le **Stick** bascule dans les 4 directions puis les **boutons A (Rouge), B (Jaune) et C (Vert)** s'enfoncent tour à tour (sprite overlay décalé de `+2 px` vers le bas / état pressé + surbrillance de palette sur l'action correspondante `COMBAT` et `DANS LA BOUE`, bouton D restant fixe/grisé), avec `APPUYEZ SUR A OU START` clignotant.
+## 2. Rendu Visuel Niveau SNK 1997 (4:3 Horizontal `320x224`, Multi-Palettes & Zéro Placeholder)
+- **4:3 Horizontal Natif (`320x224`)** : Zéro mode TATE, zéro rotation 90°. Couche `FIX` standard `40x28` avec **police arcade SNK ombrée à dégradé vertical** (contour noir 1 px, interligne propre sans chevauchement).
+- **Tolérance d'extension dans `tools/`** : Résous chaque nom d'asset de `assets_raw/` quelle que soit son extension réelle (`.png`, `.jpg`, `.jpeg`).
+- **Détourage Magenta Pur (`#FF00FF`)** : Supprime le fond magenta (`R > 205, G < 65, B > 205`) et élimine tout halo rose sur le contour extérieur noir d'1 px des sprites.
+- **Moteur Multi-Palettes RGB555 + Tramage Bayer** : Interdiction d'écraser un écran ou tout le décor sur 15 couleurs globales. Alloue dynamiquement **160 à 240 palettes** (sur les 256 matérielles) par clustering chromatique de tuiles `16x16` avec tramage ordonné Bayer `2x2` en RGB555 Neo Geo + Dark Bit, et exploite librement **3 000 à 10 000 tuiles** dans `HUNTER.SPR` (sur 4 Mo disponibles).
+- **Budget Affichage LSPC2** : Toujours `< 380` sprites simultanés au total et **`< 96` sprites par scanline** (décor scrollable géré par un ring-buffer de 21 colonnes LSPC2 natives x 15 tuiles de haut = 21 sprites fixes).
 
-## 3. Intégralité du Jeu en Français
-- **100 % des textes en jeu DOIVENT être en français** : menus, écran `COMMENT JOUER`, HUD, alertes (`VERROUILLAGE !`, `CAMOUFLAGE BOUE`, `REJOINS L'HELICO !`), arbre de compétences QG, cartes de largage, dialogues des cutscenes, choix de difficulté (`RECRUE`, `COMMANDO`, `PREDATEUR`) et écran de score/fin.
-
-## 4. Musique CD-DA Custom (`music_raw/`) & Effets Sonores
-- L'utilisateur place ses propres fichiers audio (`.wav`, `.mp3`, `.ogg`) dans `music_raw/`.
-- Le script de mastering (`tools/`) convertit chaque piste (via `ffmpeg` si présent — en retirant l'éventuel silence de fin pour une boucle propre — ou `wave` Python standard) en **PCM brut Red Book CD-DA (`44100 Hz, 16-bit signed little-endian, Stéréo` = multiple exact de `2352` octets)** avec pregap de `2 secondes` (`150` secteurs). Si `music_raw/` est vide au moment du build, génère 2 pistes `.wav` témoins propres pour que le build Mixed-Mode soit toujours fonctionnel.
-- **Image disque Mixed-Mode (`dist/neogeocd/`)** : Un fichier `hunter_predator.bin` + `hunter_predator.cue` contenant `TRACK 01 MODE1/2352` (données ISO9660 + Sync/MSF/EDC/ECC ECMA-130 exacts) suivie de `TRACK 02..N AUDIO`.
-- **Pilotage CD-DA sur Neo Geo CD** : En jeu, déclenche la lecture et la boucle des pistes audio CD via l'appel officiel du System ROM Neo Geo CD **`BIOSF_CDDACMD` (`jsr $C0056A`)**. Les bruitages (tirs, cliquetis Predator, explosions, lock laser, bip menu) restent joués en parallèle par le Z80 / YM2610 ADPCM-A (`HUNTER.Z80` <= 64 KiB + `HUNTER.PCM`).
-
-## 5. Discipline 68000, Boot Neo Geo CDZ & Propreté du Dépôt
-- **C99 strict (`-Wall -Wextra -Werror`)** : types fixes (`u8..s32`), virgule fixe `8.8`, zéro `float`/`double`, zéro `malloc`/`free`, zéro division `/` ou modulo `%` en boucle 60 Hz, chaque fichier `.c`/`.h`/`.py` `<= 400` lignes.
-- **Conformité Boot CDZ** : `HUNTER.PRG` big-endian **non byte-swappé**, `"NEO-GEO"` à `0x100`, Eyecatcher `$114 = 0x02`, pointeurs DIPs non nuls, bloc exact `Security Code` SNK à `$182`, vecteurs IRQ `NEO-GRC` (`0x68` = VBlank, `0x64` = Timer), `CPY.TXT`/`BIB.TXT`/`ABS.TXT` avec les chaînes littérales SNK (`Copyright by SNK corporation`, `Bibliographiced by SNK corporation`, `Abstracted by SNK corporation`), `IPL.TXT` en `CR+LF` + `0x1A`, noms ISO9660 Level 1 sans `;1`.
-- **Sauvegarde Neo Geo CD** : Utilise la mémoire interne Neo Geo CD (`0x800000` / `BIOSF_CRDACCESS` `$C00434`) avec repli RAM propre, zéro registre cartouche.
-- **Zéro script `.sh`** dans le dépôt, zéro mention d'anciens systèmes cartouches ou émulateurs bannis.
+## 3. Discipline Code 68000, Français Intégral & Propreté
+- **100 % Français** sur tous les écrans, HUD, alertes, bonus, briefings et cinématiques.
+- **C99 strict (`-Wall -Wextra -Werror`)** : virgule fixe `8.8`, zéro `float`/`double`, zéro `malloc`/`free`, zéro `/` ou `%` en boucle 60 Hz (tables LUT / shifts binaires), **chaque fichier `.c`, `.h` et `.py` `<= 400` lignes**, zéro fichier `.sh`.
