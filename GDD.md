@@ -1,38 +1,35 @@
-# HUNTER PREDATOR — Game Design Document (SNK Neo Geo CD / CDZ)
+# HUNTER PREDATOR — Game Design Document Consolidé (SNK Neo Geo CD)
 
-## 1. Concept & Signature Arcade
-*Tactical Arcade Score-Attack Survivor* en vue 3/4 top-down (`320x224` 4:3, 60 FPS, 100 % Français) fusionnant *Predator (1987)*, *Shock Troopers*, *Metal Slug* et *Vampire Survivors* sur **SNK Neo Geo CD**.
+## 1. Séquence d'Ouverture Animée & Sélection Commando = Difficulté
+1. **Splash Studios (`hd_splash_studios`)** : Fade-in RGB555 sur *"BELLEVUE STUDIO ET LE BUNKER PRESENTENT — UN JEU DE NICOLAS DUPLESSIER"* (avec maison/palmier Bellevue Studio et blason Le Bunker), lancement de `02_menu`, maintien 3 s puis fade-out (skippable via `START`/`A`).
+2. **Écran-Titre Animé (`hd_title_bg_clean` + `hd_title_logo_anim`)** :
+   - Orage nocturne avec flashs d'éclairs -> balayage et verrouillage du viseur laser rouge à 3 points (sans logo ni texte `START`).
+   - Impact vertical lourd de **`HUNTER`** (shake écran), suivi de l'impact explosif de **`PREDATOR`** avec les 3 frames de slash plasma cyan/orange, puis balayage en 4 frames du reflet métallique sur les lettres.
+   - **Seulement après l'impact complet du logo**, apparition en bas de la plaque clignotante **`APPUYEZ SUR START`**.
+3. **Choix du Commando = Difficulté & Quota d'Otages (`hd_select_commando`, zéro switch en jeu)** :
+   - **BLAIN (`FACILE`)** : Minigun M134, `150 PV`, **`3` Otages** à sauver, Score `x1`.
+   - **DUTCH (`NORMAL`)** : M16/M203, `100 PV`, **`5` Otages** à sauver, Score `x2`.
+   - **DILLON (`DIFFICILE`)** : Double MP5, `80 PV`, **`7` Otages** à sauver, Score `x3`.
+   - **BILLY (`EXTRÊME`)** : Pompe + Machette, `60 PV`, **`9` Otages** à sauver, Score `x4`.
+4. **Briefing Visuel Épuré** : **`hd_controls_screen`** (Stick + boutons A/B/C/START animés) -> **`hd_mission_goal`** (3 vignettes visuelles quasi sans texte : *1. Otages -> 2. Pont & Boss -> 3. Extraction*) -> Mission (ou QG graphique `hd_hq_screen`).
 
-## 2. Contrôles 3 Boutons & Écran Animé « COMMENT JOUER »
-- **Tir 100 % Automatique Rapide & Nerveux** vers la cible la plus proche (`9.0` à `12.0 px/frame`, hit-flash blanc 1 frame, recul canon).
-- **Stick 8 directions** : Mouvement, esquive, navigation dans le donjon de jungle.
-- **Bouton A (Rouge)** : *Hors couvert* = maintenu pour couper le tir (Silence, refroidit la Chaleur, active l'Aimant). *Sous un palmier intact ou dans la boue* = Furtivité totale (`COUVERT`), brise l'aggro/laser Predator et charge un tir d'embuscade (+50 % dégâts).
-- **Bouton B (Jaune)** : *Hors boue* = Roulade d'invincibilité / Esquive Parfaite sur lock laser / Activation de piège. *Dans la boue* = **Relais d'Escouade** (alterne entre Dutch, Blain, Billy, Dillon et Anna en `32x48`).
-- **Bouton C (Vert)** : **Surcharge Thermique** (brise le camouflage des Predators + attaque ultime) / Embuscade explosive en sortie de boue.
-- **Bouton START** : Pause tactique ouvrant l'écran **`AMELIORATIONS RECOLTEES`** (`hd_collected_upgrades`) avec musique dédiée (`07_pause`).
-- **Écran `COMMENT JOUER` (`howtoplay_screen`)** : Affiché après l'écran-titre (`hd_title_screen`), anime séquentiellement sur 6 s le Stick et l'enfoncement des boutons A, B, C façon *Metal Slug* (skippable via `A`/`START`).
+## 2. Contrôles Arcade Directs, Fond Uni & Mode Boue Court
+- **Stick** : Mouvement 8 directions + **Tir Automatique Cumulatif** ultra-nerveux (`9..12 px/frame`).
+- **Bouton A** : Maintenu = Coupe le tir (Silence + Aimant à Plaques élargi + Furtivité sous palmier intact ou dans la boue).
+- **Bouton B** : **Roulade / Plongeon d'esquive** (4 frames d'invincibilité, fonctionne partout).
+- **Bouton C** : **Surcharge Thermique** (onde explosive + brise le camouflage Predator).
+- **Bouton START (`$380000`)** : Pause ouvrant **`AMELIORATIONS RECOLTEES`** (`hd_collected_upgrades` + musique `07_pause` + grande carte radar des otages).
+- **Sol Uni Haute Lisibilité (`PALETTE_RAM[0x0FFF]`)** : Vert sous-bois sombre uni (`#1E2B18` / `#181A22` en cratère) sans aucun damier, agrémenté uniquement de rares touffes/flaques basse-contraste.
+- **Mode Boue Court (`3,0 s` = `180 frames`)** : S'écaille 2x plus vite (`-2/frame`) si le joueur tire, s'annule dans l'eau, clignote sur les `45` dernières frames, et préserve toujours la visibilité du bandeau/contour du héros.
 
-## 3. Donjon de Jungle Procédural (`4096x2048`) — Ravin, Pont & Zéro Cul-de-Sac
-À chaque run et `BOUCLE +1`, `proc_map.c` génère une carte `256x128` tuiles (`16x8` méta-blocs `256x256`) :
-- **Montagnes & Ravins (`hd_cliffs_ravine_bridges`)** : Massifs rocheux infranchissables (bloquent marche et balles) et grande **Crevasse abyssale** coupant la carte en deux régions (bloque la marche, laisse passer les tirs/lasers).
-- **Pont Obligatoire** : Un **Pont Suspendu** ou **Pont de Tronc Géant** enjambe le ravin et sert de goulet d'étranglement stratégique vers le secteur du Boss et la LZ Hélico.
-- **Grandes Arènes & Couloirs « Braid Maze »** : 4 à 5 grandes arènes ouvertes (`512x512+`) reliées par des canyons sinueux avec **suppression systématique des culs-de-sac** (chaque couloir boucle sur au moins 2 issues).
-- **350+ Palmiers Destructibles & Cachettes (`hd_palms_jungle_props`)** : Grille `O(1)` (`128x64` cellules). Un palmier intact (`4 PV`) affiche une couronne **tramée semi-transparente** quand le joueur se cache dessous ; sous les rafales, il passe en tronc criblé (`2 PV`), puis s'abat en 4 frames (`0 PV`) en laissant une souche éclatée.
+## 3. Donjon Procédural Sans Cul-de-Sac, Otages sur Radar & Pont Verrouillé
+- **Donjon `4096x2048` (`proc_map.c`)** : Montagnes `64x64` cohérentes (`hd_cliffs_ravine_bridges`), grande crevasse centrale, **Pont obligatoire**, 4-5 grandes arènes et couloirs bouclés (*Braid Maze* = zéro impasse), peuplés de 350+ palmiers destructibles (`hd_palms_jungle_props`) et ~25 structures destructibles (`hd_destructible_props_loot` avec seulement 6 Capsules Dorées rares).
+- **Libération des Otages (`hd_hostages_gate_radar`)** :
+  - Les `3 / 5 / 7 / 9` otages alliés (en cages de bambou destructibles `8 PV`, invulnérables aux tirs du joueur) apparaissent en temps réel sous forme de **points cyan clignotants sur la Mini-Carte Radar `56x36` du HUD** + flèche radar cyan au bord de l'écran.
+  - Libérer un otage déclenche son salut, lâche un pack soin + Plaques, et l'otage grimpe à sa corde d'extraction.
+  - **Accès Boss Verrouillé** : La **Barricade Cadenassée Rouge** bloque le Pont du Ravin tant qu'il reste un otage captif. Dès le dernier otage sauvé, le cadenas explose (`PONT OUVERT -> BOSS !`, gyrophare vert), donnant accès à l'**Elder Predator (`64x64`)** puis à l'arrivée et au décollage animés du **Huey UH-1 (`hd_helicopter_extraction`)**.
 
-## 4. Armes Cumulables, Points de Chasse Predator & Roulette de Palier
-- **Cumul Vampire Survivors (`LV.1` à `LV.5` sur 12 améliorations — `hd_bonus_icons_clean`)** :
-  - *Sprites Composites LSPC2* (`hd_destructible_props_loot`) : Balle traçante simple -> double -> triple salve sur un seul sprite à hitbox élargie + éventails diagonaux, tir arrière, obus de feu, traits cyan perforants, grenades auto en cloche et mines auto.
-- **Chasse aux Predators = Source Principale de Bonus (`hd_predator_trophies_roulette`)** :
-  - Tuer des Predators lâche des **Trophées** (Cœur plasma `+50`, Bio-masque `+100`, Lames `+120`, Crâne d'or Boss `+250` ; ennemis mineurs = éclat `+5`).
-  - **Jauge de Palier & Roulette** : À chaque palier atteint (`100, 180, 280, 400...`), la musique bascule sur `08_roulette` et le **Cadre de Roulette lumineux** fait défiler les médaillons avant de tirer au sort un bonus (`NV.+1`).
-  - **Escalade à 5 Crânes** : Chaque palier augmente la densité et le rang des Predators (1 à 5 crânes rouges au HUD) pour alimenter les paliers suivants.
-- **Caches Destructibles Rares (`hd_destructible_props_loot`)** :
-  - Seulement **6 Capsules Dorées rares** par carte sont cachées dans ~2 palmiers secrets et ~4 structures destructibles (caisses, coffres, carcasses de Jeep, épaves d'hélico, cabanes en bambou). Ces trouvailles rares offrent un **choix manuel parmi 3 médaillons**.
-
-## 5. HUD Tactique Complet (`hd_tactical_hud`) & Extraction Hélico Animée (`hd_helicopter_extraction`)
-- **HUD Hybride `FIX` + Sprites** : Portrait `32x32` (propre/boueux) + PV + 5 badges escouade (Haut-Gauche) ; Chrono `10:00`, Jauge Palier Predator, Menace `1..5` Crânes et alertes FR (Haut-Centre) ; Score, Combo, Kills Predator, Plaques et mini-icônes d'armes `Lv` (Haut-Droite) ; Jauges Thermique/Couvert et Surcharge `[C]` (Bas) ; Flèches Radar 8 directions aux bords (Rouge = Predator, Or = Trophée/Capsule, Cyan = Pont/Objectif, Vert = Hélico).
-- **Extraction Finale Animée (`00:20` / Mort de l'Elder Predator `64x64`)** : Fumigène vert LZ -> approche de l'ombre grandissante et descente du Huey `96x64` -> stationnaire avec rotors 4 frames, souffle de poussière et échelle de corde -> accrochage du commando à l'échelle, décollage cabré hors-champ et flash blanc d'autodestruction -> Victoire (Dutch au cigare multi-palettes `hd_portraits_cutscenes`), Classement (`hd_highscore_screen`) ou `BOUCLE +1`.
-
-## 6. Pistes Audio CD-DA (`music_raw/` -> Pistes 02..08) & QG RPG (`hd_hq_screen`)
-- **CD-DA** : `02_menu`, `03_jungle`, `04_hunt`, `05_boss`, `06_victory`, `07_pause` (écran START), `08_roulette` (tirage bonus), doublées par les SFX Z80 / YM2610 ADPCM-A.
-- **QG Sauvegardé** : Arbre 3x3 (*Survie*, *Arsenal*, *Guérilla*) sauvegardé sur mémoire interne Neo Geo CD (`BIOSF_CRDACCESS`).
+## 4. Bullet-Heaven à Plaques de Soldat & Vagues Vietnamiennes
+- **Vagues Animées (`hd_anim_vietnam_waves` & `hd_anim_predators`)** : Guérilleros *Nón lá*, soldats coloniaux (grenades/RPG), snipers feuillage, nids de mitrailleuse, villageois vietnamiens en fuite et meutes de Predators (escalade de menace de `1` à `5` crânes rouges au HUD).
+- **Plaques de Soldat = Roulette (`hd_dogtags_megashots`)** : Tuer **villageois en fuite, soldats et Predators** fait jaillir des **Plaques de Soldat** (Argent `+10`, Double Bronze `+25`, Triple Or Predator `+120..180`, Boss `+400`) aspirées avec traînée lumineuse pour remplir la jauge et lancer la **Roulette Bonus** (`08_roulette`, boîte opaque sans texte superposé).
+- **Cumul Simultané Jouissif (`LV.1..5`)** : Toutes les armes gagnées tirent **en même temps** via des méga-sprites composites LSPC2 : éventail 5 balles + diagonales/arrière, double torrent de flammes + ondes de choc en chaîne, grand croissant plasma cyan perforant tout l'écran, essaims de micro-roquettes et `1..4` couteaux/drones orbitaux.
