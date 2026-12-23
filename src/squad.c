@@ -14,31 +14,31 @@
 
 const hero_def_t g_hero_defs[HERO_COUNT] = {
     {
-        "DUTCH ", 'D', 10u, 560u, 10u, 3u, 900u, 220, 2u,
+        "DUTCH ", 'D', 10u, 560u, 10u, 3u, 180u, 220, 2u,
         CROM_ID_DUTCH_DOWN_0, CROM_ID_DUTCH_DOWN_1, CROM_ID_DUTCH_UP_0, CROM_ID_DUTCH_UP_1,
         CROM_ID_DUTCH_SIDE, CROM_ID_DUTCH_SHOOT_0, CROM_ID_DUTCH_SHOOT_1,
         CROM_ID_DUTCH_MUD, CROM_ID_DUTCH_PORT, CROM_ID_DUTCH_PORT_MUD
     },
     {
-        "BLAIN ", 'B', 14u, 480u,  4u, 5u, 600u, 210, 2u,
+        "BLAIN ", 'B', 15u, 480u,  4u, 5u, 180u, 210, 2u,
         CROM_ID_BLAIN_DOWN_0, CROM_ID_BLAIN_DOWN_1, CROM_ID_BLAIN_UP_0, CROM_ID_BLAIN_UP_1,
         CROM_ID_BLAIN_SIDE, CROM_ID_BLAIN_SHOOT_0, CROM_ID_BLAIN_SHOOT_1,
         CROM_ID_BLAIN_MUD, CROM_ID_BLAIN_PORT, CROM_ID_BLAIN_PORT_MUD
     },
     {
-        "BILLY ", 'L',  9u, 624u, 18u, 3u, 600u, 145, 2u,
+        "BILLY ", 'L',  6u, 624u, 18u, 3u, 180u, 145, 2u,
         CROM_ID_BILLY_DOWN_0, CROM_ID_BILLY_DOWN_1, CROM_ID_BILLY_UP_0, CROM_ID_BILLY_UP_1,
         CROM_ID_BILLY_SIDE, CROM_ID_BILLY_SHOOT_0, CROM_ID_BILLY_SHOOT_1,
         CROM_ID_BILLY_MUD, CROM_ID_BILLY_PORT, CROM_ID_BILLY_PORT_MUD
     },
     {
-        "DILLON", 'I', 10u, 576u,  8u, 3u, 600u, 220, 2u,
+        "DILLON", 'I',  8u, 576u,  8u, 3u, 180u, 220, 2u,
         CROM_ID_DILLON_DOWN_0, CROM_ID_DILLON_DOWN_1, CROM_ID_DILLON_UP_0, CROM_ID_DILLON_UP_1,
         CROM_ID_DILLON_SIDE, CROM_ID_DILLON_SHOOT_0, CROM_ID_DILLON_SHOOT_1,
         CROM_ID_DILLON_MUD, CROM_ID_DILLON_PORT, CROM_ID_DILLON_PORT_MUD
     },
     {
-        "ANNA  ", 'A',  8u, 592u,  9u, 2u, 600u, 230, 2u,
+        "ANNA  ", 'A',  8u, 592u,  9u, 2u, 180u, 230, 2u,
         CROM_ID_ANNA_DOWN_0, CROM_ID_ANNA_DOWN_1, CROM_ID_ANNA_UP_0, CROM_ID_ANNA_UP_1,
         CROM_ID_ANNA_SIDE, CROM_ID_ANNA_SHOOT_0, CROM_ID_ANNA_SHOOT_1,
         CROM_ID_ANNA_MUD, CROM_ID_ANNA_PORT, CROM_ID_ANNA_PORT_MUD
@@ -47,12 +47,18 @@ const hero_def_t g_hero_defs[HERO_COUNT] = {
 
 static squad_state_t g_squad;
 static u16           g_total_kills;
+static u8            g_selected_hero = HERO_DUTCH;
+
+void squad_select_hero(u8 hero_idx) {
+    if (hero_idx < HERO_COUNT) g_selected_hero = hero_idx;
+}
 
 void squad_init(void) {
     u8 i;
-    g_squad.active_idx = HERO_DUTCH;
-    for (i = 0u; i < HERO_COUNT; i++) g_squad.hp[i] = g_hero_defs[i].max_hp;
-    g_squad.alive_count = HERO_COUNT;
+    g_squad.active_idx = g_selected_hero;
+    for (i = 0u; i < HERO_COUNT; i++) g_squad.hp[i] = 0u;
+    g_squad.hp[g_selected_hero] = g_hero_defs[g_selected_hero].max_hp;
+    g_squad.alive_count = 1u;
     g_squad.overdrive = 50u;
     g_squad.ovr_timer = 0u;
     g_squad.ovr_angle32 = 0u;
@@ -83,38 +89,15 @@ void squad_prepare_next_loop(void) {
     g_total_kills = 0u;
 }
 
-static s8 find_next_living_hero(u8 from_idx) {
-    u8 step, idx = from_idx;
-    for (step = 0u; step < (u8)(HERO_COUNT - 1u); step++) {
-        idx++;
-        if (idx >= HERO_COUNT) idx = 0u;
-        if (g_squad.hp[idx] > 0u) return (s8)idx;
-    }
-    return -1;
-}
-
 void squad_set_banner(u8 kind, u8 duration) {
     g_squad.banner_kind = kind;
     g_squad.banner_timer = duration;
 }
 
 u8 squad_try_mud_switch(s16 px, s16 py) {
-    s8 next_idx;
-    if (g_squad.switch_cooldown > 0u || g_squad.alive_count <= 1u) return 0u;
-    next_idx = find_next_living_hero(g_squad.active_idx);
-    if (next_idx < 0) return 0u;
-
-    g_squad.active_idx = (u8)next_idx;
-    g_squad.switch_cooldown = SWITCH_COOLDOWN_F;
-    g_squad.mud_wave_timer = 18u;
-    g_squad.ovr_timer = 0u;
-    g_squad.dutch_burst_cnt = 0u;
-    g_squad.anna_flare_timer = 0u;
-
-    enemies_repel_radius(px, py, 48, 0u);
-    sound_play_sfx(SND_SFX_MUD_SWITCH);
-    squad_set_banner(1u, 55u);
-    return 1u;
+    /* Zéro switch d'escouade en jeu : Bouton B = toujours Roulade / Esquive ! */
+    (void)px; (void)py;
+    return 0u;
 }
 
 static void execute_hero_overdrive_step(s16 px, s16 py) {
@@ -231,18 +214,7 @@ u8 squad_take_damage(u8 dmg, s16 px, s16 py) {
     g_squad.hp[cur] = 0u;
     g_squad.ovr_timer = 0u;
     if (g_squad.alive_count > 0u) g_squad.alive_count--;
-
-    if (g_squad.alive_count > 0u) {
-        s8 next_idx = find_next_living_hero(cur);
-        if (next_idx >= 0) {
-            g_squad.active_idx = (u8)next_idx;
-            g_squad.mud_wave_timer = 18u;
-            enemies_repel_radius(px, py, 56, 0u);
-            player_grant_invuln(60u);
-            sound_play_sfx(SND_SFX_MUD_SWITCH);
-            squad_set_banner(1u, 60u);
-        }
-    }
+    (void)px; (void)py;
     return 1u;
 }
 

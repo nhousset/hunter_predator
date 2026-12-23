@@ -9,6 +9,7 @@
 #include "proc_map.h"
 #include "palm_grid.h"
 #include "destructibles.h"
+#include "hostages.h"
 #include "hunt_xp.h"
 #include "heli_extract.h"
 #include "weapons.h"
@@ -81,7 +82,9 @@ static void move_with_sliding_aabb(s32 vx_fp, s32 vy_fp) {
     if (vx_fp != 0) {
         s32 cand_x = g_player.x_fp + vx_fp;
         s16 cpx = FP_TO_PX(cand_x), cpy = FP_TO_PX(g_player.y_fp);
-        if (map_aabb_hits_solid((s16)(cpx - HITBOX_HALF_W), (s16)(cpy - HITBOX_TOP_OFF),
+        u8 locked = (u8)(hostages_is_bridge_locked() != 0u && cpx >= (s16)(proc_map_get_info()->bridge_x - 56));
+        if (locked == 0u &&
+            map_aabb_hits_solid((s16)(cpx - HITBOX_HALF_W), (s16)(cpy - HITBOX_TOP_OFF),
                                 (s16)(cpx + HITBOX_HALF_W), (s16)(cpy + HITBOX_BOT_OFF)) == 0u) {
             g_player.x_fp = cand_x;
         }
@@ -195,24 +198,23 @@ void player_update(const arcade_input_t *in) {
 
     if (terrain == TILE_WATER && lv_boots < 3u) {
         if (g_player.is_muddy != 0u) {
-            u8 wash_req = rpg_get_water_wash_frames();
-            if (g_player.water_wash_tick >= wash_req) {
-                g_player.is_muddy = 0u; g_player.mud_timer = 0u; g_player.water_wash_tick = 0u;
-            } else {
-                g_player.water_wash_tick++;
-            }
+            g_player.is_muddy = 0u;
+            g_player.mud_timer = 0u;
+            g_player.water_wash_tick = 0u;
         }
     } else {
         g_player.water_wash_tick = 0u;
         if (terrain == TILE_MUD) {
-            u16 max_mud = (u16)(rpg_get_hero_mud_frames((u8)(sq->active_idx == HERO_DUTCH)) + (u16)lv_armor * 150u);
+            u16 max_mud = (u16)(180u + (u16)lv_armor * 30u);
+            if (max_mud > 330u) max_mud = 330u;
             if (g_player.is_muddy == 0u) sound_play_sfx(SND_SFX_MUD_SWITCH);
             g_player.is_muddy = 1u;
             if (g_player.mud_timer < max_mud) g_player.mud_timer = max_mud;
             g_player.heat = 0u;
         } else if (g_player.is_muddy != 0u) {
-            if (g_player.mud_timer > 0u) { g_player.mud_timer--; g_player.heat = 0u; }
-            if (g_player.mud_timer == 0u) g_player.is_muddy = 0u;
+            u8 dec = (g_player.shoot_anim_timer > 0u) ? 2u : 1u;
+            if (g_player.mud_timer > dec) { g_player.mud_timer = (u16)(g_player.mud_timer - dec); g_player.heat = 0u; }
+            else                          { g_player.mud_timer = 0u; g_player.is_muddy = 0u; }
         }
     }
 
@@ -283,8 +285,8 @@ void player_render(s16 cam_x, s16 cam_y) {
 
     if (sq->alive_count == 0u) return;
 
-    /* 1. Render 32x32 HUD Portrait (clean or muddy) at top-left (2, 2) */
-    (void)video_draw_asset((g_player.in_cover != 0u) ? def->spr_port_mud : def->spr_port, 2, 2, 0u);
+    /* 1. Render 32x32 HUD Portrait (clean or muddy) at top-left (2, 16) inside visible Y=2..29 HUD */
+    (void)video_draw_hud_asset((g_player.in_cover != 0u) ? def->spr_port_mud : def->spr_port, 2, 16, 0u, 0u);
 
     /* When commando has boarded the Huey rope ladder (Pose 3), hide ground sprite! */
     if (heli_extract_is_player_boarded() != 0u) return;
@@ -293,7 +295,8 @@ void player_render(s16 cam_x, s16 cam_y) {
         asset = CROM_ID_COMMANDO_ROLL;
         hflip = (u8)(g_player.dash_dx < 0);
         pal_override = def->spr_down_0 < CROM_ASSET_COUNT ? g_crom_assets[def->spr_down_0].palette_slot : 0u;
-    } else if (g_player.is_muddy != 0u) {
+    } else if (g_player.is_muddy != 0u &&
+               (g_player.mud_timer > 45u || (g_player.mud_timer & 4u) == 0u)) {
         asset = def->spr_mud;
         hflip = (u8)(g_player.facing_dx < 0);
     } else if (g_player.shoot_anim_timer > 0u || sq->ovr_timer > 0u) {

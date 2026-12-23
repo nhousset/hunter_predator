@@ -10,6 +10,8 @@
 #include "proc_map.h"
 #include "palm_grid.h"
 #include "destructibles.h"
+#include "hostages.h"
+#include "villagers.h"
 #include "hunt_xp.h"
 #include "heli_extract.h"
 #include "rpg_save.h"
@@ -25,6 +27,10 @@
 #define BKIND_FIREBALL      4u
 #define BKIND_GRENADE_ARC   5u
 #define BKIND_FLARE         6u
+#define BKIND_MEGA_FAN5     7u
+#define BKIND_MEGA_FLAMES2  8u
+#define BKIND_MEGA_CRESCENT 9u
+#define BKIND_MEGA_ROCKETS3 10u
 
 typedef struct {
     s32 x_fp, y_fp, vx_fp, vy_fp;
@@ -66,11 +72,12 @@ void weapons_drop_dog_tag(s16 wx, s16 wy, s8 offset_x) {
 }
 
 static void alloc_bullet(s16 px, s16 py, s32 vx_fp, s32 vy_fp, u8 ttl, u8 dmg, u8 pierce, u8 kind) {
-    static const u16 k_spr[7] = {
+    static const u16 k_spr[11] = {
         CROM_ID_FX_TRACER_1, CROM_ID_FX_TRACER_2, CROM_ID_FX_TRACER_3,
-        CROM_ID_FX_CYAN_BOLT, CROM_ID_FX_FIREBALL, CROM_ID_FX_GRENADE, CROM_ID_FX_PLASMA
+        CROM_ID_FX_CYAN_BOLT, CROM_ID_FX_FIREBALL, CROM_ID_FX_GRENADE, CROM_ID_FX_PLASMA,
+        CROM_ID_MEGA_FAN5, CROM_ID_MEGA_FLAMES2, CROM_ID_MEGA_CRESCENT, CROM_ID_MEGA_ROCKETS3
     };
-    static const u8 k_rad[7] = { 13u, 17u, 21u, 15u, 17u, 16u, 16u };
+    static const u8 k_rad[11] = { 13u, 17u, 21u, 15u, 17u, 16u, 16u, 24u, 22u, 26u, 22u };
     u8 i;
     for (i = 0u; i < MAX_PLAYER_BULLETS; i++) {
         if (player_bullets[i].active == 0u) {
@@ -119,8 +126,9 @@ static void fire_cumulative_salvo(const player_t *pl, const hero_def_t *def, u8 
     s32 ux, uy;
     u8 lv_salvo  = hunt_xp_get_level(UPG_SALVO),  lv_pierce = hunt_xp_get_level(UPG_PIERCE);
     u8 lv_gatl   = hunt_xp_get_level(UPG_GATLING), lv_fire   = hunt_xp_get_level(UPG_FIREBALL);
+    u8 lv_gren   = hunt_xp_get_level(UPG_GRENADE);
     u8 dmg = (u8)(def->base_dmg + rpg_get_bonus_bullet_dmg() + (lv_salvo >> 1));
-    u8 main_kind, pierce = 1u;
+    u8 main_kind;
 
     dmg = (u8)(dmg * squad_get_damage_mult(pl->is_muddy));
     if (pl_mud_ambush_bonus() != 0u) dmg = (u8)(dmg + ((dmg + 1u) >> 1));
@@ -132,18 +140,18 @@ static void fire_cumulative_salvo(const player_t *pl, const hero_def_t *def, u8 
     player_notify_shot((dx < 0) ? (s8)(-1) : (s8)1);
     sound_play_sfx((hero == HERO_BLAIN || hero == HERO_BILLY || lv_fire >= 2u) ? SND_SFX_SHOT_HEAVY : SND_SFX_SHOT_M16);
 
-    /* Composite main tracer sprite: Single (LV.1) -> Double (LV.2) -> Triple (LV.3..5) @ 10..12 px/f! */
-    main_kind = (lv_salvo >= 3u) ? BKIND_TRACER_3 : ((lv_salvo == 2u) ? BKIND_TRACER_2 : BKIND_TRACER_1);
-    if (lv_pierce > 0u && ((g_burst_cycle & 1u) == 0u)) {
-        main_kind = BKIND_CYAN_PIERCE; pierce = (u8)(1u + lv_pierce);
-    } else if (lv_fire > 0u && ((g_burst_cycle & 3u) == 0u)) {
-        main_kind = BKIND_FIREBALL; dmg = (u8)(dmg + lv_fire + 1u);
-    }
+    /* Simultaneous Bullet-Heaven Stacking: Fan-5 + Piercing Crescent + Double Flames + Rockets */
+    main_kind = (lv_salvo >= 3u) ? BKIND_MEGA_FAN5 : ((lv_salvo == 2u) ? BKIND_TRACER_2 : BKIND_TRACER_1);
+    alloc_bullet(pl->px, pl->py, (ux * 42) >> 2, (uy * 42) >> 2, 30u, dmg, 1u, main_kind);
 
-    if (main_kind == BKIND_CYAN_PIERCE) {
-        alloc_bullet(pl->px, pl->py, ux * 12, uy * 12, 28u, (u8)(dmg + 1u), pierce, BKIND_CYAN_PIERCE);
-    } else {
-        alloc_bullet(pl->px, pl->py, (ux * 42) >> 2, (uy * 42) >> 2, 30u, dmg, pierce, main_kind);
+    if (lv_pierce > 0u && ((g_burst_cycle & 1u) == 0u)) {
+        alloc_bullet(pl->px, pl->py, ux * 12, uy * 12, 32u, (u8)(dmg + lv_pierce), (u8)(3u + lv_pierce), BKIND_MEGA_CRESCENT);
+    }
+    if (lv_fire > 0u && ((g_burst_cycle & 1u) != 0u)) {
+        alloc_bullet(pl->px, pl->py, ux * 9, uy * 9, 26u, (u8)(dmg + lv_fire + 1u), 1u, BKIND_MEGA_FLAMES2);
+    }
+    if (lv_gren > 0u && ((g_burst_cycle & 3u) == 0u)) {
+        alloc_bullet(pl->px, pl->py, ux * 8, uy * 8, 30u, (u8)(dmg + (lv_gren << 1)), 1u, BKIND_MEGA_ROCKETS3);
     }
 
     if (lv_salvo >= 4u || hero == HERO_BILLY) {
@@ -195,7 +203,7 @@ static void update_bullets_and_mines(void) {
         b->y_fp += b->vy_fp;
         bx = FP_TO_PX(b->x_fp);
         by = FP_TO_PX(b->y_fp);
-        is_aoe = (u8)(b->kind == BKIND_GRENADE_ARC || b->kind == BKIND_FIREBALL);
+        is_aoe = (u8)(b->kind == BKIND_GRENADE_ARC || b->kind == BKIND_FIREBALL || b->kind == BKIND_MEGA_FLAMES2 || b->kind == BKIND_MEGA_ROCKETS3);
 
         /* Bullets stop on Mountains (TILE_SOLID) but fly right across the Abyssal Ravine! */
         if (b->ttl == 0u || map_blocks_bullet_px(bx, by) != 0u) {
@@ -207,6 +215,10 @@ static void update_bullets_and_mines(void) {
 
         /* Arc grenades fly above palms until final descent; direct shots riddle & fell palms! */
         if (b->kind != BKIND_GRENADE_ARC) {
+            if (hostages_damage_at(bx, by, b->dmg) != 0u) {
+                b->active = 0u;
+                continue;
+            }
             if (palm_grid_hit_bullet(bx, by, 1u) != 0u) {
                 if (is_aoe != 0u) detonate_bullet_aoe(b, bx, by);
                 if (b->pierce <= 1u) { b->active = 0u; continue; }
@@ -219,7 +231,11 @@ static void update_bullets_and_mines(void) {
             }
         }
 
-        reveal = (u8)(b->kind == BKIND_CYAN_PIERCE || b->kind == BKIND_FIREBALL || b->kind == BKIND_FLARE || rpg_roll_ap_reveal() != 0u);
+        reveal = (u8)(b->kind == BKIND_CYAN_PIERCE || b->kind == BKIND_MEGA_CRESCENT || b->kind == BKIND_FIREBALL || b->kind == BKIND_FLARE || rpg_roll_ap_reveal() != 0u);
+        if (villagers_hit_point(bx, by, b->hit_rad, b->dmg) != 0u) {
+            if (b->pierce <= 1u) { b->active = 0u; continue; }
+            b->pierce--;
+        }
         if (enemies_hit_point_ex(bx, by, b->hit_rad, b->dmg, reveal, &b->last_hit_enemy) != 0u) {
             if (is_aoe != 0u) {
                 detonate_bullet_aoe(b, bx, by);
@@ -249,31 +265,21 @@ static void update_bullets_and_mines(void) {
 }
 
 static void update_loot_magnet(const player_t *pl) {
-    u8 i, live = 0u;
-    u8 mag_lv = hunt_xp_get_level(UPG_MAGNET);
+    u8 i, live = 0u, mag_lv = hunt_xp_get_level(UPG_MAGNET);
     s16 pickup_r = (s16)(MAGNET_RADIUS_PICKUP + (s16)(mag_lv << 2));
     s16 magnet_r = (s16)(MAGNET_RADIUS_BASE + (s16)(mag_lv << 5));
-
     for (i = 0u; i < MAX_LOOT_ITEMS; i++) {
         loot_item_t *it = &loot_items[i];
-        s16 lx, ly, dx, dy, dist_m;
+        s16 dx, dy, dist_m;
         if (it->active == 0u) continue;
         if (it->ttl == 0u) { it->active = 0u; continue; }
         it->ttl--;
-
-        lx = FP_TO_PX(it->x_fp); ly = FP_TO_PX(it->y_fp);
-        dx = (s16)(pl->px - lx); dy = (s16)(pl->py - ly);
+        dx = (s16)(pl->px - FP_TO_PX(it->x_fp)); dy = (s16)(pl->py - FP_TO_PX(it->y_fp));
         dist_m = manhattan16(dx, dy);
-        if (dist_m <= pickup_r) {
-            it->active = 0u;
-            player_add_dog_tag();
-            continue;
-        }
+        if (dist_m <= pickup_r) { it->active = 0u; player_add_dog_tag(); continue; }
         if ((pl->silent_magnet_mode != 0u && dist_m <= magnet_r) || dist_m <= (s16)(32 + (s16)(mag_lv * 16))) {
-            s32 ux, uy;
-            math_unit_vec_fp(dx, dy, &ux, &uy);
-            it->x_fp += ux * 5;
-            it->y_fp += uy * 5;
+            s32 ux, uy; math_unit_vec_fp(dx, dy, &ux, &uy);
+            it->x_fp += ux * 5; it->y_fp += uy * 5;
         }
         live++;
     }
@@ -285,51 +291,37 @@ void weapons_update(void) {
     const squad_state_t *sq = squad_get();
     const hero_def_t *def = squad_active_def();
     u8 lv_gren, lv_mine, lv_radar, lv_gatl;
-
     if (sq->alive_count == 0u || heli_extract_is_player_boarded() != 0u) return;
     if (g_fire_cooldown > 0u) g_fire_cooldown--;
-
-    lv_gren  = hunt_xp_get_level(UPG_GRENADE);
-    lv_mine  = hunt_xp_get_level(UPG_MINES);
-    lv_radar = hunt_xp_get_level(UPG_RADAR);
-    lv_gatl  = hunt_xp_get_level(UPG_GATLING);
-
+    lv_gren = hunt_xp_get_level(UPG_GRENADE); lv_mine = hunt_xp_get_level(UPG_MINES);
+    lv_radar = hunt_xp_get_level(UPG_RADAR);  lv_gatl = hunt_xp_get_level(UPG_GATLING);
     if (pl->silent_magnet_mode != 0u) {
-        g_locked_t1 = -1;
-        g_locked_t2 = -1;
+        g_locked_t1 = -1; g_locked_t2 = -1;
     } else {
         s16 eff_range = (s16)(def->range_m + rpg_get_bonus_range() + (s16)lv_radar * 28);
         enemies_find_auto_targets(pl->px, pl->py, eff_range, &g_locked_t1, &g_locked_t2);
         if (g_locked_t1 >= 0 && g_fire_cooldown == 0u) {
             u8 cd = rpg_modify_fire_cd(def->fire_cd);
-            if (lv_gatl > 0u && cd > (u8)(lv_gatl + 2u)) cd = (u8)(cd - lv_gatl);
-            else if (lv_gatl > 0u) cd = 2u;
+            cd = (lv_gatl > 0u && cd > (u8)(lv_gatl + 2u)) ? (u8)(cd - lv_gatl) : ((lv_gatl > 0u) ? 2u : cd);
             fire_cumulative_salvo(pl, def, sq->active_idx, g_locked_t1, g_locked_t2);
             player_add_heat(rpg_modify_heat(def->heat_shot));
             g_fire_cooldown = cd;
         }
-        /* Auto M203 lobbed grenades (Dutch built-in OR UPG_GRENADE LV.1..5) */
         if ((lv_gren > 0u || sq->active_idx == HERO_DUTCH) && g_locked_t1 >= 0) {
             if (g_grenade_cd > 0u) g_grenade_cd--;
             else {
                 s16 tx = 0, ty = 0;
                 g_grenade_cd = (u8)(105u - (u8)(lv_gren * 15u));
                 if (enemies_get_pos((u8)g_locked_t1, &tx, &ty)) {
-                    s32 ux, uy;
-                    math_unit_vec_fp((s16)(tx - pl->px), (s16)(ty - pl->py), &ux, &uy);
+                    s32 ux, uy; math_unit_vec_fp((s16)(tx - pl->px), (s16)(ty - pl->py), &ux, &uy);
                     alloc_bullet(pl->px, pl->py, ux * 6, uy * 6, 26u, (u8)(7u + (lv_gren << 1)), 1u, BKIND_GRENADE_ARC);
                 }
             }
         }
     }
-
-    /* Auto Proximity Mines (UPG_MINES LV.1..5) */
     if (lv_mine > 0u) {
         if (g_mine_cd > 0u) g_mine_cd--;
-        else {
-            g_mine_cd = (u8)(165u - (u8)(lv_mine * 22u));
-            deploy_auto_mine(pl->px, pl->py, lv_mine);
-        }
+        else { g_mine_cd = (u8)(165u - (u8)(lv_mine * 22u)); deploy_auto_mine(pl->px, pl->py, lv_mine); }
     }
 
     update_bullets_and_mines();
@@ -362,8 +354,8 @@ void weapons_render(s16 cam_x, s16 cam_y) {
     for (i = 0u; i < MAX_PLAYER_BULLETS; i++) {
         if (player_bullets[i].active != 0u) {
             const bullet_t *b = &player_bullets[i];
-            s16 sx = (s16)(FP_TO_PX(b->x_fp) - cam_x - 8);
-            s16 sy = (s16)(FP_TO_PX(b->y_fp) - cam_y - 8);
+            s16 sx = (s16)(FP_TO_PX(b->x_fp) - cam_x - ((b->kind >= BKIND_MEGA_FAN5) ? 16 : 8));
+            s16 sy = (s16)(FP_TO_PX(b->y_fp) - cam_y - ((b->kind >= BKIND_MEGA_FAN5) ? 16 : 8));
             /* Parabolic arc offset for M203 grenades */
             if (b->kind == BKIND_GRENADE_ARC) {
                 u8 mid = (u8)(b->total_ttl >> 1);
@@ -371,6 +363,26 @@ void weapons_render(s16 cam_x, s16 cam_y) {
                 sy = (s16)(sy - (s16)(14u - ((u16)(d * d) >> 3)));
             }
             (void)video_draw_asset_ex(b->sprite_id, sx, sy, 0u, (u8)(b->vx_fp < 0));
+        }
+    }
+
+    /* 1..4 Orbiting Spinning Knives / Tactical Drones around Player */
+    {
+        const player_t *pl = player_get();
+        u8 n_orb = hunt_xp_get_level(UPG_ROLL);
+        u8 k;
+        if (n_orb > 4u) n_orb = 4u;
+        if (n_orb == 0u && hunt_xp_get_level(UPG_SALVO) >= 2u) n_orb = 1u;
+        for (k = 0u; k < n_orb; k++) {
+            u8 ang = (u8)(((video_get_stats()->vblank_frames >> 1) + (k << 3)) & 31u);
+            s16 ox = (s16)(pl->px + ((g_cos32[ang] * 34) >> 8));
+            s16 oy = (s16)(pl->py + ((g_sin32[ang] * 34) >> 8) - 8);
+            u16 ospr = (k == 0u && hunt_xp_get_level(UPG_RADAR) > 0u) ? CROM_ID_ORB_DRONE :
+                       (((ang & 4u) != 0u) ? CROM_ID_ORB_KNIFE_1 : CROM_ID_ORB_KNIFE_0);
+            (void)video_draw_asset(ospr, (s16)(ox - cam_x - 8), (s16)(oy - cam_y - 8), 0u);
+            if ((video_get_stats()->vblank_frames & 7u) == 0u) {
+                (void)enemies_hit_point_ex(ox, oy, 14, 2u, 0u, (u8 *)0);
+            }
         }
     }
 }

@@ -333,8 +333,9 @@ void enemies_render(s16 cam_x, s16 cam_y) {
                 sprite_id = (e->hit_flash > 1u) ? CROM_ID_PREDATOR_HIT :
                             ((e->shoot_flash > 0u) ? CROM_ID_PREDATOR_SHOOT1 :
                              ((e->state == STATE_LASER_LOCK && e->lock_timer <= 28u) ? CROM_ID_PREDATOR_SHOOT0 :
-                              ((step == 1u) ? CROM_ID_PREDATOR_SIDE :
-                               ((step == 3u) ? CROM_ID_PREDATOR_1 : CROM_ID_PREDATOR_0))));
+                              ((step == 1u) ? CROM_ID_PRED_RUN_2 :
+                               ((step == 2u) ? CROM_ID_PRED_RUN_3 :
+                                ((step == 3u) ? CROM_ID_PREDATOR_1 : CROM_ID_PREDATOR_0)))));
                 if (e->is_elite != 0u) pal = 38u;
             }
         } else {
@@ -342,8 +343,9 @@ void enemies_render(s16 cam_x, s16 cam_y) {
             sy = (s16)(ey - cam_y - 34);
             sprite_id = (e->hit_flash > 1u) ? CROM_ID_GUERRILLA_HIT :
                         ((e->shoot_flash > 0u) ? CROM_ID_GUERRILLA_SHOOT :
-                         ((step == 2u) ? CROM_ID_GUERRILLA_2 :
-                          (((step & 1u) != 0u) ? CROM_ID_GUERRILLA_1 : CROM_ID_GUERRILLA_0)));
+                         ((step == 2u) ? CROM_ID_VIET_REG_0 :
+                          ((step == 3u) ? CROM_ID_VIET_REG_1 :
+                           (((step & 1u) != 0u) ? CROM_ID_GUERRILLA_1 : CROM_ID_GUERRILLA_0))));
         }
 
         /* Crisp 1-frame pure white hit-flash */

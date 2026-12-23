@@ -67,6 +67,7 @@ typedef struct {
 extern const hero_def_t g_hero_defs[HERO_COUNT];
 
 void squad_init(void);
+void squad_select_hero(u8 hero_idx);
 void squad_prepare_next_loop(void);
 void squad_tick(u8 is_muddy, u8 was_muddy, s16 px, s16 py);
 u8   squad_try_mud_switch(s16 px, s16 py);

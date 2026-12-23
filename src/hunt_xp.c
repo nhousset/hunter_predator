@@ -46,7 +46,7 @@ static const char *const k_upg_descs[UPG_COUNT] = {
     "AIMANT LARGE & XP CHASSE +25%"
 };
 
-static const u16 k_trophy_xp[5] = { 5u, 50u, 100u, 120u, 250u };
+static const u16 k_trophy_xp[5] = { 10u, 25u, 120u, 180u, 400u };
 
 static void count_active_upgrades(void) {
     u8 i, cnt = 0u;
@@ -234,22 +234,28 @@ void hunt_xp_update_drops(s16 pl_x, s16 pl_y, u8 magnet_held) {
 
 void hunt_xp_render_drops(s16 cam_x, s16 cam_y) {
     static const u16 k_spr[7] = {
-        CROM_ID_TROPHY_SHARD, CROM_ID_TROPHY_CORE, CROM_ID_TROPHY_MASK,
-        CROM_ID_TROPHY_BLADES, CROM_ID_TROPHY_SKULL,
-        CROM_ID_LOOT_CAP_GOLD, CROM_ID_LOOT_CAP_MED
+        CROM_ID_DOGTAG_SILVER_0, CROM_ID_DOGTAG_BRONZE, CROM_ID_DOGTAG_GOLD,
+        CROM_ID_DOGTAG_GOLD,     CROM_ID_DOGTAG_GOLD,
+        CROM_ID_LOOT_CAP_GOLD,   CROM_ID_LOOT_CAP_MED
     };
-    static const s8 k_ox[7] = { -8, -8, -16, -16, -16, -8, -8 };
-    static const s8 k_oy[7] = { -8, -8, -16, -16, -16, -16, -16 };
+    const player_t *pl = player_get();
     u8 i;
 
     for (i = 0u; i < MAX_HUNT_DROPS; i++) {
         const hunt_drop_t *d = &g_drops[i];
         u8 k;
+        s16 wx, wy, dx, dy;
+        u16 spr;
         if (d->active == 0u) continue;
         k = (d->kind < 7u) ? d->kind : 0u;
-        (void)video_draw_asset(k_spr[k],
-                               (s16)(FP_TO_PX(d->x_fp) - cam_x + (s16)k_ox[k]),
-                               (s16)(FP_TO_PX(d->y_fp) - cam_y + (s16)k_oy[k]), 0u);
+        wx = FP_TO_PX(d->x_fp);
+        wy = FP_TO_PX(d->y_fp);
+        dx = (s16)(pl->px - wx); if (dx < 0) dx = (s16)-dx;
+        dy = (s16)(pl->py - wy); if (dy < 0) dy = (s16)-dy;
+        spr = (d->kind <= TROPHY_SKULL && (pl->silent_magnet_mode != 0u || (dx + dy) < 64))
+              ? CROM_ID_DOGTAG_MAGNET
+              : ((d->kind == TROPHY_SHARD && (d->ttl & 8u) != 0u) ? CROM_ID_DOGTAG_SILVER_1 : k_spr[k]);
+        (void)video_draw_asset(spr, (s16)(wx - cam_x - 8), (s16)(wy - cam_y - 8), 0u);
     }
 }
 

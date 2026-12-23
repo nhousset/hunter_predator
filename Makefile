@@ -72,10 +72,13 @@ OBJS            := $(CRT0_OBJ) \
                    $(OBJ_DIR)/sound.o \
                    $(OBJ_DIR)/rpg_save.o \
                    $(OBJ_DIR)/ui_screens.o \
+                   $(OBJ_DIR)/title_intro.o \
                    $(OBJ_DIR)/ui_pause_upg.o \
                    $(OBJ_DIR)/proc_map.o \
                    $(OBJ_DIR)/palm_grid.o \
                    $(OBJ_DIR)/destructibles.o \
+                   $(OBJ_DIR)/hostages.o \
+                   $(OBJ_DIR)/villagers.o \
                    $(OBJ_DIR)/hunt_xp.o \
                    $(OBJ_DIR)/heli_extract.o \
                    $(OBJ_DIR)/director.o \
@@ -107,6 +110,7 @@ $(FIX_BANK_BIN): tools/build_fix_srom.py
 
 $(NORM_DIR)/manifest_sprites.json: tools/normalize_ai_sheet.py \
                                    tools/asset_presets.py \
+                                   tools/asset_presets_ext.py \
                                    tools/asset_utils.py \
                                    $(ASSETS_RAW_ALL)
 	@mkdir -p $(NORM_DIR)

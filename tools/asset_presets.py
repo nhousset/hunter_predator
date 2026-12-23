@@ -239,10 +239,13 @@ BONUS_HUD_HELI_ENTRIES: List[Dict[str, object]] = [
     _e("huey_shadow_2",   "hd_helicopter_extraction", [906, 701, 228, 152], [80, 48], "huey_shadow", dither_holes=True),
 ]
 
+from asset_presets_ext import EXT_SPRITE_PRESETS
+
 ALL_SPRITE_PRESETS: List[Dict[str, object]] = (
     SQUAD_ENTRIES
     + ENEMY_ENTRIES
     + WORLD_PALM_BRIDGE_ENTRIES
     + DESTRUCT_AND_WEAPON_ENTRIES
     + BONUS_HUD_HELI_ENTRIES
+    + EXT_SPRITE_PRESETS
 )

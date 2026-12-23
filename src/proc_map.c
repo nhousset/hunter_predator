@@ -32,21 +32,7 @@ static u8 g_mb_edges[MB_ROWS][MB_COLS];
 static u8 g_mb_arena[MB_ROWS][MB_COLS];
 
 void proc_map_init_tables(void) {
-    static const u16 k_ids[MT_COUNT] = {
-        CROM_ID_MT_JUNGLE_0, CROM_ID_MT_JUNGLE_1, CROM_ID_MT_JUNGLE_2, CROM_ID_MT_JUNGLE_3,
-        CROM_ID_MT_DIRT_0,   CROM_ID_MT_DIRT_1,   CROM_ID_MT_DIRT_2,   CROM_ID_MT_CRATER_0,
-        CROM_ID_MT_MUD_0,    CROM_ID_MT_MUD_1,    CROM_ID_MT_WATER_0,  CROM_ID_MT_WATER_1,
-        CROM_ID_MT_CLIFF_TOP,CROM_ID_MT_CLIFF_MID,CROM_ID_MT_CLIFF_MOS,
-        CROM_ID_MT_RAV_LEFT, CROM_ID_MT_RAV_RIGHT,CROM_ID_MT_RAV_TOP,  CROM_ID_MT_RAV_ABYSS,
-        CROM_ID_MT_BR_SUSP,  CROM_ID_MT_BR_TRUNK
-    };
-    u8 i;
-    for (i = 0u; i < MT_COUNT; i++) {
-        const crom_asset_t *a = &g_crom_assets[k_ids[i]];
-        u8 pal = (a->has_tile_pals != 0u) ? g_crom_tile_pals[a->tile_pal_offset] : a->palette_slot;
-        g_metatile_crom_tile[i] = a->base_tile;
-        g_metatile_scb1_pal[i] = (u16)((u16)pal << 8);
-    }
+    /* Solid backdrop handles ground; 64x64 cliffs/ravine & 32x32 decals rendered in proc_map_render_landmarks */
 }
 
 static void link_mb(u8 r0, u8 c0, u8 r1, u8 c1) {
@@ -193,12 +179,8 @@ void proc_map_generate(u16 seed_mix) {
 
     if (seed_mix != 0u) (void)rng_u16();
 
-    for (r = 0u; r < MB_ROWS; r++) {
-        for (c = 0u; c < MB_COLS; c++) {
-            g_mb_edges[r][c] = 0u;
-            g_mb_arena[r][c] = 0u;
-        }
-    }
+    for (r = 0u; r < MB_ROWS; r++)
+        for (c = 0u; c < MB_COLS; c++) { g_mb_edges[r][c] = 0u; g_mb_arena[r][c] = 0u; }
 
     /* 1. Build braided dead-end-free mazes on West (cols 0..7) and East (cols 9..15) */
     build_half_braid_maze(0u, 7u);
@@ -215,10 +197,8 @@ void proc_map_generate(u16 seed_mix) {
         u8 rr = ar_r[a], cc = ar_c[a];
         g_mb_arena[rr][cc] = 1u;     g_mb_arena[rr][cc + 1u] = 1u;
         g_mb_arena[rr + 1u][cc] = 1u; g_mb_arena[rr + 1u][cc + 1u] = 1u;
-        link_mb(rr, cc, rr, (u8)(cc + 1u));
-        link_mb((u8)(rr + 1u), cc, (u8)(rr + 1u), (u8)(cc + 1u));
-        link_mb(rr, cc, (u8)(rr + 1u), cc);
-        link_mb(rr, (u8)(cc + 1u), (u8)(rr + 1u), (u8)(cc + 1u));
+        link_mb(rr, cc, rr, (u8)(cc + 1u)); link_mb((u8)(rr + 1u), cc, (u8)(rr + 1u), (u8)(cc + 1u));
+        link_mb(rr, cc, (u8)(rr + 1u), cc); link_mb(rr, (u8)(cc + 1u), (u8)(rr + 1u), (u8)(cc + 1u));
         g_dinfo.arena_cx[a] = (s16)(((u16)(cc + 1u)) << 8);
         g_dinfo.arena_cy[a] = (s16)(((u16)(rr + 1u)) << 8);
     }
@@ -226,26 +206,19 @@ void proc_map_generate(u16 seed_mix) {
     g_dinfo.bfs_verified = verify_and_heal_bfs(4u, 1u, bridge_r);
 
     /* 3. Initialize entire 256x128 tilemap as solid Mountain Massif */
-    for (y = 0u; y < WORLD_MAP_ROWS; y++) {
-        for (x = 0u; x < WORLD_MAP_COLS; x++) {
+    for (y = 0u; y < WORLD_MAP_ROWS; y++)
+        for (x = 0u; x < WORLD_MAP_COLS; x++)
             g_world_map[y][x] = (((x + y) & 3u) == 0u) ? MT_CLIFF_MOS : MT_CLIFF_MID;
-        }
-    }
 
     /* 4. Carve canyon junctions & braided corridors (width 8 tiles = 128 px) */
     for (r = 0u; r < MB_ROWS; r++) {
         for (c = 0u; c < MB_COLS; c++) {
-            s16 cx = (s16)(((u16)c << 4) + 8u);
-            s16 cy = (s16)(((u16)r << 4) + 8u);
+            s16 cx = (s16)(((u16)c << 4) + 8u), cy = (s16)(((u16)r << 4) + 8u);
             u8 e = g_mb_edges[r][c];
             if (c == 8u) continue;
             carve_floor_rect((s16)(cx - 4), (s16)(cy - 4), (s16)(cx + 4), (s16)(cy + 4), (u8)(c >= 10u && r <= 2u));
-            if ((e & EDGE_E) != 0u && c != 7u) {
-                carve_floor_rect(cx, (s16)(cy - 4), (s16)(cx + 16), (s16)(cy + 4), 0u);
-            }
-            if ((e & EDGE_S) != 0u) {
-                carve_floor_rect((s16)(cx - 4), cy, (s16)(cx + 4), (s16)(cy + 16), 0u);
-            }
+            if ((e & EDGE_E) != 0u && c != 7u) carve_floor_rect(cx, (s16)(cy - 4), (s16)(cx + 16), (s16)(cy + 4), 0u);
+            if ((e & EDGE_S) != 0u)            carve_floor_rect((s16)(cx - 4), cy, (s16)(cx + 4), (s16)(cy + 16), 0u);
         }
     }
 
@@ -362,13 +335,55 @@ u8 map_sample_foot_terrain(s16 center_x, s16 foot_y) {
 
 void proc_map_render_landmarks(s16 cam_x, s16 cam_y) {
     u16 br_spr = (g_dinfo.bridge_is_trunk != 0u) ? CROM_ID_BRIDGE_TRUNK_OV : CROM_ID_BRIDGE_SUSP_OV;
+    s16 bx0, by0, bx1, by1, bx, by, gx, gy;
     u8 a;
-    /* Render HD 96x64 Mandatory Bridge rails/ropes/roots & abyssal rock spires */
+
+    /* 1. Sparse low-contrast ground tufts every 112 px (0 checkerboard, 0 division!) */
+    for (gx = 0; (s16)(gx + 112) <= cam_x; gx = (s16)(gx + 112)) {}
+    for (gy = 0; (s16)(gy + 112) <= cam_y; gy = (s16)(gy + 112)) {}
+    for (by = gy; by < (s16)(cam_y + SCREEN_H + 32); by = (s16)(by + 112)) {
+        for (bx = gx; bx < (s16)(cam_x + SCREEN_W + 32); bx = (s16)(bx + 112)) {
+            if (bx >= 32 && by >= 32 && (((u16)(bx ^ (by << 1)) & 3u) == 0u) &&
+                map_get_attr_px(bx, by) == TILE_GROUND) {
+                (void)video_draw_asset(CROM_ID_GROUND_TUFT_32, (s16)(bx - cam_x - 16), (s16)(by - cam_y - 16), 0u);
+            }
+        }
+    }
+
+    /* 2. Coherent 64x64 Cliff Walls, 64x64 Ravine & 32x32 Mud/Water Pools */
+    bx0 = (s16)((cam_x & ~63));
+    by0 = (s16)((cam_y & ~63));
+    bx1 = (s16)(cam_x + SCREEN_W);
+    by1 = (s16)(cam_y + SCREEN_H);
+    for (by = by0; by <= by1; by = (s16)(by + 64)) {
+        for (bx = bx0; bx <= bx1; bx = (s16)(bx + 64)) {
+            u8 attr = map_get_attr_px((s16)(bx + 32), (s16)(by + 32));
+            s16 sx = (s16)(bx - cam_x), sy = (s16)(by - cam_y);
+            if (attr == TILE_SOLID) {
+                u8 below = map_get_attr_px((s16)(bx + 32), (s16)(by + 80));
+                u16 spr = (below != TILE_SOLID && below != TILE_RAVINE) ? CROM_ID_CLIFF_TOP_64 :
+                          ((((u16)(bx ^ by) >> 6) & 1u) ? CROM_ID_CLIFF_VINE_64 : CROM_ID_CLIFF_BLOCK_64);
+                (void)video_draw_asset(spr, sx, sy, 0u);
+            } else if (attr == TILE_RAVINE) {
+                u8 left_a = map_get_attr_px((s16)(bx - 16), (s16)(by + 32));
+                u8 right_a = map_get_attr_px((s16)(bx + 80), (s16)(by + 32));
+                u16 spr = (left_a != TILE_RAVINE) ? CROM_ID_RAV_LEFT_64 :
+                          ((right_a != TILE_RAVINE) ? CROM_ID_RAV_RIGHT_64 : CROM_ID_RAV_ABYSS_64);
+                (void)video_draw_asset(spr, sx, sy, 0u);
+            } else if (attr == TILE_MUD) {
+                (void)video_draw_asset(CROM_ID_MUD_PATCH_32, (s16)(sx + 16), (s16)(sy + 16), 0u);
+            } else if (attr == TILE_WATER) {
+                (void)video_draw_asset(CROM_ID_WATER_PATCH_32, (s16)(sx + 16), (s16)(sy + 16), 0u);
+            }
+        }
+    }
+
+    /* 3. HD 96x64 Mandatory Bridge & Abyssal Rock Spires */
     (void)video_draw_asset(br_spr, (s16)(g_dinfo.bridge_x - cam_x - 48), (s16)(g_dinfo.bridge_y - cam_y - 36), 0u);
     (void)video_draw_asset(CROM_ID_RAVINE_SPIRE, (s16)(g_dinfo.bridge_x - cam_x - 16), (s16)(g_dinfo.bridge_y - cam_y - 112), 0u);
     (void)video_draw_asset(CROM_ID_RAVINE_SPIRE, (s16)(g_dinfo.bridge_x - cam_x - 12), (s16)(g_dinfo.bridge_y - cam_y + 72), 0u);
 
-    /* Ancient Mayan Ruins & Hollow Logs framing the Arenas */
+    /* 4. Ancient Mayan Ruins & Hollow Logs framing the Arenas */
     for (a = 0u; a < ARENA_COUNT; a++) {
         u16 prop = (a == 3u) ? CROM_ID_RUIN_MAYAN_0 : ((a == 1u) ? CROM_ID_RUIN_MAYAN_1 : CROM_ID_PROP_HOLLOW_LOG);
         (void)video_draw_asset(prop, (s16)(g_dinfo.arena_cx[a] - cam_x - 156), (s16)(g_dinfo.arena_cy[a] - cam_y - 140), 0u);

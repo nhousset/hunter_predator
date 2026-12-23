@@ -74,7 +74,7 @@ def matte_magenta_clean(rgb: np.ndarray, preserve_dither_holes: bool = True,
 
     # 1. Pure & JPEG-compressed interior #FF00FF gaps (bridges, rotor arcs, canopy holes)
     mag_excess = np.minimum(r, b) - g
-    pure_mag = ((r > 205) & (g < 65) & (b > 205)) | (
+    pure_mag = ((r >= 180) & (g <= 90) & (b >= 180)) | (
         (r > 175) & (b > 168) & (g < 96) & (mag_excess > 92) & (np.abs(r - b) < 48)
     )
 

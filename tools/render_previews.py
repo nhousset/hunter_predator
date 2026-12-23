@@ -214,101 +214,77 @@ def render_all_previews(hw: NeoCdHardwareBanks, out_dir: Path) -> Dict[str, Dict
         for name, x, y, hf in items:
             cv.draw_asset(name, x, y, hflip=hf)
 
-    # 1. Title Screen (matches src/ui_screens.c SCR_TITLE)
-    c = Lspc2Canvas(hw)
-    c.draw_slices("ui_title", 5, 0, 0)
+    def draw_opaque_hud_banners(cv: Lspc2Canvas) -> None:
+        for ty in (0, 1, 2, 26, 27):
+            for tx in range(40):
+                cv.put_fix(tx, ty, 0, 0x17)
+
+    # 1. Splash Bellevue Studio & Le Bunker (hd_splash_studios)
+    c = Lspc2Canvas(hw, backdrop_ng=0x8000)
+    c.draw_slices("ui_splash", 5, 0, 0)
+    stats["preview_1_splash_bellevue.png"] = c.save(out_dir / "preview_1_splash_bellevue.png", "SplashBellevue")
+
+    # 2. Animated Title Screen (hd_title_bg_clean + HUNTER + PREDATOR + Plasma Slash + Delayed START)
+    c = Lspc2Canvas(hw, backdrop_ng=0x8000)
+    c.draw_slices("ui_title_bg", 5, 0, 0)
+    draw_list(c, [
+        ("logo_hunter", 80, 12, False), ("logo_predator", 32, 44, False),
+        ("logo_slash_1", 128, 44, False), ("logo_start_on", 80, 180, False),
+    ])
     c.puts(1, 0, 4, "RECORD:"); c.puts(8, 0, 3, "0284900")
     c.puts(26, 0, 1, "PLAQUES:"); c.puts(34, 0, 3, "0042")
-    stats["preview_01_title.png"] = c.save(out_dir / "preview_01_title.png", "Title")
+    stats["preview_2_title_anim.png"] = c.save(out_dir / "preview_2_title_anim.png", "TitleAnim")
 
-    # 2. How To Play (Metal Slug Stick & Depressed Button A + Illuminated French Instruction Box)
-    c = Lspc2Canvas(hw)
-    c.draw_slices("ui_htp_top", 3, 0, 0, width_step=0); c.draw_slices("ui_htp_col", 5, 0, 80, width_step=0)
-    draw_list(c, [("htp_stick_right", 24, 126, False), ("htp_btn_a_down", 84, 120, False),
-                  ("htp_hi_a_top", 80, 88, False), ("htp_hi_a_bot", 80, 176, False), ("htp_prompt_fr", 64, 208, False)])
-    stats["preview_02_howtoplay.png"] = c.save(out_dir / "preview_02_howtoplay.png", "HowToPlay")
+    # 3. Commando Select & Hostage Quota (hd_select_commando)
+    c = Lspc2Canvas(hw, backdrop_ng=0x8000)
+    c.draw_slices("ui_select", 5, 0, 0)
+    c.draw_box(11, 5, 9, 19, 3, clear_inside=False)
+    c.puts(6, 25, 3, "OTAGES:5   PV:100")
+    stats["preview_3_select_hostages.png"] = c.save(out_dir / "preview_3_select_hostages.png", "SelectHostages")
 
-    # 3. Procedural Jungle Dungeon: Mountains, Abyssal Crevasse, Mandatory Bridge & Cross-Chasm Fire
-    c = Lspc2Canvas(hw)
-    c.draw_bg_tilemap(build_bridge_grid())
+    # 4. Mission Goal Briefing (hd_mission_goal)
+    c = Lspc2Canvas(hw, backdrop_ng=0x8000)
+    c.draw_slices("ui_mission_goal", 5, 0, 0)
+    c.puts_center(25, 3, "[ START : LANCER LA MISSION ]")
+    stats["preview_4_mission_goal.png"] = c.save(out_dir / "preview_4_mission_goal.png", "MissionGoal")
+
+    # 5. Solid Backdrop Floor (#1E2B18), 64x64 Cliffs, Opaque HUD Y=2..29, 56x36 Radar & Hostages
+    c = Lspc2Canvas(hw, backdrop_ng=0xE121)
     draw_list(c, [
-        ("ravine_spire", 146, 38, False), ("ravine_spire", 150, 168, False), ("bridge_susp_ov", 112, 96, False),
-        ("ruin_mayan_0", 16, 44, False), ("palm_intact_0", 24, 132, False), ("palm_intact_2", 248, 42, False),
-        ("prop_crate_0", 72, 164, False), ("dutch_shoot_1", 78, 102, False), ("fx_tracer_3", 122, 114, False),
-        ("fx_cyan_bolt", 164, 112, False), ("fx_tracer_3", 204, 114, False), ("predator_shoot0", 232, 98, True),
-        ("guerrilla_1", 258, 148, True), ("hud_arr_e_cyan", 298, 112, False),
+        ("cliff_top_64", 0, 0, False), ("cliff_top_64", 64, 0, False), ("cliff_vine_64", 256, 0, False),
+        ("rav_left_64", 192, 64, False), ("rav_right_64", 256, 64, False),
+        ("ground_tuft_32", 48, 128, False), ("mud_patch_32", 120, 144, False),
+        ("bridge_susp_ov", 184, 96, False), ("barricade_locked", 176, 96, False),
+        ("hostage_tied_0", 72, 100, False), ("cage_intact", 64, 96, False),
+        ("palm_dither", 128, 72, False), ("dutch_shoot_1", 104, 120, False),
+        ("radar_frame", 254, 158, False), ("radar_ping_0", 268, 174, False),
+        ("radar_ping_1", 282, 168, False), ("radar_ping_1", 294, 180, False),
+        ("hud_arr_e_cyan", 298, 112, False),
     ])
+    draw_opaque_hud_banners(c)
     c.draw_tactical_hud("dutch_port", "02:34", 2, 65, False)
-    stats["preview_03_dungeon_bridge.png"] = c.save(out_dir / "preview_03_dungeon_bridge.png", "DungeonBridge")
+    c.puts(5, 2, 4, "OTAG:2/5")
+    c.puts_center(3, 2, "OTAGES 2/5 !")
+    stats["preview_5_solid_floor_hud_radar.png"] = c.save(out_dir / "preview_5_solid_floor_hud_radar.png", "SolidFloorHudRadar")
 
-    # 4. Combat, Destructible Palms (Dithered COUVERT + Falling + Stump), Composite Salvo & Full Tactical HUD
-    c = Lspc2Canvas(hw)
-    c.draw_bg_tilemap(build_arena_grid())
+    # 6. Bullet-Heaven Cumulative Mega-Shots, Dog-Tag Rain & Vietnam Waves
+    c = Lspc2Canvas(hw, backdrop_ng=0xE121)
     draw_list(c, [
-        ("prop_hut_0", 224, 82, False), ("prop_jeep_1", 26, 54, False), ("loot_cap_gold", 206, 104, False),
-        ("palm_stump_0", 136, 86, False), ("palm_fall_1", 150, 128, False), ("palm_splinter", 172, 138, False),
-        ("palm_dmg_0", 42, 138, False), ("dutch_mud", 92, 126, False), ("palm_dither", 84, 96, False),
-        ("fx_tracer_3", 142, 134, False), ("fx_fireball", 178, 120, False), ("fx_tracer_2", 146, 152, False),
-        ("predator_cloak0", 204, 54, True), ("elder_p1_0", 236, 124, True), ("fx_expl_3", 184, 72, False),
-        ("fx_laser_dot", 104, 132, False), ("fx_laser_dot", 112, 138, False), ("fx_laser_dot", 100, 140, False),
-        ("trophy_mask", 156, 174, False), ("hud_arr_ne_gold", 296, 36, False), ("hud_arr_w_red", 8, 118, False),
+        ("ground_tuft_32", 32, 96, False), ("water_patch_32", 200, 144, False),
+        ("palm_stump_0", 64, 80, False), ("dutch_shoot_1", 92, 112, False),
+        ("orb_knife_0", 126, 116, False), ("orb_drone", 64, 116, False),
+        ("mega_fan5", 132, 108, False), ("mega_crescent", 176, 100, False),
+        ("mega_flames2", 148, 136, False), ("mega_rockets3", 160, 72, False),
+        ("viet_reg_0", 224, 100, True), ("viet_rpg", 248, 132, True),
+        ("villager_1", 204, 152, False), ("predator_shoot1", 260, 84, True),
+        ("dogtag_silver_0", 184, 128, False), ("dogtag_bronze", 210, 118, False),
+        ("dogtag_gold", 238, 108, False), ("dogtag_magnet", 144, 124, False),
+        ("shockwave_0", 216, 104, False), ("radar_frame", 254, 158, False),
     ])
-    c.draw_tactical_hud("dutch_port_mud", "01:48", 3, 88, True)
-    stats["preview_04_combat_hud_palms.png"] = c.save(out_dir / "preview_04_combat_hud_palms.png", "CombatHud")
-
-    # 5. Predator Hunt Tier Roulette Overlay (4-Frame Hollow Frame + Clean Medallions + 4 Red Skulls)
-    c = Lspc2Canvas(hw)
-    c.draw_bg_tilemap(build_arena_grid())
-    draw_list(c, [("palm_intact_1", 28, 110, False), ("palm_intact_3", 244, 116, False), ("dutch_down_0", 86, 142, False),
-                  ("upg_icon_3", 58, 92, False), ("upg_icon_0", 136, 92, False), ("roul_frame_2", 128, 84, False),
-                  ("upg_icon_7", 214, 92, False)])
-    c.draw_box(3, 4, 34, 4, 3, clear_inside=True)
-    c.puts_center(5, 3, "TIRAGE AU SORT : PALIER PREDATOR !")
-    c.puts_center(6, 2, "MENACE PREDATOR : 4 CRÂNES ROUGES")
-    c.draw_box(4, 20, 32, 5, 4, clear_inside=True)
-    c.puts_center(21, 3, "SALVE ÉCARTEUR LV.3 (+TRIPLE TIR)")
-    c.puts_center(23, 0, "APPUYEZ SUR A POUR VALIDER")
-    c.draw_tactical_hud("dutch_port", "01:22", 4, 100, False)
-    stats["preview_05_roulette.png"] = c.save(out_dir / "preview_05_roulette.png", "Roulette")
-
-    # 6. START Pause Inventory (matches src/ui_pause_upg.c on hd_collected_upgrades)
-    c = Lspc2Canvas(hw)
-    c.draw_slices("ui_pause", 5, 0, 0)
-    c.draw_asset("dutch_port", 24, 15)
-    c.puts(34, 4, 3, "0026")
-    for col, row, icon, lv in [(0, 0, "upg_icon_0", 3), (1, 0, "upg_icon_1", 2), (2, 0, "upg_icon_3", 4),
-                               (0, 1, "upg_icon_5", 2), (2, 1, "upg_icon_7", 1), (1, 2, "upg_icon_9", 3)]:
-        c.draw_asset(icon, 32 + col * 68, 58 + row * 43)
-        tx, ty = (3, 12, 20, 29)[col], (11, 17, 22)[row]
-        c.puts(tx, ty, 3, f"LV{lv}")
-        for st in range(min(4, lv)):
-            c.put_fix(tx + 3 + st, ty, 1, 0x0D)
-    c.puts(3, 25, 3, "06"); c.puts(5, 25, 0, "/12")
-    stats["preview_06_pause_inventory.png"] = c.save(out_dir / "preview_06_pause_inventory.png", "PauseInv")
-
-    # 7. Final Animated Huey 96x64 Extraction (Green Smoke, Shadow, Dust Ring, Rotor & Rope Ladder)
-    c = Lspc2Canvas(hw)
-    c.draw_bg_tilemap(build_arena_grid())
-    draw_list(c, [
-        ("palm_stump_2", 36, 144, False), ("palm_intact_0", 252, 118, False), ("lz_smoke_2", 144, 152, False),
-        ("huey_shadow_2", 122, 156, False), ("huey_dust_2", 114, 144, False), ("dutch_up_0", 148, 112, False),
-        ("huey_climb", 112, 64, False), ("huey_rotor_1", 120, 52, False), ("predator_shoot1", 42, 112, False),
-        ("fx_expl_4", 222, 148, False),
-    ])
-    c.puts_center(4, 1, "EXTRACTION IMMÉDIATE : MONTEZ À BORD !")
-    c.draw_tactical_hud("dutch_port", "00:12", 5, 72, False, score_str="0284900", rack="S5G3C4")
-    stats["preview_07_heli_extraction.png"] = c.save(out_dir / "preview_07_heli_extraction.png", "HeliExtract")
-
-    # 8. Cigar Victory Ending (Dutch Cigar Cutscene + BOUCLE +1)
-    c = Lspc2Canvas(hw, backdrop_ng=0x8112)
-    c.draw_box(1, 1, 38, 26, 3)
-    c.puts_center(2, 3, "MISSION ACCOMPLIE - EXTRACTION RÉUSSIE")
-    c.draw_slices("ui_cut_cigar", 4, 32, 32)
-    c.puts_center(19, 1, "ESCOUADE SURVIVANTE : 4 / 5 COMMANDOS")
-    c.puts_center(21, 0, "SCORE FINAL : 0284900   PLAQUES : 26")
-    c.puts_center(23, 4, "TROPHÉES PREDATOR : 14   BOUCLE : 01")
-    c.puts_center(25, 3, "BOUTON A : BOUCLE +1   START : TITRE")
-    stats["preview_08_cigar_ending.png"] = c.save(out_dir / "preview_08_cigar_ending.png", "CigarEnding")
+    draw_opaque_hud_banners(c)
+    c.draw_tactical_hud("dutch_port", "01:42", 4, 88, False, score_str="0284900", rack="S5G4C3")
+    c.puts(5, 2, 4, "OTAG:5/5")
+    stats["preview_6_bullet_heaven_dogtags.png"] = c.save(out_dir / "preview_6_bullet_heaven_dogtags.png", "BulletHeavenDogtags")
 
     (out_dir / "preview_stats.json").write_text(json.dumps(stats, indent=2), encoding="utf-8")
     return stats

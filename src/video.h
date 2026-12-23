@@ -47,6 +47,7 @@ void video_scroll_bg(s16 cam_x, s16 cam_y);
 
 u8   video_draw_asset_ex(u16 asset_id, s16 sx, s16 sy, u8 pal_override, u8 hflip);
 u8   video_draw_asset(u16 asset_id, s16 sx, s16 sy, u8 pal_override);
+u8   video_draw_hud_asset(u16 asset_id, s16 sx, s16 sy, u8 pal_override, u8 hflip);
 
 void video_set_pal_highlight(u8 slot, u8 active);
 

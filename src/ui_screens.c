@@ -4,6 +4,7 @@
  */
 
 #include "ui_screens.h"
+#include "title_intro.h"
 #include "video.h"
 #include "fix_hud.h"
 #include "rpg_save.h"
@@ -32,7 +33,9 @@ static void enter_screen(u8 next_scr) {
         video_set_thermal_flash(PAL_MODE_DAY);
         fix_hud_clear();
     }
-    if (next_scr == SCR_CUT_GAMEOVER) {
+    if (next_scr == SCR_TITLE) {
+        title_intro_reset();
+    } else if (next_scr == SCR_CUT_GAMEOVER) {
         sound_play_bgm(BGM_STOP);
         sound_play_sfx(SND_SFX_LOG_EXPLODE);
     } else if (next_scr == SCR_CUT_TRUE_END || next_scr == SCR_LOOP_CLEAR) {
@@ -43,7 +46,7 @@ static void enter_screen(u8 next_scr) {
 }
 
 void ui_screens_init(void) {
-    g_diff_sel = DIFF_RECRUIT; g_htp_from_start = 0u;
+    g_diff_sel = 1u; g_htp_from_start = 0u;
     g_qg_branch = 0u; g_qg_tier = 0u; g_init_pos = 0u;
     g_initials[0] = 'D'; g_initials[1] = 'U'; g_initials[2] = 'T';
     g_prev_dx = 0; g_prev_dy = 0;
@@ -206,75 +209,70 @@ u8 ui_screens_update_and_render(const arcade_input_t *in) {
     g_scr_timer++;
 
     if (g_scr == SCR_TITLE) {
-        draw_fullscreen_320(CROM_ID_UI_TITLE_0);
-        if ((g_scr_timer & 16u) != 0u) {
-            (void)video_draw_asset(CROM_ID_UI_TITLE_BLINK_MASK, 88, 196, 0u);
+        if (title_intro_update_and_render(in, 0u) != 0u) {
+            enter_screen(SCR_SELECT_COMMANDO);
         }
-        fix_hud_puts(1u, 0u, HUD_PAL_STEEL, "RECORD:");
-        fix_hud_put_u32_7(8u, 0u, HUD_PAL_GOLD, rpg_get_high_score());
-        fix_hud_puts(26u, 0u, HUD_PAL_GREEN, "PLAQUES:");
-        fix_hud_put_u16(34u, 0u, HUD_PAL_GOLD, rpg_get_save()->total_dog_tags, 4u);
-
-        if (start_or_a != 0u) { sound_play_sfx(SND_SFX_UI_BLIP); g_htp_from_start = 1u; enter_screen(STATE_HOW_TO_PLAY); }
-        else if (g_scr_timer >= 600u) { g_htp_from_start = 0u; enter_screen(STATE_HOW_TO_PLAY); }
     } else if (g_scr == STATE_HOW_TO_PLAY) {
         render_how_to_play_metal_slug();
-        if (g_scr_timer > 6u && start_or_a != 0u) { sound_play_sfx(SND_SFX_SHOT_M16); enter_screen(SCR_DIFFICULTY); }
+        if (g_scr_timer > 6u && start_or_a != 0u) { sound_play_sfx(SND_SFX_SHOT_M16); enter_screen(SCR_SELECT_COMMANDO); }
         else if (g_scr_timer >= 360u) {
-            if (g_htp_from_start != 0u) { sound_play_sfx(SND_SFX_UI_BLIP); enter_screen(SCR_DIFFICULTY); }
+            if (g_htp_from_start != 0u) { sound_play_sfx(SND_SFX_UI_BLIP); enter_screen(SCR_SELECT_COMMANDO); }
             else enter_screen(SCR_ATTRACT_RANK);
         }
     } else if (g_scr == SCR_ATTRACT_RANK) {
         render_ranking_table(1u);
-        if (start_or_a != 0u) { sound_play_sfx(SND_SFX_UI_BLIP); g_htp_from_start = 1u; enter_screen(STATE_HOW_TO_PLAY); }
+        if (start_or_a != 0u) { sound_play_sfx(SND_SFX_UI_BLIP); enter_screen(SCR_SELECT_COMMANDO); }
         else if (g_scr_timer >= 360u) {
+            squad_select_hero(HERO_DUTCH);
             rpg_start_run(DIFF_COMMANDO); enter_screen(SCR_ATTRACT_DEMO); sound_play_bgm(BGM_JUNGLE);
             return UI_REQ_NEW_RUN;
         }
-    } else if (g_scr == SCR_DIFFICULTY) {
-        static const char *const d_titles[3] = {
-            "RECRUE     (BOUCLE 1 - SCORE X1)",
-            "COMMANDO   (BOUCLE 2 - SCORE X2)",
-            "PRÉDATEUR  (BOUCLE 3 - SCORE X4)"
-        };
-        static const char *const d_sub[3] = {
-            "VISÉE 1.6S | BOUE 12S | 360+ PALMIERS",
-            "VISÉE 1.1S | BOUE  9S | MEUTE ACCRUE ",
-            "VISÉE 0.7S | BOUE  6S | TRAQUE TOTALE"
-        };
-        u8 i;
-        if (stick_edge_y(in->dy) != 0u) { g_diff_sel = wrap3_move(g_diff_sel, in->dy); sound_play_sfx(SND_SFX_UI_BLIP); }
-        draw_fullscreen_320(CROM_ID_UI_HQ_0);
-        (void)video_draw_asset(CROM_ID_DUTCH_PORT, 24, 15, 0u);
-        fix_hud_puts(10u, 3u, HUD_PAL_GOLD, "DIFFICULTÉ DE MISSION");
-        for (i = 0u; i < 3u; i++) {
-            u8 ry = (u8)(9u + (i * 5u)), sel = (u8)(i == g_diff_sel);
-            fix_hud_put_tile(3u, ry, HUD_PAL_GREEN, sel ? HUD_GLYPH_ARR_RIGHT : (u8)' ');
-            fix_hud_puts(5u, ry, sel ? HUD_PAL_GREEN : HUD_PAL_WHITE, d_titles[i]);
-            fix_hud_puts(3u, (u8)(ry + 2u), sel ? HUD_PAL_GOLD : HUD_PAL_STEEL, d_sub[i]);
+    } else if (g_scr == SCR_SELECT_COMMANDO) {
+        static const u8 k_hero_map[4] = { HERO_BLAIN, HERO_DUTCH, HERO_DILLON, HERO_BILLY };
+        static const u8 k_diff_map[4] = { DIFF_RECRUIT, DIFF_COMMANDO, DIFF_COMMANDO, DIFF_PREDATOR };
+        static const u8 k_hostages[4] = { 3u, 5u, 7u, 9u };
+        static const u8 k_pv[4]       = { 150u, 100u, 80u, 60u };
+        u8 cx;
+        if (stick_edge_x(in->dx) != 0u) {
+            g_diff_sel = (in->dx > 0) ? (u8)((g_diff_sel + 1u) & 3u) : (u8)((g_diff_sel + 3u) & 3u);
+            sound_play_sfx(SND_SFX_UI_BLIP);
         }
-        fix_hud_puts_centered(25u, HUD_PAL_GREEN, "[A / START] CONFIRMER LA DIFFICULTÉ");
+        draw_fullscreen_320(CROM_ID_UI_SELECT_0);
+        cx = (u8)(1u + (g_diff_sel * 10u));
+        if ((g_scr_timer & 8u) == 0u) {
+            fix_hud_draw_box(cx, 5u, 9u, 19u, HUD_PAL_GOLD);
+        }
+        fix_hud_puts(6u, 25u, HUD_PAL_GOLD, "OTAGES:");
+        fix_hud_put_u16(13u, 25u, HUD_PAL_CYAN, k_hostages[g_diff_sel], 1u);
+        fix_hud_puts(16u, 25u, HUD_PAL_WHITE, "PV:");
+        fix_hud_put_u16(19u, 25u, HUD_PAL_GREEN, k_pv[g_diff_sel], 3u);
+        if (g_scr_timer > 8u && start_or_a != 0u) {
+            sound_play_sfx(SND_SFX_SHOT_M16);
+            squad_select_hero(k_hero_map[g_diff_sel]);
+            rpg_start_run(k_diff_map[g_diff_sel]);
+            enter_screen(SCR_CONTROLS);
+        }
+    } else if (g_scr == SCR_CONTROLS) {
+        draw_fullscreen_320(CROM_ID_UI_CONTROLS_0);
+        if ((g_scr_timer & 16u) != 0u) {
+            fix_hud_puts_centered(25u, HUD_PAL_GOLD, "> APPUYEZ SUR A / START <");
+        }
         if (g_scr_timer > 8u && start_or_a != 0u) {
             sound_play_sfx(SND_SFX_UI_BLIP);
-            rpg_start_run(g_diff_sel);
-            enter_screen(SCR_QG_RPG);
+            enter_screen(SCR_MISSION_GOAL);
         }
     } else if (g_scr == SCR_QG_RPG) {
         if (stick_edge_y(in->dy) != 0u) { g_qg_branch = wrap3_move(g_qg_branch, in->dy); sound_play_sfx(SND_SFX_UI_BLIP); }
         if (stick_edge_x(in->dx) != 0u) { g_qg_tier   = wrap3_move(g_qg_tier,   in->dx); sound_play_sfx(SND_SFX_UI_BLIP); }
         if ((in->pressed & INPUT_BTN_A) != 0u) (void)rpg_buy_skill((u8)(g_qg_branch * 3u + g_qg_tier));
         render_qg_skill_tree();
-        if ((in->sys_pressed & SYS_BTN_START) != 0u) { sound_play_sfx(SND_SFX_UI_BLIP); enter_screen(SCR_CUT_BRIEFING); }
-    } else if (g_scr == SCR_CUT_BRIEFING) {
-        draw_cutscene_vignette_256(CROM_ID_UI_CUT_ARM_0);
-        fix_hud_puts_centered(0u, HUD_PAL_GOLD, "BRIEFING D'INSERTION - VAL VERDE");
-        fix_hud_draw_box(2u, 17u, 36u, 8u, HUD_PAL_GREEN);
-        fix_hud_puts(4u, 18u, HUD_PAL_GOLD, "DUTCH & DILLON :");
-        fix_hud_puts(4u, 20u, HUD_PAL_WHITE, "FRANCHISSEZ LE PONT DE LA CREVASSE,");
-        fix_hud_puts(4u, 21u, HUD_PAL_WHITE, "CHASSEZ LES PRÉDATEURS ET REJOIGNEZ");
-        fix_hud_puts(4u, 22u, HUD_PAL_WHITE, "LE HUEY D'EXTRACTION À L'EST !");
-        fix_hud_puts_centered(26u, HUD_PAL_GOLD, "[A / START] LARGAGE DANS LE DONJON");
-        if ((g_scr_timer > 12u && start_or_a != 0u) || g_scr_timer >= 420u) {
+        if ((in->sys_pressed & SYS_BTN_START) != 0u) { sound_play_sfx(SND_SFX_UI_BLIP); enter_screen(SCR_MISSION_GOAL); }
+    } else if (g_scr == SCR_MISSION_GOAL) {
+        draw_fullscreen_320(CROM_ID_UI_MISSION_GOAL_0);
+        if ((g_scr_timer & 16u) != 0u) {
+            fix_hud_puts_centered(25u, HUD_PAL_GOLD, "[ START : LANCER LA MISSION ]");
+        }
+        if ((g_scr_timer > 10u && start_or_a != 0u) || g_scr_timer >= 480u) {
             enter_screen(SCR_GAMEPLAY);
             sound_play_bgm(BGM_JUNGLE);
             return UI_REQ_NEW_RUN;

@@ -15,14 +15,17 @@
 #define SCR_ATTRACT_RANK    2u
 #define SCR_ATTRACT_DEMO    3u
 #define SCR_DIFFICULTY      4u
+#define SCR_SELECT_COMMANDO SCR_DIFFICULTY
 #define SCR_QG_RPG          5u
 #define SCR_CUT_BRIEFING    6u
+#define SCR_MISSION_GOAL    SCR_CUT_BRIEFING
 #define SCR_GAMEPLAY        7u
 #define SCR_CUT_TRUE_END    8u
 #define SCR_LOOP_CLEAR      9u
 #define SCR_CUT_GAMEOVER    10u
 #define SCR_NAME_ENTRY      11u
 #define SCR_RANKING         12u
+#define SCR_CONTROLS        13u
 
 #define UI_REQ_NONE         0u
 #define UI_REQ_NEW_RUN      1u

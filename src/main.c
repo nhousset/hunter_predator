@@ -22,6 +22,8 @@
 #include "player.h"
 #include "weapons.h"
 #include "enemies.h"
+#include "hostages.h"
+#include "villagers.h"
 
 /* Official SNK Neo Geo CD Software DIP tables (JP / US / EU) in French (4:3 320x224) */
 typedef struct __attribute__((packed)) {
@@ -67,6 +69,8 @@ static void start_fresh_deployment(void) {
     palm_grid_generate();
     destructibles_init();
     squad_init();
+    hostages_init(squad_get()->active_idx);
+    villagers_init();
     player_init(di->spawn_x, di->spawn_y);
     director_init();
     weapons_init();
@@ -83,6 +87,8 @@ static void start_endless_next_loop(void) {
     palm_grid_generate();
     destructibles_init();
     squad_prepare_next_loop();
+    hostages_init(squad_get()->active_idx);
+    villagers_init();
     player_redeploy_next_loop(di->spawn_x, di->spawn_y);
     director_init();
     weapons_init();
@@ -150,6 +156,9 @@ int main(void) {
                 } else {
                     s16 rcam_x, rcam_y;
                     u8 modal = (scr == SCR_GAMEPLAY) ? hunt_xp_is_modal_active() : 0u;
+                    if (scr == SCR_GAMEPLAY && (in->sys_pressed & SYS_BTN_SELECT) != 0u) {
+                        fix_hud_toggle_perf();
+                    }
 
                     if (modal != 0u) {
                         (void)hunt_xp_update_modal(in);
@@ -160,6 +169,8 @@ int main(void) {
                         player_update(act_in);
                         palm_grid_update();
                         destructibles_update();
+                        hostages_update();
+                        villagers_update();
                         director_update(0u);
                         enemies_update();
                         weapons_update();
@@ -176,6 +187,8 @@ int main(void) {
 
                         proc_map_render_landmarks(rcam_x, rcam_y);
                         destructibles_render(rcam_x, rcam_y);
+                        hostages_render(rcam_x, rcam_y);
+                        villagers_render(rcam_x, rcam_y);
                         weapons_render(rcam_x, rcam_y);
                         enemies_render(rcam_x, rcam_y);
                         player_render(rcam_x, rcam_y);

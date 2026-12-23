@@ -9,6 +9,7 @@
 #include "director.h"
 #include "proc_map.h"
 #include "destructibles.h"
+#include "hostages.h"
 #include "hunt_xp.h"
 #include "heli_extract.h"
 #include "rpg_save.h"
@@ -21,6 +22,7 @@ static u8  g_row_dirty[FIX_ROWS];
 static u8  g_full_clear_pending;
 static u8  g_hud_blink;
 static u8  g_boss_row_drawn;
+static u8  g_show_perf;
 
 static const u16 g_pow10_u16[5] = { 10000u, 1000u, 100u, 10u, 1u };
 static const u32 g_pow10_u32[7] = { 1000000u, 100000u, 10000u, 1000u, 100u, 10u, 1u };
@@ -59,7 +61,12 @@ void fix_hud_init(void) {
     g_full_clear_pending = 1u;
     g_hud_blink = 0u;
     g_boss_row_drawn = 0u;
+    g_show_perf = 0u;
     fix_hud_clear();
+}
+
+void fix_hud_toggle_perf(void) {
+    g_show_perf ^= 1u;
 }
 
 void fix_hud_put_tile(u8 tx, u8 ty, u8 pal, u8 tile) {
@@ -110,6 +117,15 @@ void fix_hud_put_u32_7(u8 tx, u8 ty, u8 pal, u32 value) {
     }
 }
 
+void fix_hud_fill_rect(u8 tx, u8 ty, u8 w, u8 h, u8 pal, u8 tile) {
+    u8 x, y;
+    for (y = ty; y < (u8)(ty + h) && y < FIX_ROWS; y++) {
+        for (x = tx; x < (u8)(tx + w) && x < FIX_COLS; x++) {
+            fix_hud_put_tile(x, y, pal, tile);
+        }
+    }
+}
+
 void fix_hud_draw_box(u8 tx, u8 ty, u8 w, u8 h, u8 pal) {
     u8 x, y;
     if (w < 2u || h < 2u) return;
@@ -143,15 +159,18 @@ void fix_hud_draw_bar(u8 tx, u8 ty, u8 width_tiles, u8 pal, u8 pct_0_100) {
 void fix_hud_init_gameplay(void) {
     g_boss_row_drawn = 0u;
     fix_hud_clear();
-    /* Top-Left: PV next to 32x32 Portrait & 5 Squad Badges on row 2 */
+    /* Opaque black banners (Y=2..4 top -> ty=0..2, Y=28..29 bottom -> ty=26..27) drawn BEFORE text */
+    fix_hud_fill_rect(0u, 0u, FIX_COLS, 3u, HUD_PAL_WHITE, HUD_GLYPH_BLACK_BG);
+    fix_hud_fill_rect(0u, 26u, FIX_COLS, 2u, HUD_PAL_WHITE, HUD_GLYPH_BLACK_BG);
+    /* Top-Left: PV next to 32x32 Portrait & Otages */
     fix_hud_puts(5u, 1u, HUD_PAL_STEEL, "PV");
-    /* Top-Center: Chrono 10:00, Jauge Palier Predator (PAL:) & 5 Crânes Menace */
+    /* Top-Center: Chrono, Jauge Palier Predator (PAL:) & 5 Crânes Menace */
     fix_hud_puts(15u, 1u, HUD_PAL_GOLD, "PAL");
-    /* Top-Right: Score, Combo, Kills Predator, Plaques & Mini-Rack d'Armes */
+    /* Top-Right: Score, Kills Predator, Plaques */
     fix_hud_puts(28u, 0u, HUD_PAL_STEEL, "SCR");
     fix_hud_put_tile(28u, 1u, HUD_PAL_RED, HUD_GLYPH_SKULL);
     fix_hud_put_tile(33u, 1u, HUD_PAL_GOLD, HUD_GLYPH_DOGTAG);
-    /* Bottom HUD (row 26..27): Jauge Thermique/Couvert & Surcharge [C] */
+    /* Bottom HUD (ty=26..27 -> Y=28..29): Jauge Thermique/Couvert & Surcharge [C] */
     fix_hud_puts(1u, 26u, HUD_PAL_STEEL, "THM");
     fix_hud_puts(22u, 26u, HUD_PAL_GOLD, "SUR[C]");
 }
@@ -166,11 +185,22 @@ static void render_center_alert(const player_t *pl, const squad_state_t *sq,
         "  CAPSULE DORÉE !!    "
     };
 
-    if (dir->phase == DIR_PHASE_CHOPPER) {
+    if (hostages_get_open_banner_timer() > 0u) {
+        fix_hud_puts(9u, 3u, ((g_hud_blink & 4u) != 0u) ? HUD_PAL_GREEN : HUD_PAL_GOLD, " PONT OUVERT -> BOSS !");
+    } else if (dir->phase == DIR_PHASE_CHOPPER) {
         u8 hst = heli_extract_get_state();
         const char *msg = (hst == HELI_CLIMB_AWAY) ? " EXTRACTION EN COURS! " :
                           ((hst == HELI_HOVER_LADDER) ? " SAISIS L'ÉCHELLE !!  " : " HÉLICO EN APPROCHE ! ");
         fix_hud_puts(9u, 3u, ((g_hud_blink & 4u) != 0u) ? HUD_PAL_GREEN : HUD_PAL_GOLD, msg);
+    } else if (hostages_is_bridge_locked() != 0u &&
+               pl->px >= (s16)(proc_map_get_info()->bridge_x - 140) &&
+               pl->py >= (s16)(proc_map_get_info()->bridge_y - 90) &&
+               pl->py <= (s16)(proc_map_get_info()->bridge_y + 90)) {
+        fix_hud_puts(11u, 3u, HUD_PAL_RED, "OTAGES ");
+        fix_hud_put_tile(18u, 3u, HUD_PAL_CYAN, (u8)((u8)'0' + hostages_get_rescued()));
+        fix_hud_put_tile(19u, 3u, HUD_PAL_WHITE, (u8)'/');
+        fix_hud_put_tile(20u, 3u, HUD_PAL_GOLD, (u8)((u8)'0' + hostages_get_required()));
+        fix_hud_puts(21u, 3u, HUD_PAL_RED, " !     ");
     } else if (locking != 0u) {
         u8 lpal = ((g_hud_blink & (urgent != 0u ? 2u : 4u)) != 0u) ? HUD_PAL_RED : HUD_PAL_GOLD;
         fix_hud_puts(9u, 3u, lpal, (urgent != 0u) ? " ESQUIVE [B] MAINT. ! " : " VISÉE LASER ENNEMIE! ");
@@ -213,12 +243,14 @@ void fix_hud_update_gameplay(const player_t *pl, const video_stats_t *st, u8 fps
 
     g_hud_blink++;
 
-    /* 1. Top-Left: Hero Name + Combo, PV Bar (5 badges rendered below via sprites) */
+    /* 1. Top-Left: Hero Name + PV (150/100/80/60) + Hostages X/N */
     fix_hud_puts(5u, 0u, HUD_PAL_GREEN, def->name);
-    fix_hud_puts(11u, 0u, (sq->combo > 1u) ? HUD_PAL_GOLD : HUD_PAL_DIM, "X");
-    fix_hud_put_tile(12u, 0u, (sq->combo > 1u) ? HUD_PAL_GOLD : HUD_PAL_WHITE, (u8)((u8)'0' + sq->combo));
     fix_hud_draw_bar(7u, 1u, 5u, (cur_hp <= 3u) ? HUD_PAL_RED : HUD_PAL_GREEN, hp_pct);
-    fix_hud_put_u16(12u, 1u, (cur_hp <= 3u) ? HUD_PAL_RED : HUD_PAL_WHITE, cur_hp, 2u);
+    fix_hud_put_u16(12u, 1u, (cur_hp <= 3u) ? HUD_PAL_RED : HUD_PAL_WHITE, (u16)((u16)cur_hp * 10u), 3u);
+    fix_hud_puts(5u, 2u, HUD_PAL_CYAN, "OTAG:");
+    fix_hud_put_tile(10u, 2u, HUD_PAL_CYAN, (u8)((u8)'0' + hostages_get_rescued()));
+    fix_hud_put_tile(11u, 2u, HUD_PAL_WHITE, (u8)'/');
+    fix_hud_put_tile(12u, 2u, HUD_PAL_GOLD, (u8)((u8)'0' + hostages_get_required()));
 
     /* 2. Top-Center: Chrono MM:SS + Boucle, Jauge Palier Predator & 1..5 Crânes Menace */
     fix_hud_put_u16(16u, 0u, tpal, dir->rem_min, 2u);
@@ -277,11 +309,15 @@ void fix_hud_update_gameplay(const player_t *pl, const video_stats_t *st, u8 fps
         fix_hud_draw_bar(29u, 26u, 8u, HUD_PAL_STEEL, sq->overdrive);
     }
 
-    fix_hud_puts(1u, 27u, HUD_PAL_DIM, "SPR:");
-    fix_hud_put_u16(5u, 27u, HUD_PAL_WHITE, st->active_sprites, 3u);
-    fix_hud_puts(10u, 27u, HUD_PAL_DIM, "LIG:");
-    fix_hud_put_u16(14u, 27u, (st->peak_scanline_sprites < 84u) ? HUD_PAL_GREEN : HUD_PAL_RED,
-                    st->peak_scanline_sprites, 2u);
+    if (g_show_perf != 0u) {
+        fix_hud_puts(1u, 27u, HUD_PAL_DIM, "SPR:");
+        fix_hud_put_u16(5u, 27u, HUD_PAL_WHITE, st->active_sprites, 3u);
+        fix_hud_puts(10u, 27u, HUD_PAL_DIM, "LIG:");
+        fix_hud_put_u16(14u, 27u, (st->peak_scanline_sprites < 84u) ? HUD_PAL_GREEN : HUD_PAL_RED,
+                        st->peak_scanline_sprites, 2u);
+    } else {
+        fix_hud_puts(1u, 27u, HUD_PAL_DIM, "                ");
+    }
     fix_hud_puts(25u, 27u, HUD_PAL_DIM, "[START]PAUSE");
 }
 
@@ -311,26 +347,19 @@ static void draw_edge_radar_arrow(s16 cam_x, s16 cam_y, s16 tx, s16 ty, u8 color
 }
 
 void fix_hud_render_tactical_sprites(const player_t *pl) {
-    const squad_state_t *sq = squad_get();
     const dungeon_info_t *di = proc_map_get_info();
     const director_state_t *dir = director_get();
-    u8 i;
     s16 wx, wy;
 
-    /* 1. Five 16x16 Squad Status Badges from hd_tactical_hud under PV bar (x=36..116, y=18) */
-    for (i = 0u; i < HERO_COUNT; i++) {
-        u16 badge;
-        if (sq->hp[i] == 0u) badge = CROM_ID_HUD_BADGE_KO;
-        else if (i == sq->active_idx) badge = (pl->in_cover != 0u) ? CROM_ID_HUD_BADGE_MUD : CROM_ID_HUD_BADGE_STAR;
-        else if (sq->hp[i] <= 3u) badge = CROM_ID_HUD_BADGE_HURT;
-        else badge = CROM_ID_HUD_BADGE_OK;
-        (void)video_draw_asset(badge, (s16)(36 + ((u16)i << 4)), 18, 0u);
-    }
+    /* 1. Real-Time 56x36 Tactical Radar (Player + Blinking Cyan Hostage Dots) */
+    hostages_render_radar(254, 158);
 
     /* 2. 8-Direction Colored Off-Screen Radar Arrows (Red / Gold / Cyan / Green) */
     if ((g_hud_blink & 4u) == 0u) {
         if (dir->phase == DIR_PHASE_CHOPPER && heli_extract_get_lz(&wx, &wy) != 0u) {
             draw_edge_radar_arrow(pl->cam_x, pl->cam_y, wx, wy, 3u);
+        } else if (hostages_find_nearest(pl->px, pl->py, &wx, &wy) != 0u) {
+            draw_edge_radar_arrow(pl->cam_x, pl->cam_y, wx, wy, 2u);
         } else {
             /* Cyan objective arrow: Mandatory Bridge if West of Ravine, else Boss Crater */
             if (pl->px < (s16)(di->bridge_x - 32)) {

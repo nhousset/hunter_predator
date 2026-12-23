@@ -165,30 +165,57 @@ def clean_pause_and_ui_screens(assets_dir: str) -> Tuple[Image.Image, Image.Imag
     )
 
 
+def make_soft_decal_32(src_im: Image.Image, box: Tuple[int, int, int, int], contrast: float = 0.85) -> Image.Image:
+    sub = ImageEnhance.Contrast(src_im.crop((box[0], box[1], box[0] + box[2], box[1] + box[3])).convert("RGB")).enhance(contrast)
+    arr = np.array(sub.resize((32, 32), Image.Resampling.LANCZOS), dtype=np.uint8)
+    yy, xx = np.mgrid[0:32, 0:32]
+    dist2 = ((xx - 15.5) ** 2 + (yy - 15.5) ** 2) / 210.0
+    chk = ((xx + yy) & 1) == 0
+    fg = (dist2 <= 0.72) | ((dist2 <= 1.0) & chk)
+    rgba = np.zeros((32, 32, 4), dtype=np.uint8)
+    rgba[:, :, 0], rgba[:, :, 2] = 255, 255
+    mag = (arr[:, :, 0] == 255) & (arr[:, :, 1] == 0) & (arr[:, :, 2] == 255)
+    arr[mag, 2] = 254
+    rgba[fg, :3] = arr[fg]
+    rgba[fg, 3] = 255
+    return Image.fromarray(rgba, mode="RGBA")
+
+
 def build_biomes_and_traps(assets_dir: str, norm_dir: str) -> List[Dict[str, object]]:
+    from asset_utils import matte_magenta_clean
     out: List[Dict[str, object]] = []
     bio = Image.open(resolve_raw_asset(assets_dir, "hd_jungle_biomes")).convert("RGB")
     clf = Image.open(resolve_raw_asset(assets_dir, "hd_cliffs_ravine_bridges")).convert("RGB")
 
-    tile_specs = [
-        ("mt_jungle_0", bio, ( 48, 180,  64,  64)), ("mt_jungle_1", bio, (430, 320,  64,  64)),
-        ("mt_jungle_2", bio, ( 20, 330,  64,  64)), ("mt_jungle_3", bio, (590, 330,  64,  64)),
-        ("mt_dirt_0",   bio, (220, 260,  64,  64)), ("mt_dirt_1",   bio, (140, 560,  64,  64)),
-        ("mt_dirt_2",   bio, (240, 620,  64,  64)), ("mt_crater_0", bio, (740, 660,  64,  64)),
-        ("mt_mud_0",    bio, (180, 290,  64,  64)), ("mt_mud_1",    bio, (380, 305,  64,  64)),
-        ("mt_water_0",  bio, (680, 120,  64,  64)), ("mt_water_1",  bio, (860, 300,  64,  64)),
-        ("mt_cliff_top",clf, ( 52,  36,  96,  64)), ("mt_cliff_mid",clf, ( 52, 108,  96,  96)),
-        ("mt_cliff_mos",clf, (732,  72,  92, 112)), ("mt_rav_left", clf, (440, 330,  96,  96)),
-        ("mt_rav_right",clf, (584, 330,  96,  96)), ("mt_rav_top",  clf, ( 52, 340, 120, 120)),
-        ("mt_rav_abyss",clf, (256, 332, 112,  72)), ("mt_br_susp",  clf, (148, 684, 108,  34)),
-        ("mt_br_trunk", clf, (476, 686, 112,  36)),
+    # Coherent 64x64 Cliff & Ravine Blocks (replaces 16x16 barcode walls)
+    block_specs = [
+        ("cliff_block_64", clf, ( 30, 120, 130, 125), True),
+        ("cliff_top_64",   clf, ( 30,  22, 130, 145), False),
+        ("cliff_vine_64",  clf, (725,  55, 118, 128), True),
+        ("rav_left_64",    clf, (425, 315, 115, 140), False),
+        ("rav_right_64",   clf, (580, 315, 115, 140), False),
+        ("rav_abyss_64",   clf, (256, 320, 112, 128), True),
     ]
-    for tname, src_im, (x, y, w, h) in tile_specs:
+    for bname, src_im, (x, y, w, h), is_opq in block_specs:
         sub = np.array(src_im.crop((x, y, x + w, y + h)), dtype=np.uint8)
-        mag = (np.minimum(sub[:, :, 0].astype(np.int16), sub[:, :, 2].astype(np.int16)) - sub[:, :, 1].astype(np.int16)) > 48
-        sub[mag] = [10, 12, 10]
-        out.append(save_asset(resize_crisp(Image.fromarray(sub, "RGB"), 16, 16, 1.08),
-                              norm_dir, tname, "mpal_biomes", multi_pal=True, opaque=True))
+        if is_opq:
+            mag = (np.minimum(sub[:, :, 0].astype(np.int16), sub[:, :, 2].astype(np.int16)) - sub[:, :, 1].astype(np.int16)) > 48
+            sub[mag] = [18, 22, 16]
+            im_out = resize_crisp(Image.fromarray(sub, "RGB"), 64, 64, 1.06)
+        else:
+            clean_rgb, fg = matte_magenta_clean(sub, preserve_dither_holes=False, min_comp_px=8)
+            rgb_64 = np.array(Image.fromarray(clean_rgb, "RGB").resize((64, 64), Image.Resampling.BOX), dtype=np.uint8)
+            fg_64 = np.array(Image.fromarray((fg.astype(np.uint8)) * 255, "L").resize((64, 64), Image.Resampling.BOX), dtype=np.uint8) >= 96
+            rgba = np.zeros((64, 64, 4), dtype=np.uint8)
+            rgba[:, :, 0], rgba[:, :, 2] = 255, 255
+            rgba[fg_64, :3], rgba[fg_64, 3] = rgb_64[fg_64], 255
+            im_out = Image.fromarray(rgba, mode="RGBA")
+        out.append(save_asset(im_out, norm_dir, bname, "mpal_biomes", multi_pal=True, opaque=is_opq))
+
+    # Sparse low-contrast 32x32 ground tufts & mud/water decals
+    out.append(save_asset(make_soft_decal_32(bio, ( 48, 180, 96, 96), 0.80), norm_dir, "ground_tuft_32", "mpal_biomes", multi_pal=True, opaque=False))
+    out.append(save_asset(make_soft_decal_32(bio, (180, 290, 96, 96), 0.95), norm_dir, "mud_patch_32",   "mpal_biomes", multi_pal=True, opaque=False))
+    out.append(save_asset(make_soft_decal_32(bio, (680, 120, 96, 96), 1.05), norm_dir, "water_patch_32", "mpal_biomes", multi_pal=True, opaque=False))
 
     trp = Image.open(resolve_raw_asset(assets_dir, "traps_boss", ("hd_jungle_biomes",))).convert("RGB")
     for st, box in enumerate(((88, 164, 142, 34), (352, 174, 148, 36), (78, 340, 162, 76), (348, 344, 156, 68))):
@@ -228,6 +255,16 @@ def build_screen_manifest(assets_dir: str, norm_dir: str, base_manifest: str, ou
     water_mask = to_safe_rgba(Image.fromarray(t_arr[178:194, 88:232].copy(), "RGB"))
     manifest.extend(save_multi_slices(title_im, norm_dir, "ui_title", [64, 64, 64, 64, 64]))
     manifest.append(save_asset(water_mask, norm_dir, "ui_title_blink_mask", "mpal_ui_title", multi_pal=True))
+
+    for scr_key, raw_name in (
+        ("ui_splash",       "hd_splash_studios"),
+        ("ui_title_bg",     "hd_title_bg_clean"),
+        ("ui_select",       "hd_select_commando"),
+        ("ui_controls",     "hd_controls_screen"),
+        ("ui_mission_goal", "hd_mission_goal"),
+    ):
+        scr_im = resize_crisp(Image.open(resolve_raw_asset(assets_dir, raw_name)), 320, 224, contrast=1.05)
+        manifest.extend(save_multi_slices(scr_im, norm_dir, scr_key, [64, 64, 64, 64, 64]))
 
     htp_raw = Image.open(resolve_raw_asset(assets_dir, "howtoplay_screen")).convert("RGB")
     htp_320 = htp_raw.resize((640, 448), Image.Resampling.BILINEAR).resize((320, 224), Image.Resampling.NEAREST)

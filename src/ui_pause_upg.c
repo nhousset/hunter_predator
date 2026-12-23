@@ -4,6 +4,7 @@
  */
 
 #include "ui_pause_upg.h"
+#include "hostages.h"
 #include "hunt_xp.h"
 #include "player.h"
 #include "squad.h"
@@ -100,10 +101,11 @@ u8 ui_pause_update_and_render(const arcade_input_t *in) {
         }
     }
 
-    /* 4. Live X/12 Active Upgrades counter & Selected Medallion French info */
+    /* 4. Live X/12 Active Upgrades counter, Hostage Radar & Selected Medallion info */
     fix_hud_put_u16(3u, 25u, HUD_PAL_GOLD, ht->active_upg_count, 2u);
     fix_hud_puts(5u, 25u, HUD_PAL_WHITE, "/12");
-    fix_hud_puts(18u, 24u, HUD_PAL_GOLD, hunt_xp_get_title(g_cursor_idx));
+    fix_hud_puts(12u, 24u, HUD_PAL_GOLD, hunt_xp_get_title(g_cursor_idx));
+    hostages_render_radar(250, 174);
     return 1u;
 }
 
@@ -134,22 +136,29 @@ void ui_render_hunt_modal(void) {
         u8 rf = landed ? (((ht->roul_timer & 4u) != 0u) ? 3u : 2u) : (u8)((ht->roul_timer >> 2) & 3u);
         u8 icon = landed ? ht->roul_winner : ht->roul_cur_icon;
 
+        /* Opaque black/steel box (28 cols: tx=6..33, ty=5..22) cleared BEFORE every text write */
+        fix_hud_fill_rect(6u, 5u, 28u, 18u, HUD_PAL_STEEL, HUD_GLYPH_BLACK_BG);
         fix_hud_draw_box(5u, 5u, 30u, 18u, landed ? HUD_PAL_GOLD : HUD_PAL_STEEL);
+        fix_hud_puts(6u, 6u, HUD_PAL_GOLD, "                            ");
         fix_hud_puts_centered(6u, HUD_PAL_GOLD, "ROULETTE PALIER PREDATOR !");
+        fix_hud_puts(6u, 8u, HUD_PAL_RED, "                            ");
         fix_hud_puts(11u, 8u, HUD_PAL_RED, "MENACE :");
         for (i = 0u; i < 5u; i++) {
             fix_hud_put_tile((u8)(20u + i), 8u, (i < ht->threat_skulls) ? HUD_PAL_RED : HUD_PAL_DIM, HUD_GLYPH_SKULL);
         }
 
         /* Draw 48x48 Medallion first, then 64x64 Hollow Illuminated Roulette Frame on top! */
-        (void)video_draw_asset((u16)(CROM_ID_UPG_ICON_0 + icon), 136, 84, 0u);
-        (void)video_draw_asset((u16)(CROM_ID_ROUL_FRAME_0 + rf), 128, 76, 0u);
+        (void)video_draw_hud_asset((u16)(CROM_ID_UPG_ICON_0 + icon), 136, 84, 0u, 0u);
+        (void)video_draw_hud_asset((u16)(CROM_ID_ROUL_FRAME_0 + rf), 128, 76, 0u, 0u);
 
+        fix_hud_puts(6u, 19u, HUD_PAL_WHITE, "                            ");
+        fix_hud_puts(6u, 20u, HUD_PAL_WHITE, "                            ");
+        fix_hud_puts(6u, 21u, HUD_PAL_WHITE, "                            ");
         fix_hud_puts_centered(19u, landed ? HUD_PAL_GREEN : HUD_PAL_WHITE, hunt_xp_get_title(icon));
         if (landed != 0u) {
             fix_hud_puts_centered(20u, HUD_PAL_GOLD, hunt_xp_get_desc(icon));
-            fix_hud_puts(16u, 21u, HUD_PAL_GREEN, "NIVEAU +1 -> LV.");
-            fix_hud_put_tile(32u, 21u, HUD_PAL_GOLD, (u8)((u8)'0' + ht->levels[icon]));
+            fix_hud_puts(12u, 21u, HUD_PAL_GREEN, "NIVEAU +1 -> LV.");
+            fix_hud_put_tile(28u, 21u, HUD_PAL_GOLD, (u8)((u8)'0' + ht->levels[icon]));
         } else {
             fix_hud_puts_centered(21u, HUD_PAL_STEEL, "TIRAGE EN COURS...");
         }

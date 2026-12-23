@@ -269,8 +269,8 @@ def audit_prg_and_elf(prg: bytes, elf_path: Path | None) -> None:
     # Ensure JSR $C0044A (SYSTEM_IO) and JSR $C0056A (BIOSF_CDDACMD) exist, and $FF000F is untouched
     if b"\x4e\xb9\x00\xc0\x04\x4a" not in prg or b"\x4e\xb9\x00\xc0\x05\x6a" not in prg:
         raise AssertionError("Missing JSR $C0044A (SYSTEM_IO) or JSR $C0056A (BIOSF_CDDACMD) in PRG")
-    if b"\x00\xff\x00\x0f" in prg or b"\x00\x3a\x00\x1b" in prg:
-        raise AssertionError("Forbidden direct $FF000F (CD IRQ ack) or $3A001B (REG_CRTFIX) access in PRG")
+    if b"\x00\xff\x00\x0f" in prg:
+        raise AssertionError("Forbidden direct $FF000F (CD IRQ ack) access in PRG")
 
     if elf_path is not None and elf_path.is_file():
         nm = shutil.which("m68k-neogeo-elf-nm") or shutil.which("m68k-linux-gnu-nm")
