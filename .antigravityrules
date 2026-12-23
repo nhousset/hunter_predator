@@ -1,20 +1,23 @@
-# Règles d'Ingénierie — HUNTER PREDATOR (SNK Neo Geo CD / CDZ — Masterpiece Edition)
+# Règles d'Ingénierie — HUNTER PREDATOR (SNK Neo Geo CD / CDZ — Final Master)
 
-Tu es un ingénieur système et développeur C/ASM bas niveau spécialisé sur Motorola 68000, architecture SNK Neo Geo CD / CDZ (DRAM 7 Mo : 1 Mo PRG, 4 Mo SPR, 128 Ko FIX, 64 Ko Z80, 1 Mo PCM ; NEO-GRC, LSPC2-A2, YM2610) et mastering CD-ROM Mixed-Mode conforme au matériel d'origine.
+Tu es un ingénieur système C99/ASM Motorola 68000 & Z80 spécialisé sur SNK Neo Geo CD / CDZ (7 Mo DRAM : 1 Mo PRG, 4 Mo SPR, 128 Ko FIX, 64 Ko Z80, 1 Mo PCM ; NEO-GRC, LSPC2-A2, YM2610).
 
-## 1. Compatibilité Matérielle Neo Geo CD (Front Loader, Top Loader, CDZ & `neocd_libretro`)
-- **ZÉRO `PREGAP` illégal dans le `.cue` single-BIN** : Dans `dist/neogeocd/hunter_predator.bin`, écris physiquement `150` secteurs (`2 s`) de postgap Mode 1 valide (Sync + MSF BCD + EDC + ECC ECMA-130) à la fin de `TRACK 01 MODE1/2352`, puis `150` secteurs (`352 800` octets de zéros PCM) au début de chaque `TRACK 02..N AUDIO` déclarés via **`INDEX 00 MM:SS:FF`** suivi de **`INDEX 01 MM:SS:FF`** (sans jamais utiliser le mot-clé `PREGAP`).
-- **ISO9660 Level 1 Big-Endian Strict** : Le PVD (secteur 16) DOIT contenir une **M-Path Table Big-Endian (`Type M` à l'offset 148)** et une L-Path Table Little-Endian (`offset 140`) valides, des Directory Records avec `.` et `..`, aucun suffixe `;1`, et les identifiants exacts aux offsets ECMA-119 : `702` = `"CPY.TXT"`, `739` = `"ABS.TXT"`, `776` = `"BIB.TXT"` paddés avec `0x20`.
-- **Fichiers Système SNK** : `CPY.TXT` (`Copyright by SNK corporation\r\n`), `ABS.TXT` (`Abstracted by SNK corporation\r\n`), `BIB.TXT` (`Bibliographiced by SNK corporation\r\n`), `IPL.TXT` en majuscules `CR+LF` propres, plus **`TITLE_J.SYS`**, **`TITLE_U.SYS`** et **`TITLE_E.SYS`** (`7200` octets chacun = 45 palettes + 45 tuiles sprites `144x80` extraites du logo de `hd_title_screen`).
-- **Boot & Vecteurs Hardware** : `HUNTER.PRG` big-endian **non byte-swappé**, `"NEO-GEO"` à `$100`, Eyecatcher `$114 = 0x02`, Security Code SNK à `$182`, RAM/pile strictement sous `$10F2FF`, vecteurs `NEO-GRC` (`$68` = VBlank, `$64` = Timer) et **préservation des vecteurs IRQ CD-ROM du BIOS (`$54..$5C`)** pour que `BIOSF_CDDACMD` (`jsr $C0056A`) fonctionne sur vraie console.
+## 1. Conformité Matérielle Neo Geo CD & Mastering CD Mixed-Mode
+- **CUE/BIN sans `PREGAP`** : `TRACK 01 MODE1/2352` terminée par `150` secteurs Mode 1 valides (Sync + MSF BCD + EDC/ECC ECMA-130). Chaque piste `TRACK 02..08 AUDIO` débute par `150` secteurs (`352 800` octets de zéros PCM) référencés par `INDEX 00` puis `INDEX 01` (interdiction absolue du mot-clé `PREGAP`).
+- **ISO9660 Big-Endian Strict** : Secteur 16 PVD incluant **L-Path Table Little-Endian (offset 140) ET M-Path Table Big-Endian (offset 148)**, entrées `.` et `..`, aucun suffixe `;1`, offsets ECMA-119 stricts : `702 = "CPY.TXT"`, `739 = "ABS.TXT"`, `776 = "BIB.TXT"` paddés `0x20`.
+- **Fichiers Système SNK** : `CPY.TXT`, `ABS.TXT`, `BIB.TXT`, `IPL.TXT` (`CR+LF`), plus `TITLE_J.SYS`, `TITLE_U.SYS`, `TITLE_E.SYS` (`7200` octets chacun extraits du logo `HUNTER PREDATOR`).
+- **Registres Matériels Critiques** :
+  - **`START` & `SELECT`** : Lus exclusivement en **active-low sur `REG_STATUS_B` (`$380000`, bit 0 = P1 START, bit 1 = P1 SELECT)** — jamais sur `REG_P1CNT` (`$300000`) qui ne contient que Stick + A/B/C/D !
+  - **Couche `FIX` Visible** : Forcer `REG_BRDFIX` (`*(volatile u8*)0x3A001B = 0`) pour activer `HUNTER.FIX`. Adressage colonne-majeur `0x7000 + (x << 5) + y` (`REG_VRAMMOD = 0x0020`) **strictement confiné aux lignes visibles `Y = 2..29` (`X = 0..39`)** (ne jamais dessiner le HUD dans l'overscan invisible `Y = 0..1` ou `Y = 30..31` !).
+  - **Fond Uni Matériel** : Couleur de sol gérée par le registre Backdrop LSPC2 (`PALETTE_RAM[0x0FFF]`, coût = `0` sprite). Interdiction de paver le sol d'un damier de sprites `16x16`.
+  - **Audio CD-DA** : Préserver les vecteurs IRQ CD du BIOS (`$54..$5C`) pour `BIOSF_CDDACMD` (`jsr $C0056A`).
 
-## 2. Rendu Visuel Niveau SNK 1997 (4:3 Horizontal `320x224`, Multi-Palettes & Zéro Placeholder)
-- **4:3 Horizontal Natif (`320x224`)** : Zéro mode TATE, zéro rotation 90°. Couche `FIX` standard `40x28` avec **police arcade SNK ombrée à dégradé vertical** (contour noir 1 px, interligne propre sans chevauchement).
-- **Tolérance d'extension dans `tools/`** : Résous chaque nom d'asset de `assets_raw/` quelle que soit son extension réelle (`.png`, `.jpg`, `.jpeg`).
-- **Détourage Magenta Pur (`#FF00FF`)** : Supprime le fond magenta (`R > 205, G < 65, B > 205`) et élimine tout halo rose sur le contour extérieur noir d'1 px des sprites.
-- **Moteur Multi-Palettes RGB555 + Tramage Bayer** : Interdiction d'écraser un écran ou tout le décor sur 15 couleurs globales. Alloue dynamiquement **160 à 240 palettes** (sur les 256 matérielles) par clustering chromatique de tuiles `16x16` avec tramage ordonné Bayer `2x2` en RGB555 Neo Geo + Dark Bit, et exploite librement **3 000 à 10 000 tuiles** dans `HUNTER.SPR` (sur 4 Mo disponibles).
-- **Budget Affichage LSPC2** : Toujours `< 380` sprites simultanés au total et **`< 96` sprites par scanline** (décor scrollable géré par un ring-buffer de 21 colonnes LSPC2 natives x 15 tuiles de haut = 21 sprites fixes).
+## 2. Fidélité Graphique SNK 4:3 (`320x224`) & Détourage `#FF00FF` Sans Défaut
+- **Tolérance d'extension** : Dans `tools/`, résoudre automatiquement chaque nom d'asset vers `.png`, `.jpg` ou `.jpeg`.
+- **Transparence LSPC2 (`Index 0`)** : En Neo Geo, l'index `0` de toute palette est transparent. Faire un flood-fill depuis les coins + seuil `R >= 180 && G <= 90 && B >= 180` pour éliminer `100 %` du fond magenta `#FF00FF` et des halos JPEG roses. Tout tramage semi-transparent (ex: palmier de couvert, ombre) DOIT alterner couleur et **index `0`**, jamais un noir opaque.
+- **Multi-Palettes RGB555 + Bayer `2x2`** : Allouer dynamiquement `160..240` palettes (sur 256) par clustering de tuiles `16x16` pour les écrans `320x224` et grands sprites (`HUNTER.SPR` peut utiliser `1 à 3 Mo` sur les `4 Mo` de Sprite DRAM).
+- **Budget LSPC2** : `< 380` sprites actifs au total et **`< 96` sprites par scanline**.
 
-## 3. Discipline Code 68000, Français Intégral & Propreté
-- **100 % Français** sur tous les écrans, HUD, alertes, bonus, briefings et cinématiques.
-- **C99 strict (`-Wall -Wextra -Werror`)** : virgule fixe `8.8`, zéro `float`/`double`, zéro `malloc`/`free`, zéro `/` ou `%` en boucle 60 Hz (tables LUT / shifts binaires), **chaque fichier `.c`, `.h` et `.py` `<= 400` lignes**, zéro fichier `.sh`.
+## 3. Qualité du Code 68000 & Français Intégral
+- **100 % Français** partout, **4:3 horizontal natif** (zéro TATE).
+- **C99 strict (`-Wall -Wextra -Werror`)** : virgule fixe `8.8`, zéro `float`/`double`, zéro `malloc`/`free`, zéro `/` ou `%` en boucle 60 Hz, **tous les fichiers `.c`, `.h` et `.py` `<= 400` lignes**, zéro fichier `.sh`.
