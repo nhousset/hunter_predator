@@ -17,6 +17,7 @@
 #include "sound.h"
 #include "math_rng.h"
 #include "video.h"
+#include "render_sort.h"
 #include "crom_assets.h"
 
 typedef struct {
@@ -176,7 +177,10 @@ static void update_elder_boss(const player_t *pl) {
 
     if (vx != 0 && map_blocks_move_px(FP_TO_PX(g_boss.x_fp + vx), by) == 0u) g_boss.x_fp += vx;
     if (vy != 0 && map_blocks_move_px(FP_TO_PX(g_boss.x_fp), FP_TO_PX(g_boss.y_fp + vy)) == 0u) g_boss.y_fp += vy;
-    if (dist_m <= 28) player_try_damage(2u);
+    if (dist_m <= 28) {
+        player_add_soft_push(dx, dy, 160);
+        player_try_damage(2u);
+    }
 }
 
 void director_update(u8 chopper_extracted) {
@@ -248,9 +252,9 @@ void director_update(u8 chopper_extracted) {
 
 void director_render(s16 cam_x, s16 cam_y) {
     if (g_dir.boss_active != 0u) {
-        /* 64x64 Elder Predator Boss sprite (uniform scale, feet locked at Y=62) */
+        s16 y_feet = (s16)(FP_TO_PX(g_boss.y_fp) - cam_y);
         s16 sx = (s16)(FP_TO_PX(g_boss.x_fp) - cam_x - 32);
-        s16 sy = (s16)(FP_TO_PX(g_boss.y_fp) - cam_y - 62);
+        s16 sy = (s16)(y_feet - 62);
         u8 pal = (g_boss.hit_flash >= 3u) ? PAL_HIT_FLASH_WHITE : 0u;
         u8 alt = (u8)((g_boss.tick >> 3) & 1u);
         u16 sprite;
@@ -269,9 +273,8 @@ void director_render(s16 cam_x, s16 cam_y) {
             if ((g_boss.tick & 1u) != 0u) return;
             pal = 36u;
         }
-        (void)video_draw_asset_ex(sprite, sx, sy, pal, (u8)(g_boss.facing_x < 0));
+        render_sort_add(sprite, sx, sy, y_feet, pal, (u8)(g_boss.facing_x < 0));
     }
-    heli_extract_render(cam_x, cam_y);
 }
 
 u8 director_get_boss_pos(s16 *out_x, s16 *out_y) {

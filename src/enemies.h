@@ -27,6 +27,7 @@
 void enemies_init(s16 start_px, s16 start_py);
 void enemies_update(void);
 void enemies_render(s16 cam_x, s16 cam_y);
+void enemies_render_fx(s16 cam_x, s16 cam_y);
 
 void enemies_spawn_elite_predator(s16 wx, s16 wy);
 void enemies_spawn_enemy_shot(s16 sx, s16 sy, s16 dx, s16 dy, u8 is_plasma);

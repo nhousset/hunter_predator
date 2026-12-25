@@ -14,6 +14,7 @@
 #include "sound.h"
 #include "math_rng.h"
 #include "video.h"
+#include "render_sort.h"
 #include "crom_assets.h"
 
 typedef struct {
@@ -249,10 +250,25 @@ void traps_get_camera_shake(s16 *out_dx, s16 *out_dy) {
     *out_dy = (s16)sy_lut[g_shake_frames & 3u];
 }
 
-void destructibles_render(s16 cam_x, s16 cam_y) {
-    static const u16 k_intact_id[5] = {
-        CROM_ID_PROP_CRATE_0, CROM_ID_PROP_CHEST_0, CROM_ID_PROP_JEEP_0, CROM_ID_PROP_HELI_0, CROM_ID_PROP_HUT_0
-    };
+u8 destructibles_aabb_hits_solid(s16 left, s16 top, s16 right, s16 bottom) {
+    static const s16 k_foot_hw[5] = {  9,  9, 15, 20, 20 };
+    static const s16 k_foot_y0[5] = {  2,  2,  4,  4,  4 };
+    static const s16 k_foot_y1[5] = { 12, 12, 18, 18, 18 };
+    u8 i;
+    for (i = 0u; i < MAX_DESTRUCT_PROPS; i++) {
+        const destruct_prop_t *p = &g_props[i];
+        s16 hw;
+        if (p->destroyed != 0u) continue;
+        hw = k_foot_hw[p->kind];
+        if (right >= (s16)(p->wx - hw) && left <= (s16)(p->wx + hw - 1) &&
+            bottom >= (s16)(p->wy + k_foot_y0[p->kind]) && top <= (s16)(p->wy + k_foot_y1[p->kind])) {
+            return 1u;
+        }
+    }
+    return 0u;
+}
+
+void destructibles_render_ground(s16 cam_x, s16 cam_y) {
     static const u16 k_wreck_id[5] = {
         CROM_ID_PROP_CRATE_1, CROM_ID_PROP_CHEST_1, CROM_ID_PROP_JEEP_1, CROM_ID_PROP_HELI_1, CROM_ID_PROP_HUT_1
     };
@@ -262,9 +278,40 @@ void destructibles_render(s16 cam_x, s16 cam_y) {
 
     for (i = 0u; i < MAX_DESTRUCT_PROPS; i++) {
         const destruct_prop_t *p = &g_props[i];
-        u16 spr = (p->destroyed != 0u) ? k_wreck_id[p->kind] : k_intact_id[p->kind];
-        u8 pal = (p->flash > 0u) ? PAL_HIT_FLASH_WHITE : 0u;
-        (void)video_draw_asset(spr, (s16)(p->wx - cam_x + k_ox[p->kind]), (s16)(p->wy - cam_y + k_oy[p->kind]), pal);
+        if (p->destroyed != 0u) {
+            (void)video_draw_asset(k_wreck_id[p->kind],
+                                   (s16)(p->wx - cam_x + k_ox[p->kind]),
+                                   (s16)(p->wy - cam_y + k_oy[p->kind]), 0u);
+        }
+    }
+    for (i = 0u; i < MAX_TRAPS; i++) {
+        const trap_slot_t *tr = &g_traps[i];
+        if (tr->kind == TRAP_PUNJI_PIT && (tr->anim_timer > 0u || tr->cooldown == 0u)) {
+            (void)video_draw_asset(CROM_ID_TRAP_PUNJI,
+                                   (s16)(tr->zone_x - cam_x - 16),
+                                   (s16)(tr->zone_y - cam_y - 16), 0u);
+        }
+    }
+}
+
+void destructibles_render(s16 cam_x, s16 cam_y) {
+    static const u16 k_intact_id[5] = {
+        CROM_ID_PROP_CRATE_0, CROM_ID_PROP_CHEST_0, CROM_ID_PROP_JEEP_0, CROM_ID_PROP_HELI_0, CROM_ID_PROP_HUT_0
+    };
+    static const s16 k_ox[5]     = { -16, -16, -24, -32, -32 };
+    static const s16 k_oy[5]     = { -16, -16, -24, -24, -24 };
+    static const s16 k_foot_y[5] = {  13,  13,  20,  20,  20 };
+    u8 i;
+
+    for (i = 0u; i < MAX_DESTRUCT_PROPS; i++) {
+        const destruct_prop_t *p = &g_props[i];
+        u8 pal;
+        if (p->destroyed != 0u) continue;
+        pal = (p->flash > 0u) ? PAL_HIT_FLASH_WHITE : 0u;
+        render_sort_add(k_intact_id[p->kind],
+                        (s16)(p->wx - cam_x + k_ox[p->kind]),
+                        (s16)(p->wy - cam_y + k_oy[p->kind]),
+                        (s16)(p->wy - cam_y + k_foot_y[p->kind]), pal, 0u);
     }
 
     for (i = 0u; i < MAX_TRAPS; i++) {
@@ -274,25 +321,26 @@ void destructibles_render(s16 cam_x, s16 cam_y) {
             if (tr->kind == TRAP_DEADFALL_LOG) {
                 u16 lspr = (tr->anim_timer > 28u) ? CROM_ID_TRAP_LOG_1 :
                            ((tr->anim_timer > 12u) ? CROM_ID_TRAP_LOG_2 : CROM_ID_TRAP_LOG_3);
-                (void)video_draw_asset(lspr, (s16)(zx - 32), (s16)(zy - 16), 0u);
-            } else if (tr->kind == TRAP_PUNJI_PIT) {
-                (void)video_draw_asset(CROM_ID_TRAP_PUNJI, (s16)(zx - 16), (s16)(zy - 16), 0u);
+                render_sort_add(lspr, (s16)(zx - 32), (s16)(zy - 16), (s16)(zy + 12), 0u, 0u);
             }
             continue;
         }
         if (tr->cooldown > 0u) continue;
         if (tr->kind == TRAP_BARREL) {
-            (void)video_draw_asset(CROM_ID_TRAP_BARREL, (s16)(zx - 8), (s16)(zy - 8), 0u);
+            render_sort_add(CROM_ID_TRAP_BARREL, (s16)(zx - 8), (s16)(zy - 8), (s16)(zy + 8), 0u, 0u);
         } else if (tr->kind == TRAP_PUNJI_PIT) {
-            (void)video_draw_asset(CROM_ID_TRAP_PUNJI, (s16)(zx - 16), (s16)(zy - 16), 0u);
-            (void)video_draw_asset(CROM_ID_TRAP_LEVER, (s16)(tr->trig_x - cam_x - 8), (s16)(tr->trig_y - cam_y - 8), 0u);
+            s16 lx = (s16)(tr->trig_x - cam_x), ly = (s16)(tr->trig_y - cam_y);
+            render_sort_add(CROM_ID_TRAP_LEVER, (s16)(lx - 8), (s16)(ly - 8), (s16)(ly + 8), 0u, 0u);
         } else {
-            (void)video_draw_asset(CROM_ID_TRAP_LOG_0, (s16)(zx - 32), (s16)(zy - 22), 0u);
-            (void)video_draw_asset(CROM_ID_TRAP_LEVER, (s16)(tr->trig_x - cam_x - 8), (s16)(tr->trig_y - cam_y - 8), 0u);
+            s16 lx = (s16)(tr->trig_x - cam_x), ly = (s16)(tr->trig_y - cam_y);
+            render_sort_add(CROM_ID_TRAP_LOG_0, (s16)(zx - 32), (s16)(zy - 22), (s16)(zy + 8), 0u, 0u);
+            render_sort_add(CROM_ID_TRAP_LEVER, (s16)(lx - 8), (s16)(ly - 8), (s16)(ly + 8), 0u, 0u);
         }
     }
+}
 
-    /* Render 6-frame HD Fiery Explosions + Expanding Shockwave Ring */
+void destructibles_render_fx(s16 cam_x, s16 cam_y) {
+    u8 i;
     for (i = 0u; i < MAX_ACTIVE_EXPLOSIONS; i++) {
         if (g_expls[i].active != 0u) {
             u8 tk = g_expls[i].tick;

@@ -103,43 +103,47 @@ void heli_extract_update(s16 pl_x, s16 pl_y) {
     }
 }
 
-void heli_extract_render(s16 cam_x, s16 cam_y) {
+void heli_extract_render_ground(s16 cam_x, s16 cam_y) {
+    static const u8 k_cyc3[4] = { 0u, 1u, 2u, 1u };
     s16 sx, sy, alt_px, climb_dx;
-    u8 rot_f, smk_f;
 
     if (g_heli_state == HELI_INACTIVE || g_heli_state == HELI_EXTRACTED_DONE) return;
-
     sx = (s16)(g_lz_x - cam_x);
     sy = (s16)(g_lz_y - cam_y);
     alt_px = FP_TO_PX(g_alt_fp);
     climb_dx = FP_TO_PX(g_climb_x_fp);
-    static const u8 k_cyc3[4] = { 0u, 1u, 2u, 1u };
-    rot_f = (u8)((g_heli_tick >> 1) & 3u);
-    smk_f = k_cyc3[(g_heli_tick >> 3) & 3u];
 
-    /* 1. Growing Ground Shadow on LZ floor */
     if (g_heli_state >= HELI_DESCENDING) {
         u16 sh_id = (alt_px > 96) ? CROM_ID_HUEY_SHADOW_0 :
                     ((alt_px > 48) ? CROM_ID_HUEY_SHADOW_1 : CROM_ID_HUEY_SHADOW_2);
         s16 sh_ox = (alt_px > 96) ? -24 : ((alt_px > 48) ? -32 : -40);
         (void)video_draw_asset(sh_id, (s16)(sx + climb_dx + sh_ox), (s16)(sy - 12), 0u);
     }
-
-    /* 2. Expanding Rotor Downwash Dust Ring during low descent & stationary hover */
     if (g_heli_state == HELI_HOVER_LADDER || (g_heli_state == HELI_DESCENDING && alt_px < 56)) {
         u8 df = k_cyc3[(g_heli_tick >> 2) & 3u];
         static const u16 dust_ids[3] = { CROM_ID_HUEY_DUST_0, CROM_ID_HUEY_DUST_1, CROM_ID_HUEY_DUST_2 };
         static const s16 dust_ox[3]  = { -32, -40, -48 };
         (void)video_draw_asset(dust_ids[df], (s16)(sx + dust_ox[df]), (s16)(sy - 16), 0u);
     }
+}
 
-    /* 3. Green LZ Smoke Flare */
+void heli_extract_render(s16 cam_x, s16 cam_y) {
+    static const u8 k_cyc3[4] = { 0u, 1u, 2u, 1u };
+    s16 sx, sy, alt_px, climb_dx;
+    u8 rot_f, smk_f;
+
+    if (g_heli_state == HELI_INACTIVE || g_heli_state == HELI_EXTRACTED_DONE) return;
+    sx = (s16)(g_lz_x - cam_x);
+    sy = (s16)(g_lz_y - cam_y);
+    alt_px = FP_TO_PX(g_alt_fp);
+    climb_dx = FP_TO_PX(g_climb_x_fp);
+    rot_f = (u8)((g_heli_tick >> 1) & 3u);
+    smk_f = k_cyc3[(g_heli_tick >> 3) & 3u];
+
     if (g_heli_state != HELI_CLIMB_AWAY || g_heli_tick < 48u) {
         static const u16 smk_ids[3] = { CROM_ID_LZ_SMOKE_0, CROM_ID_LZ_SMOKE_1, CROM_ID_LZ_SMOKE_2 };
         (void)video_draw_asset(smk_ids[smk_f], (s16)(sx - 36), (s16)(sy - 14), 0u);
     }
-
-    /* 4. Huey 96x64 Fuselage + 4-Frame Spinning Main Rotor */
     if (g_heli_state >= HELI_DESCENDING) {
         s16 hx = (s16)(sx + climb_dx - 48);
         s16 hy = (s16)(sy - alt_px - 36);

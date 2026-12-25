@@ -17,7 +17,9 @@
 
 void weapons_init(void);
 void weapons_update(void);
+void weapons_render_ground(s16 cam_x, s16 cam_y);
 void weapons_render(s16 cam_x, s16 cam_y);
+void weapons_render_fx(s16 cam_x, s16 cam_y);
 
 void weapons_fire_angle32(s16 px, s16 py, u8 angle32, u8 dmg, u8 pierce, u8 is_explosive);
 void weapons_spawn_anna_flare(s16 px, s16 py);

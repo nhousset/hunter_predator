@@ -24,6 +24,8 @@
 #include "enemies.h"
 #include "hostages.h"
 #include "villagers.h"
+#include "camera.h"
+#include "render_sort.h"
 
 /* Official SNK Neo Geo CD Software DIP tables (JP / US / EU) in French (4:3 320x224) */
 typedef struct __attribute__((packed)) {
@@ -48,17 +50,6 @@ typedef struct __attribute__((packed)) {
 const hunter_soft_dip_t __attribute__((section(".text.softdip"), used)) dip_jp_rom = HUNTER_DIP_INIT;
 const hunter_soft_dip_t __attribute__((section(".text.softdip"), used)) dip_us_rom = HUNTER_DIP_INIT;
 const hunter_soft_dip_t __attribute__((section(".text.softdip"), used)) dip_eu_rom = HUNTER_DIP_INIT;
-
-static void compute_render_cam(const player_t *pl, s16 *out_rx, s16 *out_ry) {
-    s16 shx = 0, shy = 0, rx, ry;
-    traps_get_camera_shake(&shx, &shy);
-    rx = (s16)(pl->cam_x + shx);
-    ry = (s16)(pl->cam_y + shy);
-    if (rx < 0) rx = 0; else if (rx > CAM_MAX_X) rx = CAM_MAX_X;
-    if (ry < 0) ry = 0; else if (ry > CAM_MAX_Y) ry = CAM_MAX_Y;
-    *out_rx = rx;
-    *out_ry = ry;
-}
 
 static void start_fresh_deployment(void) {
     const dungeon_info_t *di;
@@ -183,14 +174,21 @@ int main(void) {
 
                         pl = player_get();
                         sq = squad_get();
-                        compute_render_cam(pl, &rcam_x, &rcam_y);
+                        camera_get_render_px(&rcam_x, &rcam_y);
 
                         if (hunt_xp_get()->modal_mode != MODAL_CAPSULE_3) {
                             video_set_thermal_flash(
                                 director_get_bg_pal_mode((u8)(sq->thermal_flash_timer > 0u)));
                             video_scroll_bg(rcam_x, rcam_y);
 
+                            /* 1. Couche Sol / Relief (falaises, ravin, pont, débris plats, ombre Huey) */
                             proc_map_render_landmarks(rcam_x, rcam_y);
+                            destructibles_render_ground(rcam_x, rcam_y);
+                            weapons_render_ground(rcam_x, rcam_y);
+                            heli_extract_render_ground(rcam_x, rcam_y);
+
+                            /* 2. Couche 3D Triée en O(N) par y_feet (zéro clip de superposition !) */
+                            render_sort_begin();
                             destructibles_render(rcam_x, rcam_y);
                             hostages_render(rcam_x, rcam_y);
                             villagers_render(rcam_x, rcam_y);
@@ -199,6 +197,13 @@ int main(void) {
                             player_render(rcam_x, rcam_y);
                             palm_grid_render(rcam_x, rcam_y, pl->px, pl->py);
                             director_render(rcam_x, rcam_y);
+                            render_sort_flush();
+
+                            /* 3. Couche Aérienne & FX (tirs, lasers, explosions, Huey UH-1 en vol) */
+                            weapons_render_fx(rcam_x, rcam_y);
+                            enemies_render_fx(rcam_x, rcam_y);
+                            destructibles_render_fx(rcam_x, rcam_y);
+                            heli_extract_render(rcam_x, rcam_y);
                         }
 
                         if (modal == 0u) {

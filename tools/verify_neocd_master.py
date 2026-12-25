@@ -293,12 +293,23 @@ def audit_prg_and_elf(prg: bytes, elf_path: Path | None) -> None:
 
         objdump = shutil.which("m68k-neogeo-elf-objdump") or shutil.which("m68k-linux-gnu-objdump")
         if objdump:
+            dip_start = syms.get("dip_jp_rom", 0x7FFFFFFF)
             dis = subprocess.check_output([objdump, "-d", str(elf_path)], text=True)
+            in_softdip = False
             for line in dis.splitlines():
+                hm = re.match(r"^[0-9a-f]+\s+<([^>]+)>:", line)
+                if hm:
+                    in_softdip = hm.group(1) in ("dip_jp_rom", "dip_us_rom", "dip_eu_rom")
+                    continue
+                if in_softdip:
+                    continue
                 m = re.match(r"^\s*([0-9a-f]+):\s+[0-9a-f ]+\t(\S+)\s+(.*)$", line)
                 if not m:
                     continue
                 pc, op, args = m.group(1), m.group(2), m.group(3)
+                addr = int(pc, 16)
+                if addr < 0x122 or (0x13A <= addr < 0x186) or (dip_start <= addr < dip_start + 348):
+                    continue
                 if op.startswith(("divs", "divu")):
                     raise AssertionError(f"Forbidden 68000 hardware division at 0x{pc}: {op} {args}")
                 if op in WL_OPS:

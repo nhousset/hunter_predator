@@ -11,6 +11,7 @@
 #include "math_rng.h"
 #include "sound.h"
 #include "video.h"
+#include "render_sort.h"
 #include "crom_assets.h"
 
 static hostage_t g_hostages[MAX_HOSTAGES];
@@ -120,15 +121,28 @@ u8 hostages_damage_at(s16 wx, s16 wy, u8 dmg) {
     return 0u;
 }
 
+u8 hostages_aabb_hits_cages(s16 left, s16 top, s16 right, s16 bottom) {
+    u8 i;
+    for (i = 0u; i < g_required; i++) {
+        const hostage_t *h = &g_hostages[i];
+        if (h->state != HOST_STATE_CAGED) continue;
+        if (right >= (s16)(h->wx - 11) && left <= (s16)(h->wx + 10) &&
+            bottom >= (s16)(h->wy - 12) && top <= (s16)(h->wy - 2)) {
+            return 1u;
+        }
+    }
+    return 0u;
+}
+
 void hostages_render(s16 cam_x, s16 cam_y) {
     const dungeon_info_t *di = proc_map_get_info();
     u8 i;
     s16 bsx = (s16)(di->bridge_x - cam_x - 56);
     s16 bsy = (s16)(di->bridge_y - cam_y - 32);
 
-    /* Bridge Barricade (Red Padlock while locked, Green Beacon once open) */
-    (void)video_draw_asset((g_rescued < g_required) ? CROM_ID_BARRICADE_LOCKED : CROM_ID_BARRICADE_OPEN,
-                           bsx, bsy, 0u);
+    /* Bridge Barricade sorted by its ground contact line (bsy + 56) */
+    render_sort_add((g_rescued < g_required) ? CROM_ID_BARRICADE_LOCKED : CROM_ID_BARRICADE_OPEN,
+                    bsx, bsy, (s16)(di->bridge_y - cam_y + 24), 0u, 0u);
 
     for (i = 0u; i < g_required; i++) {
         const hostage_t *h = &g_hostages[i];
@@ -139,16 +153,16 @@ void hostages_render(s16 cam_x, s16 cam_y) {
 
         if (h->state == HOST_STATE_CAGED) {
             u16 tied = ((g_blink_tick & 16u) != 0u) ? CROM_ID_HOSTAGE_TIED_1 : CROM_ID_HOSTAGE_TIED_0;
-            (void)video_draw_asset(tied, (s16)(sx - 24), (s16)(sy - 46), 0u);
-            (void)video_draw_asset(CROM_ID_CAGE_INTACT, (s16)(sx - 24), (s16)(sy - 46), 0u);
+            render_sort_add(tied, (s16)(sx - 24), (s16)(sy - 46), sy, 0u, 0u);
+            render_sort_add(CROM_ID_CAGE_INTACT, (s16)(sx - 24), (s16)(sy - 46), sy, 0u, 0u);
         } else if (h->state == HOST_STATE_SALUTE) {
             u8 sf = (u8)(h->timer >> 3);
             if (sf > 2u) sf = 2u;
-            (void)video_draw_asset(CROM_ID_CAGE_BROKEN, (s16)(sx - 24), (s16)(sy - 46), 0u);
-            (void)video_draw_asset((u16)(CROM_ID_HOSTAGE_SALUTE_0 + sf), (s16)(sx - 24), (s16)(sy - 46), 0u);
+            render_sort_add(CROM_ID_CAGE_BROKEN, (s16)(sx - 24), (s16)(sy - 46), (s16)(sy - 2), 0u, 0u);
+            render_sort_add((u16)(CROM_ID_HOSTAGE_SALUTE_0 + sf), (s16)(sx - 24), (s16)(sy - 46), sy, 0u, 0u);
         } else if (h->state == HOST_STATE_CLIMB) {
             u16 cl = ((h->timer & 8u) != 0u) ? CROM_ID_HOSTAGE_CLIMB_1 : CROM_ID_HOSTAGE_CLIMB_0;
-            (void)video_draw_asset(cl, (s16)(sx - 24), (s16)(sy - 46), 0u);
+            render_sort_add(cl, (s16)(sx - 24), (s16)(sy - 46), (s16)(sy + 18), 0u, 0u);
         }
     }
 }

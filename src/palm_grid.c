@@ -9,6 +9,7 @@
 #include "sound.h"
 #include "math_rng.h"
 #include "video.h"
+#include "render_sort.h"
 #include "crom_assets.h"
 
 /*
@@ -220,6 +221,33 @@ void palm_grid_blast_aoe(s16 cx, s16 cy, s16 radius_m) {
     }
 }
 
+u8 palm_grid_aabb_hits_trunk(s16 left, s16 top, s16 right, s16 bottom) {
+    s16 gx0 = (s16)((left - 8) >> PALM_CELL_SHIFT);
+    s16 gx1 = (s16)((right + 8) >> PALM_CELL_SHIFT);
+    s16 gy0 = (s16)((top - 12) >> PALM_CELL_SHIFT);
+    s16 gy1 = (s16)((bottom + 4) >> PALM_CELL_SHIFT);
+    s16 gy, gx;
+
+    for (gy = gy0; gy <= gy1; gy++) {
+        if (gy < 0 || gy >= (s16)PALM_ROWS) continue;
+        for (gx = gx0; gx <= gx1; gx++) {
+            u8 st;
+            if (gx < 0 || gx >= (s16)PALM_COLS) continue;
+            st = PALM_STATE(g_palm_grid[gy][gx]);
+            if (st >= PALM_ST_INTACT_4 && st <= PALM_ST_RIDDLED_1) {
+                /* Boîte compacte 8x6 px à la base du tronc : laisse frôler épaules & frondaison ! */
+                s16 wx = (s16)(((u16)gx << PALM_CELL_SHIFT) + 16u);
+                s16 wy = (s16)(((u16)gy << PALM_CELL_SHIFT) + 24u);
+                if (right >= (s16)(wx - 4) && left <= (s16)(wx + 3) &&
+                    bottom >= (s16)(wy - 6) && top <= (s16)(wy - 1)) {
+                    return 1u;
+                }
+            }
+        }
+    }
+    return 0u;
+}
+
 void palm_grid_render(s16 cam_x, s16 cam_y, s16 pl_x, s16 pl_y) {
     s16 gx0 = (s16)((cam_x - 32) >> PALM_CELL_SHIFT);
     s16 gx1 = (s16)((cam_x + SCREEN_W + 32) >> PALM_CELL_SHIFT);
@@ -237,39 +265,39 @@ void palm_grid_render(s16 cam_x, s16 cam_y, s16 pl_x, s16 pl_y) {
         for (gx = gx0; gx <= gx1; gx++) {
             u8 cell = g_palm_grid[gy][gx];
             u8 st = PALM_STATE(cell);
-            s16 wx, wy, sx, sy;
+            s16 wx, wy, sx, sy, y_feet;
             u8 var;
 
             if (st == PALM_ST_NONE) continue;
-            /* Cap per-viewport palm sprites to 18 so scanline load stays well below 96 */
             if (drawn >= 18u) return;
 
             wx = (s16)(((u16)gx << PALM_CELL_SHIFT) + 16u);
             wy = (s16)(((u16)gy << PALM_CELL_SHIFT) + 24u);
             sx = (s16)(wx - cam_x);
             sy = (s16)(wy - cam_y);
+            y_feet = (s16)(sy + 2);
             var = PALM_VAR(cell);
 
             if (st == PALM_ST_INTACT_4 || st == PALM_ST_INTACT_3) {
-                u8 under = (u8)(iabs16((s16)(pl_x - wx)) <= 20 && pl_y >= (s16)(wy - 30) && pl_y <= (s16)(wy + 8));
+                u8 under = (u8)(iabs16((s16)(pl_x - wx)) <= 20 && pl_y >= (s16)(wy - 30) && pl_y <= (s16)(wy + 3));
                 u16 spr = (under != 0u) ? CROM_ID_PALM_DITHER : (u16)(CROM_ID_PALM_INTACT_0 + var);
-                (void)video_draw_asset(spr, (s16)(sx - 24), (s16)(sy - 56), 0u);
+                render_sort_add(spr, (s16)(sx - 24), (s16)(sy - 56), y_feet, 0u, 0u);
                 drawn++;
             } else if (st == PALM_ST_RIDDLED_2 || st == PALM_ST_RIDDLED_1) {
                 u16 spr = ((var & 1u) != 0u) ? CROM_ID_PALM_DMG_1 : CROM_ID_PALM_DMG_0;
-                (void)video_draw_asset(spr, (s16)(sx - 16), (s16)(sy - 56), 0u);
+                render_sort_add(spr, (s16)(sx - 16), (s16)(sy - 56), y_feet, 0u, 0u);
                 drawn++;
             } else if (st == PALM_ST_FALLING) {
                 u8 ff = PALM_FFRAME(cell);
                 u16 spr = (u16)(CROM_ID_PALM_FALL_0 + ff);
                 s16 ox = (ff == 0u) ? -24 : -20;
                 s16 oy = (ff == 0u) ? -56 : -40;
-                (void)video_draw_asset(spr, (s16)(sx + ox), (s16)(sy + oy), 0u);
-                if (ff <= 1u) (void)video_draw_asset(CROM_ID_PALM_SPLINTER, (s16)(sx - 8), (s16)(sy - 20), 0u);
+                render_sort_add(spr, (s16)(sx + ox), (s16)(sy + oy), y_feet, 0u, 0u);
+                if (ff <= 1u) render_sort_add(CROM_ID_PALM_SPLINTER, (s16)(sx - 8), (s16)(sy - 20), (s16)(y_feet + 1), 0u, 0u);
                 drawn++;
             } else {
                 u16 spr = (u16)(CROM_ID_PALM_STUMP_0 + var);
-                (void)video_draw_asset(spr, (s16)(sx - 16), (s16)(sy - 24), 0u);
+                render_sort_add(spr, (s16)(sx - 16), (s16)(sy - 24), y_feet, 0u, 0u);
                 drawn++;
             }
         }

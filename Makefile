@@ -83,6 +83,9 @@ OBJS            := $(CRT0_OBJ) \
                    $(OBJ_DIR)/heli_extract.o \
                    $(OBJ_DIR)/director.o \
                    $(OBJ_DIR)/squad.o \
+                   $(OBJ_DIR)/physics.o \
+                   $(OBJ_DIR)/camera.o \
+                   $(OBJ_DIR)/render_sort.o \
                    $(OBJ_DIR)/player.o \
                    $(OBJ_DIR)/weapons.o \
                    $(OBJ_DIR)/enemies.o \

@@ -1,10 +1,11 @@
 /*
- * weapons.c — Tirs Rapides (9..12 px/f), Salves Composites LV.1..5, Traits Cyan, Feu, Grenades & Mines
+ * weapons.c — Tirs Rapides (9..12 px/f), Visée 8-Dir Hystérésis, Salves LV.1..5 & Y-Sort
  * HUNTER PREDATOR — SNK Neo Geo CD / CDZ (4:3 Horizontal 320x224, 100% Français)
  */
 
 #include "weapons.h"
 #include "player.h"
+#include "render_sort.h"
 #include "squad.h"
 #include "enemies.h"
 #include "proc_map.h"
@@ -137,10 +138,10 @@ static void fire_cumulative_salvo(const player_t *pl, const hero_def_t *def, u8 
     math_unit_vec_fp(dx, dy, &ux, &uy);
 
     g_burst_cycle++;
+    player_notify_aim_vec(dx, dy);
     player_notify_shot((dx < 0) ? (s8)(-1) : (s8)1);
     sound_play_sfx((hero == HERO_BLAIN || hero == HERO_BILLY || lv_fire >= 2u) ? SND_SFX_SHOT_HEAVY : SND_SFX_SHOT_M16);
 
-    /* Simultaneous Bullet-Heaven Stacking: Fan-5 + Piercing Crescent + Double Flames + Rockets */
     main_kind = (lv_salvo >= 3u) ? BKIND_MEGA_FAN5 : ((lv_salvo == 2u) ? BKIND_TRACER_2 : BKIND_TRACER_1);
     alloc_bullet(pl->px, pl->py, (ux * 42) >> 2, (uy * 42) >> 2, 30u, dmg, 1u, main_kind);
 
@@ -153,13 +154,11 @@ static void fire_cumulative_salvo(const player_t *pl, const hero_def_t *def, u8 
     if (lv_gren > 0u && ((g_burst_cycle & 3u) == 0u)) {
         alloc_bullet(pl->px, pl->py, ux * 8, uy * 8, 30u, (u8)(dmg + (lv_gren << 1)), 1u, BKIND_MEGA_ROCKETS3);
     }
-
     if (lv_salvo >= 4u || hero == HERO_BILLY) {
         s32 px_p = (-uy) * 3, py_p = ux * 3, bvx = ux * 9, bvy = uy * 9;
         alloc_bullet(pl->px, pl->py, bvx + px_p, bvy + py_p, 24u, dmg, 1u, BKIND_TRACER_1);
         alloc_bullet(pl->px, pl->py, bvx - px_p, bvy - py_p, 24u, dmg, 1u, BKIND_TRACER_1);
     }
-
     if (hero == HERO_DILLON && t2 >= 0) {
         s16 tx2 = 0, ty2 = 0;
         if (enemies_get_pos((u8)t2, &tx2, &ty2)) {
@@ -199,13 +198,11 @@ static void update_bullets_and_mines(void) {
         u8 is_aoe, reveal;
 
         if (b->active == 0u) continue;
-        b->x_fp += b->vx_fp;
-        b->y_fp += b->vy_fp;
-        bx = FP_TO_PX(b->x_fp);
-        by = FP_TO_PX(b->y_fp);
-        is_aoe = (u8)(b->kind == BKIND_GRENADE_ARC || b->kind == BKIND_FIREBALL || b->kind == BKIND_MEGA_FLAMES2 || b->kind == BKIND_MEGA_ROCKETS3);
+        b->x_fp += b->vx_fp; b->y_fp += b->vy_fp;
+        bx = FP_TO_PX(b->x_fp); by = FP_TO_PX(b->y_fp);
+        is_aoe = (u8)(b->kind == BKIND_GRENADE_ARC || b->kind == BKIND_FIREBALL ||
+                      b->kind == BKIND_MEGA_FLAMES2 || b->kind == BKIND_MEGA_ROCKETS3);
 
-        /* Bullets stop on Mountains (TILE_SOLID) but fly right across the Abyssal Ravine! */
         if (b->ttl == 0u || map_blocks_bullet_px(bx, by) != 0u) {
             if (is_aoe != 0u) detonate_bullet_aoe(b, bx, by);
             b->active = 0u;
@@ -213,12 +210,8 @@ static void update_bullets_and_mines(void) {
         }
         b->ttl--;
 
-        /* Arc grenades fly above palms until final descent; direct shots riddle & fell palms! */
         if (b->kind != BKIND_GRENADE_ARC) {
-            if (hostages_damage_at(bx, by, b->dmg) != 0u) {
-                b->active = 0u;
-                continue;
-            }
+            if (hostages_damage_at(bx, by, b->dmg) != 0u) { b->active = 0u; continue; }
             if (palm_grid_hit_bullet(bx, by, 1u) != 0u) {
                 if (is_aoe != 0u) detonate_bullet_aoe(b, bx, by);
                 if (b->pierce <= 1u) { b->active = 0u; continue; }
@@ -231,17 +224,14 @@ static void update_bullets_and_mines(void) {
             }
         }
 
-        reveal = (u8)(b->kind == BKIND_CYAN_PIERCE || b->kind == BKIND_MEGA_CRESCENT || b->kind == BKIND_FIREBALL || b->kind == BKIND_FLARE || rpg_roll_ap_reveal() != 0u);
+        reveal = (u8)(b->kind == BKIND_CYAN_PIERCE || b->kind == BKIND_MEGA_CRESCENT ||
+                      b->kind == BKIND_FIREBALL || b->kind == BKIND_FLARE || rpg_roll_ap_reveal() != 0u);
         if (villagers_hit_point(bx, by, b->hit_rad, b->dmg) != 0u) {
             if (b->pierce <= 1u) { b->active = 0u; continue; }
             b->pierce--;
         }
         if (enemies_hit_point_ex(bx, by, b->hit_rad, b->dmg, reveal, &b->last_hit_enemy) != 0u) {
-            if (is_aoe != 0u) {
-                detonate_bullet_aoe(b, bx, by);
-                b->active = 0u;
-                continue;
-            }
+            if (is_aoe != 0u) { detonate_bullet_aoe(b, bx, by); b->active = 0u; continue; }
             if (b->pierce <= 1u) { b->active = 0u; continue; }
             b->pierce--;
         }
@@ -300,12 +290,18 @@ void weapons_update(void) {
     } else {
         s16 eff_range = (s16)(def->range_m + rpg_get_bonus_range() + (s16)lv_radar * 28);
         enemies_find_auto_targets(pl->px, pl->py, eff_range, &g_locked_t1, &g_locked_t2);
-        if (g_locked_t1 >= 0 && g_fire_cooldown == 0u) {
-            u8 cd = rpg_modify_fire_cd(def->fire_cd);
-            cd = (lv_gatl > 0u && cd > (u8)(lv_gatl + 2u)) ? (u8)(cd - lv_gatl) : ((lv_gatl > 0u) ? 2u : cd);
-            fire_cumulative_salvo(pl, def, sq->active_idx, g_locked_t1, g_locked_t2);
-            player_add_heat(rpg_modify_heat(def->heat_shot));
-            g_fire_cooldown = cd;
+        if (g_locked_t1 >= 0) {
+            s16 ax = 0, ay = 0;
+            if (enemies_get_pos((u8)g_locked_t1, &ax, &ay)) {
+                player_notify_aim_vec((s16)(ax - pl->px), (s16)(ay - pl->py));
+            }
+            if (g_fire_cooldown == 0u) {
+                u8 cd = rpg_modify_fire_cd(def->fire_cd);
+                cd = (lv_gatl > 0u && cd > (u8)(lv_gatl + 2u)) ? (u8)(cd - lv_gatl) : ((lv_gatl > 0u) ? 2u : cd);
+                fire_cumulative_salvo(pl, def, sq->active_idx, g_locked_t1, g_locked_t2);
+                player_add_heat(rpg_modify_heat(def->heat_shot));
+                g_fire_cooldown = cd;
+            }
         }
         if ((lv_gren > 0u || sq->active_idx == HERO_DUTCH) && g_locked_t1 >= 0) {
             if (g_grenade_cd > 0u) g_grenade_cd--;
@@ -329,61 +325,64 @@ void weapons_update(void) {
     hunt_xp_update_drops(pl->px, pl->py, pl->silent_magnet_mode);
 }
 
-void weapons_render(s16 cam_x, s16 cam_y) {
+void weapons_render_ground(s16 cam_x, s16 cam_y) {
     u8 i;
-    s16 tx, ty;
-
-    hunt_xp_render_drops(cam_x, cam_y);
-
     for (i = 0u; i < MAX_AUTO_MINES; i++) {
         if (auto_mines[i].active != 0u) {
             (void)video_draw_asset(CROM_ID_PROP_AUTO_MINE, (s16)(auto_mines[i].wx - cam_x - 8),
                                    (s16)(auto_mines[i].wy - cam_y - 8), 0u);
         }
     }
+}
+
+void weapons_render(s16 cam_x, s16 cam_y) {
+    const player_t *pl = player_get();
+    u8 i, k, n_orb = hunt_xp_get_level(UPG_ROLL);
+
+    hunt_xp_render_drops(cam_x, cam_y);
+
     for (i = 0u; i < MAX_LOOT_ITEMS; i++) {
         if (loot_items[i].active != 0u) {
-            (void)video_draw_asset(CROM_ID_FX_DOGTAG, (s16)(FP_TO_PX(loot_items[i].x_fp) - cam_x - 8),
-                                   (s16)(FP_TO_PX(loot_items[i].y_fp) - cam_y - 8), 0u);
+            s16 lx = FP_TO_PX(loot_items[i].x_fp), ly = FP_TO_PX(loot_items[i].y_fp);
+            render_sort_add(CROM_ID_FX_DOGTAG, (s16)(lx - cam_x - 8), (s16)(ly - cam_y - 8),
+                            (s16)(ly - cam_y + 6), 0u, 0u);
         }
     }
+
+    if (n_orb > 4u) n_orb = 4u;
+    if (n_orb == 0u && hunt_xp_get_level(UPG_SALVO) >= 2u) n_orb = 1u;
+    for (k = 0u; k < n_orb; k++) {
+        u8 ang = (u8)(((video_get_stats()->vblank_frames >> 1) + (k << 3)) & 31u);
+        s16 ox = (s16)(pl->px + ((g_cos32[ang] * 34) >> 8));
+        s16 oy = (s16)(pl->py + ((g_sin32[ang] * 34) >> 8) - 8);
+        u16 ospr = (k == 0u && hunt_xp_get_level(UPG_RADAR) > 0u) ? CROM_ID_ORB_DRONE :
+                   (((ang & 4u) != 0u) ? CROM_ID_ORB_KNIFE_1 : CROM_ID_ORB_KNIFE_0);
+        render_sort_add(ospr, (s16)(ox - cam_x - 8), (s16)(oy - cam_y - 8),
+                        (s16)(oy - cam_y + 8), 0u, 0u);
+        if ((video_get_stats()->vblank_frames & 7u) == 0u) {
+            u8 dummy_hit = 0xFFu;
+            (void)enemies_hit_point_ex(ox, oy, 14, 2u, 0u, &dummy_hit);
+        }
+    }
+}
+
+void weapons_render_fx(s16 cam_x, s16 cam_y) {
+    u8 i;
+    s16 tx, ty;
     if (g_locked_t1 >= 0 && enemies_get_pos((u8)g_locked_t1, &tx, &ty)) {
         (void)video_draw_asset(CROM_ID_FX_RETICLE, (s16)(tx - cam_x - 8), (s16)(ty - cam_y - 16), 0u);
     }
-
     for (i = 0u; i < MAX_PLAYER_BULLETS; i++) {
         if (player_bullets[i].active != 0u) {
             const bullet_t *b = &player_bullets[i];
             s16 sx = (s16)(FP_TO_PX(b->x_fp) - cam_x - ((b->kind >= BKIND_MEGA_FAN5) ? 16 : 8));
             s16 sy = (s16)(FP_TO_PX(b->y_fp) - cam_y - ((b->kind >= BKIND_MEGA_FAN5) ? 16 : 8));
-            /* Parabolic arc offset for M203 grenades */
             if (b->kind == BKIND_GRENADE_ARC) {
                 u8 mid = (u8)(b->total_ttl >> 1);
                 u8 d = (b->ttl > mid) ? (u8)(b->ttl - mid) : (u8)(mid - b->ttl);
                 sy = (s16)(sy - (s16)(14u - ((u16)(d * d) >> 3)));
             }
             (void)video_draw_asset_ex(b->sprite_id, sx, sy, 0u, (u8)(b->vx_fp < 0));
-        }
-    }
-
-    /* 1..4 Orbiting Spinning Knives / Tactical Drones around Player */
-    {
-        const player_t *pl = player_get();
-        u8 n_orb = hunt_xp_get_level(UPG_ROLL);
-        u8 k;
-        if (n_orb > 4u) n_orb = 4u;
-        if (n_orb == 0u && hunt_xp_get_level(UPG_SALVO) >= 2u) n_orb = 1u;
-        for (k = 0u; k < n_orb; k++) {
-            u8 ang = (u8)(((video_get_stats()->vblank_frames >> 1) + (k << 3)) & 31u);
-            s16 ox = (s16)(pl->px + ((g_cos32[ang] * 34) >> 8));
-            s16 oy = (s16)(pl->py + ((g_sin32[ang] * 34) >> 8) - 8);
-            u16 ospr = (k == 0u && hunt_xp_get_level(UPG_RADAR) > 0u) ? CROM_ID_ORB_DRONE :
-                       (((ang & 4u) != 0u) ? CROM_ID_ORB_KNIFE_1 : CROM_ID_ORB_KNIFE_0);
-            (void)video_draw_asset(ospr, (s16)(ox - cam_x - 8), (s16)(oy - cam_y - 8), 0u);
-            if ((video_get_stats()->vblank_frames & 7u) == 0u) {
-                u8 dummy_hit = 0xFFu;
-                (void)enemies_hit_point_ex(ox, oy, 14, 2u, 0u, &dummy_hit);
-            }
         }
     }
 }

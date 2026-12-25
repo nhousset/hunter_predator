@@ -1,5 +1,5 @@
 /*
- * enemies_priv.h — Structures internes partagées entre enemies.c et laser_fx.c
+ * enemies_priv.h — Structures internes 24.8 & 8-Directions partagées entre enemies.c et laser_fx.c
  * HUNTER PREDATOR — SNK Neo Geo CD / CDZ (4:3 Horizontal 320x224)
  */
 
@@ -10,8 +10,10 @@
 
 typedef struct {
     s32 x_fp, y_fp;
+    s32 push_vx_fp, push_vy_fp;
     s8  wander_dx, wander_dy;
     s8  facing_x;
+    u8  move_octant, oct_hold, prof_frame;
     u8  wander_timer, shoot_flash, anim_phase;
     u8  kind, state, hp, is_elite, active;
     u8  attack_cd, lock_timer, hit_flash, stun_timer;

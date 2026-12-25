@@ -6,6 +6,7 @@
 #include "enemies_priv.h"
 #include "director.h"
 #include "player.h"
+#include "physics.h"
 #include "squad.h"
 #include "weapons.h"
 #include "proc_map.h"
@@ -78,6 +79,7 @@ void enemy_apply_damage_ex(u8 idx, u8 dmg, u8 is_reveal, u8 is_trap) {
 
 void enemies_find_auto_targets(s16 px, s16 py, s16 max_range_m, s8 *out_idx1, s8 *out_idx2) {
     u8 i;
+    s8 prev1 = *out_idx1;
     s16 d1 = (s16)(max_range_m + 1), d2 = (s16)(max_range_m + 1);
     s8 b1 = -1, b2 = -1;
     s16 bx, by;
@@ -85,22 +87,25 @@ void enemies_find_auto_targets(s16 px, s16 py, s16 max_range_m, s8 *out_idx1, s8
 
     for (i = 0u; i < MAX_ENEMIES; i++) {
         const enemy_slot_t *e = &g_enemy_pool[i];
-        s16 dist_m;
+        s16 dist_m, score_d;
         if (e->active == 0u) continue;
         if (e->kind == ENEMY_PREDATOR_SCOUT && e->decloak_timer == 0u && has_radar == 0u) continue;
 
         dist_m = manhattan16((s16)(FP_TO_PX(e->x_fp) - px), (s16)(FP_TO_PX(e->y_fp) - py));
         if (dist_m <= max_range_m) {
-            if (dist_m < d1)      { d2 = d1; b2 = b1; d1 = dist_m; b1 = (s8)i; }
-            else if (dist_m < d2) { d2 = dist_m; b2 = (s8)i; }
+            /* Hystérésis de verrouillage : évite l'alternance gauche/droite à distance équivalente */
+            score_d = ((s8)i == prev1 && dist_m > 18) ? (s16)(dist_m - 18) : dist_m;
+            if (score_d < d1)      { d2 = d1; b2 = b1; d1 = score_d; b1 = (s8)i; }
+            else if (score_d < d2) { d2 = score_d; b2 = (s8)i; }
         }
     }
 
     if (director_get_boss_auto_target(&bx, &by) != 0u) {
         s16 bdist = manhattan16((s16)(bx - px), (s16)(by - py));
         if (bdist <= max_range_m) {
-            if (bdist < d1)      { d2 = d1; b2 = b1; d1 = bdist; b1 = (s8)BOSS_TARGET_IDX; }
-            else if (bdist < d2) { d2 = bdist; b2 = (s8)BOSS_TARGET_IDX; }
+            s16 score_b = (prev1 == (s8)BOSS_TARGET_IDX && bdist > 18) ? (s16)(bdist - 18) : bdist;
+            if (score_b < d1)      { d2 = d1; b2 = b1; d1 = score_b; b1 = (s8)BOSS_TARGET_IDX; }
+            else if (score_b < d2) { d2 = score_b; b2 = (s8)BOSS_TARGET_IDX; }
         }
     }
 
@@ -213,15 +218,7 @@ void enemies_repel_radius(s16 cx, s16 cy, s16 radius_m, u8 stun_frames) {
         ex = FP_TO_PX(e->x_fp); ey = FP_TO_PX(e->y_fp);
         dx = (s16)(ex - cx);    dy = (s16)(ey - cy);
         if (manhattan16(dx, dy) <= radius_m) {
-            s32 ux, uy;
-            s16 nx, ny;
-            math_unit_vec_fp(dx, dy, &ux, &uy);
-            nx = (s16)(ex + (s16)((ux * 22) >> 8));
-            ny = (s16)(ey + (s16)((uy * 22) >> 8));
-            if (map_blocks_move_px(nx, ny) == 0u) {
-                e->x_fp = PX_TO_FP(nx);
-                e->y_fp = PX_TO_FP(ny);
-            }
+            physics_add_soft_repel_24_8(&e->push_vx_fp, &e->push_vy_fp, dx, dy, 640);
             if (stun_frames > e->stun_timer) e->stun_timer = stun_frames;
         }
     }

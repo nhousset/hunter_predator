@@ -18,6 +18,7 @@
 void heli_extract_init(void);
 void heli_extract_start(s16 lz_x, s16 lz_y);
 void heli_extract_update(s16 pl_x, s16 pl_y);
+void heli_extract_render_ground(s16 cam_x, s16 cam_y);
 void heli_extract_render(s16 cam_x, s16 cam_y);
 
 u8   heli_extract_get_state(void);

@@ -1,5 +1,5 @@
 /*
- * player.h — Physique 8.8, Sprites 32x48, Couvert Palmier Tramé (+50% Embuscade), Boue & Roulade
+ * player.h — Physique 24.8, Course-Tir 8-Directions Sans Snap, Hystérésis 8f & Roulade 6 Frames
  * HUNTER PREDATOR — SNK Neo Geo CD / CDZ (4:3 Horizontal 320x224, 100% Français)
  */
 
@@ -19,15 +19,27 @@ static inline s16 fp_to_px_m68k(s32 fp) {
 #define FP_TO_PX(fp)            fp_to_px_m68k((s32)(fp))
 
 #define PLAYER_SPEED_FOCUS      400
-#define PLAYER_SPEED_DASH       1200
-
-#define MUD_DASH_FRAMES         15u
-#define MUD_DASH_COOLDOWN       22u
+#define MUD_DASH_COOLDOWN       18u
+#define AIM_HYSTERESIS_FRAMES   8u
 #define HEAT_MAX                100u
+
+/* Octants 8-directions : 0=N, 1=NE, 2=E, 3=SE, 4=S, 5=SW, 6=W, 7=NW */
+#define OCT_N                   0u
+#define OCT_NE                  1u
+#define OCT_E                   2u
+#define OCT_SE                  3u
+#define OCT_S                   4u
+#define OCT_SW                  5u
+#define OCT_W                   6u
+#define OCT_NW                  7u
 
 typedef struct {
     s32 x_fp;
     s32 y_fp;
+    s32 vx_fp;
+    s32 vy_fp;
+    s32 push_vx_fp;
+    s32 push_vy_fp;
     s16 px;
     s16 py;
     s16 cam_x;
@@ -36,18 +48,24 @@ typedef struct {
     s8  facing_dy;
     s8  dash_dx;
     s8  dash_dy;
+    u8  move_octant;
+    u8  aim_octant;
+    u8  aim_hyst_timer;
+    u8  aim_active_timer;
     u8  is_moving;
     u8  anim_tick;
+    u8  prof_frame;
     u8  shoot_anim_timer;
     s8  shoot_dir_x;
     u8  shoot_alt;
+    u8  recoil_timer;
     u8  ambush_boost_timer;
     u8  dash_timer;
     u8  dash_cooldown;
     u8  invuln_timer;
     u8  is_muddy;
     u8  under_palm;
-    u8  in_cover;           /* 1 si dans la boue OU sous un palmier intact + Bouton A maintenu */
+    u8  in_cover;
     u8  cover_charge;
     u16 mud_timer;
     u8  terrain_under_feet;
@@ -59,10 +77,13 @@ typedef struct {
     u16 dog_tags;
 } player_t;
 
+u8   player_vec_to_octant(s16 dx, s16 dy);
 void player_init(s16 spawn_px, s16 spawn_py);
 void player_redeploy_next_loop(s16 spawn_px, s16 spawn_py);
 void player_update(const arcade_input_t *in);
+void player_notify_aim_vec(s16 aim_dx, s16 aim_dy);
 void player_notify_shot(s8 target_dir_x);
+void player_add_soft_push(s16 away_dx, s16 away_dy, s16 impulse_fp);
 void player_add_heat(u8 amount);
 void player_add_score(u16 pts);
 void player_add_score32(u32 pts);

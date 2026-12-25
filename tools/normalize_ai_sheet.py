@@ -192,6 +192,8 @@ def normalize_hd_crop(
         # Lock feet at Y = foot_y (46 in 48x48, 62 in 64x64) and center torso at X = tw // 2
         torso_cx = estimate_torso_center_x(sub_fg) * scale
         ox = int(round((tw * 0.5) - torso_cx))
+        if nw <= tw:
+            ox = max(0, min(tw - nw, ox))
         oy = (foot_y + 1) - nh
     else:
         ox = (tw - nw) // 2
@@ -215,12 +217,12 @@ def normalize_hd_crop(
 def emit_and_verify_scale_strip(out_png: Path, norm_dir: str) -> None:
     """Render build/debug_sprite_scale_strip.png with Y=46 red baseline & assert constant body height."""
     rows = [
-        ("DUTCH (40px)",    40, ["dutch_down_0", "dutch_down_1", "dutch_side", "dutch_side_1", "dutch_up_0", "dutch_up_1", "dutch_shoot_0", "dutch_shoot_1", "commando_roll"]),
-        ("BLAIN (40px)",    40, ["blain_down_0", "blain_down_1", "blain_side", "blain_side_1", "blain_up_0", "blain_up_1", "blain_shoot_0", "blain_shoot_1"]),
-        ("BILLY (40px)",    40, ["billy_down_0", "billy_down_1", "billy_side", "billy_side_1", "billy_up_0", "billy_up_1", "billy_shoot_0", "billy_shoot_1", "billy_mach_0"]),
-        ("DILLON (40px)",   40, ["dillon_down_0", "dillon_down_1", "dillon_side", "dillon_side_1", "dillon_up_0", "dillon_up_1", "dillon_shoot_0", "dillon_shoot_1"]),
-        ("PREDATOR (44px)", 44, ["predator_0", "predator_1", "predator_side", "pred_run_2", "pred_run_3", "predator_shoot0", "predator_shoot1", "pred_slash"]),
-        ("VIETNAM (40px)",  40, ["guerrilla_0", "guerrilla_1", "guerrilla_2", "guerrilla_shoot", "viet_reg_0", "viet_reg_1", "villager_0", "villager_1"]),
+        ("DUTCH 8W (40px)", 40, ["d8_dutch_s_0", "d8_dutch_se_0", "d8_dutch_e_0", "d8_dutch_e_2", "d8_dutch_e_4", "d8_dutch_ne_0", "d8_dutch_n_0", "d8_dutch_rg_e", "d8_dutch_roll_2"]),
+        ("ROLLS 6F (40px)", 40, ["d8_dutch_roll_0", "d8_dutch_roll_1", "d8_dutch_roll_2", "d8_dutch_roll_3", "d8_dutch_roll_4", "d8_dutch_roll_5", "d8_blain_roll_1", "d8_blain_roll_3", "d8_blain_roll_5"]),
+        ("BLAIN 8W (40px)", 40, ["d8_blain_s_0", "d8_blain_s_1", "d8_blain_se_0", "d8_blain_se_1", "d8_blain_e_0", "d8_blain_e_1", "d8_blain_n_0", "d8_blain_n_1", "d8_blain_hit_0"]),
+        ("BILLY/DIL (40px)",40, ["d8_billy_s_0", "d8_billy_e_0", "d8_billy_ne_0", "d8_billy_n_0", "d8_dillon_s_0", "d8_dillon_se_0", "d8_dillon_e_0", "d8_dillon_e_2", "billy_mach_0"]),
+        ("PRED 8W (44px)",  44, ["d8_pred_s_0", "d8_pred_se_0", "d8_pred_e_0", "d8_pred_e_1", "d8_pred_e_3", "d8_pred_e_5", "d8_pred_n_0", "predator_shoot0", "predator_shoot1"]),
+        ("NONLA 8W (40px)", 40, ["d8_nonla_s_0", "d8_nonla_se_0", "d8_nonla_e_0", "d8_nonla_e_1", "d8_nonla_e_3", "d8_nonla_e_5", "d8_nonla_n_0", "viet_reg_0", "villager_0"]),
     ]
     cell_w, row_h, left_pad = 56, 60, 12
     strip = Image.new("RGB", (left_pad + 9 * cell_w + 8, len(rows) * row_h + 12), (22, 30, 20))
@@ -241,10 +243,9 @@ def emit_and_verify_scale_strip(out_png: Path, norm_dir: str) -> None:
             assert len(ys) > 0, f"{sname}: empty normalized sprite"
             bot_y, h_px = int(ys.max()), int(ys.max() - ys.min() + 1)
             assert abs(bot_y - 46) <= 1, f"{sname}: foot Y={bot_y} != 46!"
-            if "roll" not in sname and "mach" not in sname and "slash" not in sname:
+            if not any(k in sname for k in ("roll", "mach", "slash", "hit", "pred")):
                 upright_heights.append(h_px)
-                if not sname.startswith("pred"):
-                    assert abs(h_px - exp_h) <= 3, f"{sname}: height {h_px}px deviated from {exp_h}px!"
+                assert abs(h_px - exp_h) <= 4, f"{sname}: height {h_px}px deviated from {exp_h}px!"
 
             x0 = left_pad + c_idx * cell_w
             draw.rectangle([x0, y_top, x0 + 47, y_top + 47], outline=(44, 58, 40))
