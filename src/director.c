@@ -9,6 +9,7 @@
 #include "enemies.h"
 #include "proc_map.h"
 #include "destructibles.h"
+#include "hostages.h"
 #include "hunt_xp.h"
 #include "heli_extract.h"
 #include "weapons.h"
@@ -228,15 +229,15 @@ void director_update(u8 chopper_extracted) {
         g_dir.phase = DIR_PHASE_MAX_HUNT;
     }
 
-    /* Spawn 64x64 Elder Predator Boss when player enters East Crater Arena OR at 01:30 */
-    if (g_dir.phase < DIR_PHASE_BOSS_CRATER &&
+    /* Spawn 64x64 Elder Predator Boss ONLY once Hostage Bridge is unlocked! */
+    if (hostages_is_bridge_locked() == 0u && g_dir.phase < DIR_PHASE_BOSS_CRATER &&
         (g_dir.loop_frames <= 5400u ||
          manhattan16((s16)(pl->px - di->boss_x), (s16)(pl->py - di->boss_y)) <= 300)) {
         spawn_elder_predator();
     }
 
-    /* Trigger Final Huey Extraction at 00:20 remaining if Boss wasn't killed yet */
-    if (g_dir.phase < DIR_PHASE_CHOPPER && g_dir.loop_frames <= 1200u) {
+    /* Trigger Final Huey Extraction at 00:20 remaining ONLY if Bridge is unlocked */
+    if (hostages_is_bridge_locked() == 0u && g_dir.phase < DIR_PHASE_CHOPPER && g_dir.loop_frames <= 1200u) {
         start_chopper_self_destruct();
     }
 
@@ -247,9 +248,9 @@ void director_update(u8 chopper_extracted) {
 
 void director_render(s16 cam_x, s16 cam_y) {
     if (g_dir.boss_active != 0u) {
-        /* 64x64 Elder Predator Boss sprite */
+        /* 64x64 Elder Predator Boss sprite (uniform scale, feet locked at Y=62) */
         s16 sx = (s16)(FP_TO_PX(g_boss.x_fp) - cam_x - 32);
-        s16 sy = (s16)(FP_TO_PX(g_boss.y_fp) - cam_y - 48);
+        s16 sy = (s16)(FP_TO_PX(g_boss.y_fp) - cam_y - 62);
         u8 pal = (g_boss.hit_flash >= 3u) ? PAL_HIT_FLASH_WHITE : 0u;
         u8 alt = (u8)((g_boss.tick >> 3) & 1u);
         u16 sprite;

@@ -162,14 +162,13 @@ void rpg_save_init(void) {
 }
 
 static u8 calc_loop_mult(u8 loop_num) {
-    if (loop_num <= 1u) return 1u;
-    if (loop_num == 2u) return 2u;
-    return (u8)((loop_num - 1u) << 1);
+    if (loop_num <= 4u) return (loop_num == 0u) ? 1u : loop_num;
+    return (u8)((loop_num - 2u) << 1);
 }
 
 void rpg_start_run(u8 difficulty) {
     u8 i;
-    if (difficulty > DIFF_PREDATOR) difficulty = DIFF_PREDATOR;
+    if (difficulty > DIFF_EXTREME) difficulty = DIFF_EXTREME;
     g_run.difficulty = difficulty;
     g_run.current_loop = (u8)(difficulty + 1u);
     g_run.loop_mult = calc_loop_mult(g_run.current_loop);

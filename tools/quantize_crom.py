@@ -8,7 +8,12 @@ from typing import Dict, List, Tuple
 import numpy as np
 from PIL import Image
 
-from asset_utils import apply_bayer_dither_rgb, neogeo16_to_rgb24, rgb24_to_neogeo16
+from asset_utils import (
+    apply_bayer_dither_rgb,
+    derive_mud_palette_ng,
+    neogeo16_to_rgb24,
+    rgb24_to_neogeo16,
+)
 
 FIXED_GROUP_SLOT: Dict[str, int] = {
     "dutch_normal": 16, "dutch_mud": 17, "blain_normal": 18, "blain_mud": 19,
@@ -27,10 +32,19 @@ FIXED_GROUP_SLOT: Dict[str, int] = {
     "medallion_0": 60,  "medallion_1": 61, "medallion_2": 62, "medallion_3": 63,
     "medallion_4": 64,  "medallion_5": 65, "medallion_6": 66, "medallion_7": 67,
     "medallion_8": 68,  "medallion_9": 69, "medallion_10": 70,"medallion_11": 71,
+    "radar_hud": 72,
 }
 
+HERO_MUD_DERIVE: Tuple[Tuple[int, int, str, bool], ...] = (
+    (16, 17, "dutch_mud",  True),   # Preserves Dutch's signature red headband + 1px black outline!
+    (18, 19, "blain_mud",  False),
+    (20, 21, "billy_mud",  True),
+    (22, 23, "dillon_mud", False),
+    (24, 25, "anna_mud",   True),
+)
+
 MPAL_FIRST_SLOT = 96
-MPAL_CLUSTER_COUNT = 140
+MPAL_CLUSTER_COUNT = 136
 
 
 def extract_15_ng_colors(pixels_rgb: np.ndarray) -> Tuple[np.ndarray, List[int]]:
@@ -78,8 +92,8 @@ def cluster_multipal_tiles(
         h, w, _ = rgba.shape
         for s in range(w // 16):
             for t in range(h // 16):
-                sr = dith[t * 16 : (t + 1) * 16, s * 16 : (s + 1) * 16]
-                sf = fg[t * 16 : (t + 1) * 16, s * 16 : (s + 1) * 16]
+                sr = dith[t * 16:(t + 1) * 16, s * 16:(s + 1) * 16]
+                sf = fg[t * 16:(t + 1) * 16, s * 16:(s + 1) * 16]
                 if sf.any():
                     px = sr[sf].astype(np.float32)
                     feat = np.concatenate([np.percentile(px, 25, axis=0), np.percentile(px, 50, axis=0), np.percentile(px, 75, axis=0)])
@@ -137,7 +151,7 @@ def cluster_multipal_tiles(
             err = int(np.min(2 * (diff[:, :, 0] ** 2) + 4 * (diff[:, :, 1] ** 2) + 3 * (diff[:, :, 2] ** 2), axis=1).sum())
             if err < best_err:
                 best_err, best_ci = err, int(ci_cand)
-        idx_canvas[t * 16 : (t + 1) * 16, s * 16 : (s + 1) * 16] = map_pixels_to_pal(sr, sf, cluster_pals_24[best_ci])
+        idx_canvas[t * 16:(t + 1) * 16, s * 16:(s + 1) * 16] = map_pixels_to_pal(sr, sf, cluster_pals_24[best_ci])
         slot_grid[s][t] = MPAL_FIRST_SLOT + best_ci
 
     return pal_slots_out, {
@@ -181,6 +195,11 @@ def emit_c_files(
         '#include "neogeo_hw.h"',
         "#define CROM_USER_TILE_BASE 256u",
         "#define PAL_HIT_FLASH_WHITE 14u",
+        "#define PAL_HERO_MUD_DUTCH  17u",
+        "#define PAL_HERO_MUD_BLAIN  19u",
+        "#define PAL_HERO_MUD_BILLY  21u",
+        "#define PAL_HERO_MUD_DILLON 23u",
+        "#define PAL_HERO_MUD_ANNA   25u",
         "typedef struct { u16 base_tile, tile_pal_offset, logical_w, logical_h; u8 palette_slot, hw_strips, hw_tiles_tall, has_tile_pals; } crom_asset_t;",
         "typedef struct { u16 slot; u16 colors[16]; } crom_palette_entry_t;",
         f"#define CROM_PALETTE_COUNT   {len(palettes_ng)}u",
@@ -190,10 +209,11 @@ def emit_c_files(
         "extern const crom_asset_t g_crom_assets[CROM_ASSET_COUNT];",
         "extern const u8 g_crom_tile_pals[CROM_TILE_PAL_COUNT];",
     ]
-    for idx, meta in enumerate(assets_meta):
-        uname = str(meta["name"]).upper()
-        lines_h.append(f"#define CROM_ID_{uname} {idx}u")
-    lines_h.append("#endif /* HUNTER_CROM_ASSETS_H */\n")
+    lines_h.append("enum {")
+    for i in range(0, len(assets_meta), 3):
+        row = " ".join(f"CROM_ID_{str(m['name']).upper()} = {i + k}u," for k, m in enumerate(assets_meta[i:i + 3]))
+        lines_h.append(f"    {row}")
+    lines_h.extend(["};", "#endif /* HUNTER_CROM_ASSETS_H */\n"])
     with open(header_path, "w", encoding="utf-8") as f:
         f.write("\n".join(lines_h))
 
@@ -202,18 +222,18 @@ def emit_c_files(
     for i in range(0, len(palettes_ng), 2):
         row = " ".join(
             f"{{{s}u,{{{','.join(f'0x{w:04x}u' for w in ws)}}}}},"
-            for _g, s, ws in palettes_ng[i : i + 2]
+            for _g, s, ws in palettes_ng[i:i + 2]
         )
         lines_c.append(f"    {row}")
     lines_c.extend(["};", "const u8 g_crom_tile_pals[CROM_TILE_PAL_COUNT] = {"])
     tp_vals = tile_pal_table if tile_pal_table else [16]
     for i in range(0, len(tp_vals), 32):
-        lines_c.append("    " + ",".join(f"{v}u" for v in tp_vals[i : i + 32]) + ",")
+        lines_c.append("    " + ",".join(f"{v}u" for v in tp_vals[i:i + 32]) + ",")
     lines_c.extend(["};", "const crom_asset_t g_crom_assets[CROM_ASSET_COUNT] = {"])
     for i in range(0, len(assets_meta), 3):
         row = " ".join(
             f"{{{m['base_tile']}u,{m['tile_pal_offset']}u,{m['logical_w']}u,{m['logical_h']}u,{m['palette_slot']}u,{m['hw_strips']}u,{m['hw_tiles_tall']}u,{m['has_tile_pals']}u}},"
-            for m in assets_meta[i : i + 3]
+            for m in assets_meta[i:i + 3]
         )
         lines_c.append(f"    {row}")
     lines_c.append("};\n")
@@ -247,7 +267,7 @@ def main() -> None:
 
     used_slots: Dict[int, Tuple[str, List[int]]] = {}
     indexed_single: Dict[str, Tuple[int, np.ndarray]] = {}
-    next_dyn = 72
+    next_dyn = 73
     for gname, items in single_groups.items():
         if "palette_slot" in items[0] and items[0]["palette_slot"] is not None:
             slot = int(items[0]["palette_slot"])  # type: ignore[arg-type]
@@ -272,6 +292,11 @@ def main() -> None:
         for it, (dith, fg) in zip(items, dith_list):
             indexed_single[str(it["name"])] = (slot, map_pixels_to_pal(dith, fg, pal15))
 
+    # Derive index-compatible Mud Palettes (slots 17, 19, 21, 23, 25) directly from normal hero palettes
+    for norm_slot, mud_slot, mud_name, keep_red in HERO_MUD_DERIVE:
+        if norm_slot in used_slots:
+            used_slots[mud_slot] = (mud_name, derive_mud_palette_ng(used_slots[norm_slot][1], keep_red_bandana=keep_red))
+
     mpal_slots, indexed_mpal = cluster_multipal_tiles(mpal_entries, rgba_cache)
     used_slots.update(mpal_slots)
 
@@ -290,7 +315,7 @@ def main() -> None:
         hw_strips, hw_tiles_tall, base_tile = lw // 16, lh // 16, cur_tile
         for s in range(hw_strips):
             for t in range(hw_tiles_tall):
-                b1, b2 = encode_crom_tile(idx_img[t * 16 : (t + 1) * 16, s * 16 : (s + 1) * 16])
+                b1, b2 = encode_crom_tile(idx_img[t * 16:(t + 1) * 16, s * 16:(s + 1) * 16])
                 c1_buf.extend(b1); c2_buf.extend(b2); cur_tile += 1
         assets_meta.append({
             "name": name, "base_tile": base_tile, "tile_pal_offset": tp_off, "palette_slot": pal_slot,

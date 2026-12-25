@@ -161,7 +161,7 @@ neocd_boot_game:
         move.b  %d0, 0x00300001
 
         ori.b   #0x80, 0x0010FD80
-        move.b  #2, 0x0010FDAF
+        move.b  #1, 0x0010FDAF
         move.b  #1, 0x0010FEC5
         move.w  #0x2000, %sr
 

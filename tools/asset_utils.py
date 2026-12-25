@@ -8,13 +8,12 @@ from __future__ import annotations
 
 from collections import deque
 from pathlib import Path
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import List, Optional, Sequence, Tuple
 import numpy as np
-from PIL import Image
 
 SUPPORTED_IMG_EXTS = (".png", ".jpg", ".jpeg", ".PNG", ".JPG", ".JPEG")
 
-# Ordered 2x2 Bayer matrix centered around 0 (-1.5, +0.5, +1.5, -0.5)
+# Ordered 2x2 Bayer matrix centered around 0
 BAYER_2X2 = np.array([[-3, 1], [3, -1]], dtype=np.int16)
 
 
@@ -62,24 +61,55 @@ def neogeo16_to_rgb24(w: int) -> Tuple[int, int, int]:
     return ((r5 * num + 15) // 31, (g5 * num + 15) // 31, (b5 * num + 15) // 31)
 
 
-def matte_magenta_clean(rgb: np.ndarray, preserve_dither_holes: bool = True,
-                        min_comp_px: int = 8) -> Tuple[np.ndarray, np.ndarray]:
-    """Strip #FF00FF background (R>205, G<65, B>205) and eliminate JPEG pink halo on 1px outlines.
+def derive_mud_palette_ng(normal_words: Sequence[int], keep_red_bandana: bool = False) -> List[int]:
+    """Build an index-compatible 16-color Mud Palette from a hero's normal RGB555 palette.
 
-    Returns (clean_rgb_uint8, fg_mask_bool).
+    Index 0 stays 0x8000 (100% transparent), 1px black outlines stay dark, Dutch's red headband
+    stays crimson, and skin/camo colors become rich wet-earth mud tones.
     """
+    out = [0x8000]
+    for w in list(normal_words)[1:16]:
+        r, g, b = neogeo16_to_rgb24(int(w))
+        luma = (299 * r + 587 * g + 114 * b) // 1000
+        if luma <= 36:
+            # Preserve crisp 1px dark outline
+            out.append(rgb24_to_neogeo16(14, 11, 8))
+        elif keep_red_bandana and r >= 115 and (r - g) >= 44 and (r - b) >= 44:
+            # Preserve Dutch's signature red headband
+            mr = min(224, max(128, (r * 7) // 8))
+            mg = max(18, g // 2)
+            mb = max(16, b // 2)
+            out.append(rgb24_to_neogeo16(mr, mg, mb))
+        else:
+            # Remap skin, uniform & rifle tones to wet jungle mud gradient
+            mr = min(148, 30 + (luma * 112) // 255)
+            mg = min(112, 22 + (luma * 84) // 255)
+            mb = min(72, 14 + (luma * 50) // 255)
+            out.append(rgb24_to_neogeo16(mr, mg, mb))
+    while len(out) < 16:
+        out.append(0x8000)
+    return out
+
+
+def matte_magenta_clean(
+    rgb: np.ndarray,
+    preserve_dither_holes: bool = True,
+    min_comp_px: int = 8,
+    strip_mag_shadow: bool = True,
+) -> Tuple[np.ndarray, np.ndarray]:
+    """Strip #FF00FF background, JPEG pink fringe, and magenta-blended drop-shadow halos -> index 0."""
     h, w, _ = rgb.shape
     arr = rgb.astype(np.int16).copy()
     r, g, b = arr[:, :, 0], arr[:, :, 1], arr[:, :, 2]
 
-    # 1. Pure & JPEG-compressed interior #FF00FF gaps (bridges, rotor arcs, canopy holes)
     mag_excess = np.minimum(r, b) - g
     pure_mag = ((r >= 180) & (g <= 90) & (b >= 180)) | (
-        (r > 175) & (b > 168) & (g < 96) & (mag_excess > 92) & (np.abs(r - b) < 48)
-    )
+        (r > 170) & (b > 165) & (g < 98) & (mag_excess > 88) & (np.abs(r - b) < 48)
+    ) | ((r >= 195) & (b >= 135) & (g <= 62) & ((b - g) >= 92))
+    soft_mag = pure_mag | ((r > 148) & (b > 144) & (g < 100) & (mag_excess > 72) & (np.abs(r - b) < 48))
+    if strip_mag_shadow:
+        soft_mag |= (mag_excess >= 44) & (np.abs(r - b) <= 44) & (g < 86)
 
-    # 2. Border-connected JPEG magenta background flood
-    soft_mag = pure_mag | ((r > 155) & (b > 150) & (g < 96) & (mag_excess > 78) & (np.abs(r - b) < 48))
     bg = np.zeros((h, w), dtype=bool)
     q: deque[Tuple[int, int]] = deque()
     for x in range(w):
@@ -100,7 +130,7 @@ def matte_magenta_clean(rgb: np.ndarray, preserve_dither_holes: bool = True,
         bg |= pure_mag
     fg = ~bg
 
-    # 3. Strip 1px outer bright JPEG pink fringe (without eating dark translucent shadows)
+    # Strip 1px outer JPEG pink fringe
     adj_bg = ~fg
     adj_bg = (
         np.pad(adj_bg[1:, :], ((0, 1), (0, 0)), constant_values=True)
@@ -108,12 +138,11 @@ def matte_magenta_clean(rgb: np.ndarray, preserve_dither_holes: bool = True,
         | np.pad(adj_bg[:, 1:], ((0, 0), (0, 1)), constant_values=True)
         | np.pad(adj_bg[:, :-1], ((0, 0), (1, 0)), constant_values=True)
     )
-    rim = fg & adj_bg
-    pink_fringe = rim & (r > 158) & (b > 158) & (mag_excess > 72) & (np.abs(r - b) < 44)
+    pink_fringe = fg & adj_bg & (((mag_excess > 48) & (np.abs(r - b) < 46)) | ((r >= 175) & (b >= 120) & (g <= 78) & ((b - g) >= 72)))
     if (~pink_fringe & fg).sum() >= 24:
         fg[pink_fringe] = False
 
-    # 3b. Neutralize all JPEG-blended purple/magenta tint (shadows, rotor blur, 1-2px outlines)
+    # Neutralize purple JPEG edge bleed on dark outlines and hot-pink bleed on warm flashes/casings
     adj_bg = ~fg
     dist1 = (
         np.pad(adj_bg[1:, :], ((0, 1), (0, 0)), constant_values=True)
@@ -121,24 +150,15 @@ def matte_magenta_clean(rgb: np.ndarray, preserve_dither_holes: bool = True,
         | np.pad(adj_bg[:, 1:], ((0, 0), (0, 1)), constant_values=True)
         | np.pad(adj_bg[:, :-1], ((0, 0), (1, 0)), constant_values=True)
     )
-    dist2 = (
-        dist1
-        | np.pad(dist1[1:, :], ((0, 1), (0, 0)), constant_values=True)
-        | np.pad(dist1[:-1, :], ((1, 0), (0, 0)), constant_values=True)
-        | np.pad(dist1[:, 1:], ((0, 0), (0, 1)), constant_values=True)
-        | np.pad(dist1[:, :-1], ((0, 0), (1, 0)), constant_values=True)
-    )
-    purple_tint = fg & (
-        ((mag_excess >= 38) & (np.abs(r - b) <= 44))
-        | (dist2 & (mag_excess >= 16) & (np.abs(r - b) <= 48))
-    )
+    purple_tint = fg & (((mag_excess >= 36) & (np.abs(r - b) <= 44)) | (dist1 & (mag_excess >= 16) & (np.abs(r - b) <= 48)))
     if purple_tint.any():
-        sh = np.clip(g[purple_tint] + 10, 14, 132)
-        arr[purple_tint, 0] = sh
-        arr[purple_tint, 1] = sh
-        arr[purple_tint, 2] = sh
+        sh = np.clip(g[purple_tint] + 8, 12, 120)
+        arr[purple_tint, 0], arr[purple_tint, 1], arr[purple_tint, 2] = sh, sh, sh
+    hot_pink = fg & (r >= 165) & (b >= 105) & (g <= 115) & ((b - g) >= 52)
+    if hot_pink.any():
+        arr[hot_pink, 1] = np.maximum(g[hot_pink], r[hot_pink] // 3)
+        arr[hot_pink, 2] = np.minimum(arr[hot_pink, 1], 48)
 
-    # 4. Prune tiny isolated JPEG dust specks (< min_comp_px) unless part of dithered area
     if min_comp_px > 1:
         vis = np.zeros((h, w), dtype=bool)
         for sy in range(h):
@@ -160,7 +180,6 @@ def matte_magenta_clean(rgb: np.ndarray, preserve_dither_holes: bool = True,
                             fg[py, px] = False
 
     clean = np.clip(arr, 0, 255).astype(np.uint8)
-    # Never leave exact (255, 0, 255) on an opaque foreground pixel
     exact_mag_fg = fg & (clean[:, :, 0] == 255) & (clean[:, :, 1] == 0) & (clean[:, :, 2] == 255)
     clean[exact_mag_fg, 2] = 254
     return clean, fg
@@ -173,7 +192,6 @@ def apply_bayer_dither_rgb(rgb: np.ndarray, fg: Optional[np.ndarray] = None,
     bayer = np.tile(BAYER_2X2, ((h + 1) // 2, (w + 1) // 2))[:h, :w] * strength
     arr = rgb.astype(np.int16)
     luma = (arr[:, :, 0] + arr[:, :, 1] * 2 + arr[:, :, 2]) >> 2
-    # Avoid dithering pitch-black 1px outlines or pure specular white
     active = (luma >= 18) & (luma <= 244)
     if fg is not None:
         active &= fg

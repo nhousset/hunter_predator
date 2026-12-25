@@ -1,118 +1,128 @@
 #!/usr/bin/env python3
-"""asset_presets.py — 100% HD Magenta-Keyed Sprite Catalog (hd_* sheets in assets_raw/).
+"""asset_presets.py — 100% HD Magenta-Keyed Sprite Catalog with Strict Uniform Scale Groups.
 
 HUNTER PREDATOR — SNK Neo Geo CD / CDZ (4:3 Horizontal 320x224, Masterpiece Edition)
-Zero procedural sprites: every 32x48 commando, 32x48 enemy/Predator, 64x64 Boss, explosion,
-portrait, destructible palm, cliff/ravine/bridge, destructible prop, capsule, composite tracer,
-48x48 clean medallion, trophy, 4-frame roulette, HUD widget, and 96x64 Huey is extracted here.
+Every character uses a single fixed scale = target_h / H_ref measured on its standing reference
+pose (frame 0) and placed in a fixed 48x48 (3x3 tiles) canvas with feet locked at Y=46, X=24.
 """
 
 from __future__ import annotations
 from typing import Dict, List
 
 
-def _e(name: str, src: str, crop: List[int], size: List[int], group: str,
-       opaque: bool = False, dither_holes: bool = False, multi_pal: bool = False) -> Dict[str, object]:
+def _e(
+    name: str, src: str, crop: List[int], size: List[int], group: str,
+    opaque: bool = False, dither_holes: bool = False, multi_pal: bool = False,
+    sgroup: str = "", target_h: float = 0.0, is_ref: bool = False, foot_y: int = 46,
+) -> Dict[str, object]:
     return {
         "name": name, "source": src, "crop": crop, "size": size,
         "group": group, "opaque": opaque, "dither_holes": dither_holes,
-        "multi_pal": multi_pal,
+        "multi_pal": multi_pal, "scale_group": sgroup, "target_h": target_h,
+        "is_ref": is_ref, "foot_y": foot_y,
     }
 
 
-# 1. Playable Squad 32x48 Multi-Frame Sprites (hd_squad_sprites) & 32x32 Portraits (hd_portraits_cutscenes)
+# 1. Playable Commandos 48x48 Uniform-Scale Multi-Frame Sprites (hd_anim_squad_1 & hd_anim_squad_2)
 SQUAD_ENTRIES: List[Dict[str, object]] = [
-    # DUTCH (M16 + M203)
-    _e("dutch_down_0",   "hd_squad_sprites", [  8,  18,  98, 154], [32, 48], "dutch_normal"),
-    _e("dutch_down_1",   "hd_squad_sprites", [200,  18,  96, 154], [32, 48], "dutch_normal"),
-    _e("dutch_up_0",     "hd_squad_sprites", [398,  18,  80, 154], [32, 48], "dutch_normal"),
-    _e("dutch_up_1",     "hd_squad_sprites", [480,  18,  92, 154], [32, 48], "dutch_normal"),
-    _e("dutch_side",     "hd_squad_sprites", [587,  18, 112, 154], [32, 48], "dutch_normal"),
-    _e("dutch_shoot_0",  "hd_squad_sprites", [296,  18,  98, 154], [32, 48], "dutch_normal"),
-    _e("dutch_shoot_1",  "hd_squad_sprites", [699,  18, 168, 154], [32, 48], "dutch_normal"),
-    _e("dutch_mud",      "hd_squad_sprites", [1019, 18, 104, 154], [32, 48], "dutch_mud"),
-    _e("commando_roll",  "hd_squad_sprites", [860,  66, 150, 106], [32, 48], "dutch_normal"),
+    # DUTCH (M16 + M203) — scale = 40.0 / H_ref, canvas 48x48, feet Y=46, torso X=24
+    _e("dutch_down_0",   "hd_anim_squad_1", [ 18,  18,  84, 124], [48, 48], "dutch_normal", sgroup="dutch", target_h=40.0, is_ref=True),
+    _e("dutch_down_1",   "hd_anim_squad_1", [132,  18,  84, 124], [48, 48], "dutch_normal", sgroup="dutch", target_h=40.0),
+    _e("dutch_side",     "hd_anim_squad_1", [245,  18,  92, 124], [48, 48], "dutch_normal", sgroup="dutch", target_h=40.0),
+    _e("dutch_side_1",   "hd_anim_squad_1", [353,  18, 106, 124], [48, 48], "dutch_normal", sgroup="dutch", target_h=40.0),
+    _e("dutch_up_0",     "hd_anim_squad_1", [484,  18,  70, 124], [48, 48], "dutch_normal", sgroup="dutch", target_h=40.0),
+    _e("dutch_up_1",     "hd_anim_squad_1", [593,  18,  74, 124], [48, 48], "dutch_normal", sgroup="dutch", target_h=40.0),
+    _e("dutch_shoot_0",  "hd_anim_squad_1", [ 10, 162, 106, 122], [48, 48], "dutch_normal", sgroup="dutch", target_h=40.0),
+    _e("dutch_shoot_1",  "hd_anim_squad_1", [121, 162, 111, 122], [48, 48], "dutch_normal", sgroup="dutch", target_h=40.0),
+    _e("commando_roll",  "hd_anim_squad_1", [705, 180, 100, 104], [48, 48], "dutch_normal", sgroup="dutch", target_h=40.0),
+    _e("commando_roll_1","hd_anim_squad_1", [822, 180, 101, 104], [48, 48], "dutch_normal", sgroup="dutch", target_h=40.0),
     _e("dutch_port",     "hd_portraits_cutscenes", [  8,  40, 185, 185], [32, 32], "port_dutch", opaque=True),
     _e("dutch_port_mud", "hd_portraits_cutscenes", [  8, 248, 185, 185], [32, 32], "port_mud",   opaque=True),
 
-    # BLAIN (M134 Minigun)
-    _e("blain_down_0",   "hd_squad_sprites", [  4, 194, 102, 152], [32, 48], "blain_normal"),
-    _e("blain_down_1",   "hd_squad_sprites", [198, 194,  99, 152], [32, 48], "blain_normal"),
-    _e("blain_up_0",     "hd_squad_sprites", [402, 194,  78, 152], [32, 48], "blain_normal"),
-    _e("blain_up_1",     "hd_squad_sprites", [486, 194,  87, 152], [32, 48], "blain_normal"),
-    _e("blain_side",     "hd_squad_sprites", [585, 194, 124, 152], [32, 48], "blain_normal"),
-    _e("blain_shoot_0",  "hd_squad_sprites", [295, 194, 103, 152], [32, 48], "blain_normal"),
-    _e("blain_shoot_1",  "hd_squad_sprites", [709, 194, 192, 152], [32, 48], "blain_normal"),
-    _e("blain_mud",      "hd_squad_sprites", [1029, 194, 112, 152], [32, 48], "blain_mud"),
+    # BLAIN (M134 Minigun) — scale = 40.0 / H_ref, canvas 48x48, feet Y=46, torso X=24
+    _e("blain_down_0",   "hd_anim_squad_1", [ 18, 448,  88, 126], [48, 48], "blain_normal", sgroup="blain", target_h=40.0, is_ref=True),
+    _e("blain_down_1",   "hd_anim_squad_1", [127, 448,  92, 126], [48, 48], "blain_normal", sgroup="blain", target_h=40.0),
+    _e("blain_side",     "hd_anim_squad_1", [238, 448, 100, 126], [48, 48], "blain_normal", sgroup="blain", target_h=40.0),
+    _e("blain_side_1",   "hd_anim_squad_1", [351, 448, 108, 126], [48, 48], "blain_normal", sgroup="blain", target_h=40.0),
+    _e("blain_up_0",     "hd_anim_squad_1", [475, 448,  93, 126], [48, 48], "blain_normal", sgroup="blain", target_h=40.0),
+    _e("blain_up_1",     "hd_anim_squad_1", [595, 448,  90, 126], [48, 48], "blain_normal", sgroup="blain", target_h=40.0),
+    _e("blain_shoot_0",  "hd_anim_squad_1", [ 10, 592, 151, 128], [48, 48], "blain_normal", sgroup="blain", target_h=40.0),
+    _e("blain_shoot_1",  "hd_anim_squad_1", [161, 592, 148, 128], [48, 48], "blain_normal", sgroup="blain", target_h=40.0),
     _e("blain_port",     "hd_portraits_cutscenes", [199,  42, 183, 183], [32, 32], "port_blain", opaque=True),
     _e("blain_port_mud", "hd_portraits_cutscenes", [199, 251, 183, 182], [32, 32], "port_mud",   opaque=True),
 
-    # BILLY (Shotgun + Machete)
-    _e("billy_down_0",   "hd_squad_sprites", [  8, 366,  97, 152], [32, 48], "billy_normal"),
-    _e("billy_down_1",   "hd_squad_sprites", [196, 366,  92, 152], [32, 48], "billy_normal"),
-    _e("billy_up_0",     "hd_squad_sprites", [398, 366,  80, 152], [32, 48], "billy_normal"),
-    _e("billy_up_1",     "hd_squad_sprites", [480, 366,  90, 152], [32, 48], "billy_normal"),
-    _e("billy_side",     "hd_squad_sprites", [579, 366, 126, 152], [32, 48], "billy_normal"),
-    _e("billy_shoot_0",  "hd_squad_sprites", [865, 366, 134, 152], [32, 48], "billy_normal"),
-    _e("billy_shoot_1",  "hd_squad_sprites", [714, 366, 146, 152], [32, 48], "billy_normal"),
-    _e("billy_mud",      "hd_squad_sprites", [1019, 366, 104, 152], [32, 48], "billy_mud"),
+    # BILLY (Shotgun + Machete) — scale = 40.0 / H_ref, canvas 48x48, feet Y=46, torso X=24
+    _e("billy_down_0",   "hd_anim_squad_2", [ 14,  18,  87, 124], [48, 48], "billy_normal", sgroup="billy", target_h=40.0, is_ref=True),
+    _e("billy_down_1",   "hd_anim_squad_2", [102,  18,  94, 124], [48, 48], "billy_normal", sgroup="billy", target_h=40.0),
+    _e("billy_side",     "hd_anim_squad_2", [200,  18,  90, 124], [48, 48], "billy_normal", sgroup="billy", target_h=40.0),
+    _e("billy_side_1",   "hd_anim_squad_2", [296,  18,  87, 124], [48, 48], "billy_normal", sgroup="billy", target_h=40.0),
+    _e("billy_up_0",     "hd_anim_squad_2", [396,  18,  82, 124], [48, 48], "billy_normal", sgroup="billy", target_h=40.0),
+    _e("billy_up_1",     "hd_anim_squad_2", [478,  18,  97, 124], [48, 48], "billy_normal", sgroup="billy", target_h=40.0),
+    _e("billy_shoot_0",  "hd_anim_squad_2", [603,  20,  99, 122], [48, 48], "billy_normal", sgroup="billy", target_h=40.0),
+    _e("billy_shoot_1",  "hd_anim_squad_2", [716,  20, 128, 122], [48, 48], "billy_normal", sgroup="billy", target_h=40.0),
+    _e("billy_mach_0",   "hd_anim_squad_2", [124, 162, 109, 120], [48, 48], "billy_normal", sgroup="billy", target_h=40.0),
     _e("billy_port",     "hd_portraits_cutscenes", [388,  42, 185, 183], [32, 32], "port_billy", opaque=True),
     _e("billy_port_mud", "hd_portraits_cutscenes", [388, 250, 185, 183], [32, 32], "port_mud",   opaque=True),
 
-    # DILLON (Dual MP5)
-    _e("dillon_down_0",   "hd_squad_sprites", [  6, 538,  98, 154], [32, 48], "dillon_normal"),
-    _e("dillon_down_1",   "hd_squad_sprites", [199, 538, 100, 154], [32, 48], "dillon_normal"),
-    _e("dillon_up_0",     "hd_squad_sprites", [401, 538,  86, 154], [32, 48], "dillon_normal"),
-    _e("dillon_up_1",     "hd_squad_sprites", [494, 538,  76, 154], [32, 48], "dillon_normal"),
-    _e("dillon_side",     "hd_squad_sprites", [587, 538, 100, 154], [32, 48], "dillon_normal"),
-    _e("dillon_shoot_0",  "hd_squad_sprites", [701, 538, 170, 154], [32, 48], "dillon_normal"),
-    _e("dillon_shoot_1",  "hd_squad_sprites", [879, 558, 116, 134], [32, 48], "dillon_normal"),
-    _e("dillon_mud",      "hd_squad_sprites", [1019, 538, 107, 154], [32, 48], "dillon_mud"),
-    _e("dillon_port",     "hd_portraits_cutscenes", [580,  42, 184, 183], [32, 32], "port_dillon", opaque=True),
-    _e("dillon_port_mud", "hd_portraits_cutscenes", [580, 250, 184, 183], [32, 32], "port_mud",    opaque=True),
+    # DILLON (Dual MP5) — scale = 40.0 / H_ref, canvas 48x48, feet Y=46, torso X=24
+    _e("dillon_down_0",  "hd_anim_squad_2", [ 14, 307,  82, 124], [48, 48], "dillon_normal", sgroup="dillon", target_h=40.0, is_ref=True),
+    _e("dillon_down_1",  "hd_anim_squad_2", [105, 307,  88, 124], [48, 48], "dillon_normal", sgroup="dillon", target_h=40.0),
+    _e("dillon_up_0",    "hd_anim_squad_2", [209, 307,  74, 124], [48, 48], "dillon_normal", sgroup="dillon", target_h=40.0),
+    _e("dillon_up_1",    "hd_anim_squad_2", [303, 307,  72, 124], [48, 48], "dillon_normal", sgroup="dillon", target_h=40.0),
+    _e("dillon_side",    "hd_anim_squad_2", [380, 307,  91, 124], [48, 48], "dillon_normal", sgroup="dillon", target_h=40.0),
+    _e("dillon_side_1",  "hd_anim_squad_2", [491, 307,  90, 124], [48, 48], "dillon_normal", sgroup="dillon", target_h=40.0),
+    _e("dillon_shoot_0", "hd_anim_squad_2", [604, 306, 122, 125], [48, 48], "dillon_normal", sgroup="dillon", target_h=40.0),
+    _e("dillon_shoot_1", "hd_anim_squad_2", [735, 306, 121, 125], [48, 48], "dillon_normal", sgroup="dillon", target_h=40.0),
+    _e("dillon_port",    "hd_portraits_cutscenes", [580,  42, 184, 183], [32, 32], "port_dillon", opaque=True),
+    _e("dillon_port_mud","hd_portraits_cutscenes", [580, 250, 184, 183], [32, 32], "port_mud",    opaque=True),
 
-    # ANNA (Carbine + Flare)
-    _e("anna_down_0",   "hd_squad_sprites", [ 13, 710,  83, 152], [32, 48], "anna_normal"),
-    _e("anna_down_1",   "hd_squad_sprites", [210, 710,  82, 152], [32, 48], "anna_normal"),
-    _e("anna_up_0",     "hd_squad_sprites", [404, 710,  68, 152], [32, 48], "anna_normal"),
-    _e("anna_up_1",     "hd_squad_sprites", [486, 710,  78, 152], [32, 48], "anna_normal"),
-    _e("anna_side",     "hd_squad_sprites", [587, 710, 102, 152], [32, 48], "anna_normal"),
-    _e("anna_shoot_0",  "hd_squad_sprites", [700, 710, 152, 152], [32, 48], "anna_normal"),
-    _e("anna_shoot_1",  "hd_squad_sprites", [858, 708, 150, 154], [32, 48], "anna_normal"),
-    _e("anna_mud",      "hd_squad_sprites", [1021, 710, 92, 152], [32, 48], "anna_mud"),
-    _e("anna_port",     "hd_portraits_cutscenes", [770,  41, 184, 184], [32, 32], "port_anna", opaque=True),
-    _e("anna_port_mud", "hd_portraits_cutscenes", [770, 250, 184, 183], [32, 32], "port_mud",  opaque=True),
-    _e("pred_port",     "hd_portraits_cutscenes", [960,  41, 184, 184], [32, 32], "predator",  opaque=True),
+    # ANNA (Carbine + Flare) — scale = 40.0 / H_ref, canvas 48x48, feet Y=46, torso X=24
+    _e("anna_down_0",    "hd_anim_squad_2", [ 13, 595,  81, 123], [48, 48], "anna_normal", sgroup="anna", target_h=40.0, is_ref=True),
+    _e("anna_down_1",    "hd_anim_squad_2", [103, 595,  88, 123], [48, 48], "anna_normal", sgroup="anna", target_h=40.0),
+    _e("anna_up_0",      "hd_anim_squad_2", [211, 595,  71, 123], [48, 48], "anna_normal", sgroup="anna", target_h=40.0),
+    _e("anna_up_1",      "hd_anim_squad_2", [292, 595,  88, 123], [48, 48], "anna_normal", sgroup="anna", target_h=40.0),
+    _e("anna_side",      "hd_anim_squad_2", [391, 595,  80, 123], [48, 48], "anna_normal", sgroup="anna", target_h=40.0),
+    _e("anna_side_1",    "hd_anim_squad_2", [478, 595,  91, 123], [48, 48], "anna_normal", sgroup="anna", target_h=40.0),
+    _e("anna_shoot_0",   "hd_anim_squad_2", [609, 600,  86, 118], [48, 48], "anna_normal", sgroup="anna", target_h=40.0),
+    _e("anna_shoot_1",   "hd_anim_squad_2", [719, 600, 117, 118], [48, 48], "anna_normal", sgroup="anna", target_h=40.0),
+    _e("anna_port",      "hd_portraits_cutscenes", [770,  41, 184, 184], [32, 32], "port_anna", opaque=True),
+    _e("anna_port_mud",  "hd_portraits_cutscenes", [770, 250, 184, 183], [32, 32], "port_mud",  opaque=True),
+    _e("pred_port",      "hd_portraits_cutscenes", [960,  41, 184, 184], [32, 32], "predator",  opaque=True),
 ]
 
-# 2. Enemies (32x48), Hounds (48x32), Predators (32x48), Elder Boss (64x64) & 6-Frame Explosions (hd_enemies_boss)
+# 2. Vietnam Guerrillas (48x48), Hounds (48x32), Predators (48x48), Elder Boss (64x64) & Explosions
 ENEMY_ENTRIES: List[Dict[str, object]] = [
-    _e("guerrilla_0",     "hd_enemies_boss", [  6,  22,  72, 110], [32, 48], "guerrilla"),
-    _e("guerrilla_1",     "hd_enemies_boss", [144,  22,  74, 110], [32, 48], "guerrilla"),
-    _e("guerrilla_2",     "hd_enemies_boss", [275,  22,  85, 110], [32, 48], "guerrilla"),
-    _e("guerrilla_shoot", "hd_enemies_boss", [424,  22, 102, 110], [32, 48], "guerrilla"),
-    _e("guerrilla_hit",   "hd_enemies_boss", [499,  26,  74, 106], [32, 48], "guerrilla"),
+    # Non-la Vietnam Guerrillas (hd_anim_vietnam_waves) — scale = 40.0 / H_ref, 48x48, feet Y=46
+    _e("guerrilla_0",     "hd_anim_vietnam_waves", [ 27,  82,  80, 109], [48, 48], "guerrilla", sgroup="nonla", target_h=40.0, is_ref=True),
+    _e("guerrilla_1",     "hd_anim_vietnam_waves", [118,  82,  62, 109], [48, 48], "guerrilla", sgroup="nonla", target_h=40.0),
+    _e("guerrilla_2",     "hd_anim_vietnam_waves", [183,  82,  78, 109], [48, 48], "guerrilla", sgroup="nonla", target_h=40.0),
+    _e("guerrilla_shoot", "hd_anim_vietnam_waves", [687,  80,  97, 111], [48, 48], "guerrilla", sgroup="nonla", target_h=40.0),
+    _e("guerrilla_hit",   "hd_anim_vietnam_waves", [1009, 77, 110, 112], [48, 48], "guerrilla", sgroup="nonla", target_h=40.0),
 
-    _e("hound_0",         "hd_enemies_boss", [582,  34, 138,  98], [48, 32], "hound"),
-    _e("hound_1",         "hd_enemies_boss", [723,  33, 137,  99], [48, 32], "hound"),
-    _e("hound_2",         "hd_enemies_boss", [862,  33, 145,  92], [48, 32], "hound"),
-    _e("hound_3",         "hd_enemies_boss", [1010, 33, 136, 100], [48, 32], "hound"),
+    # Hounds (hd_enemies_boss) — scale = 26.0 / H_ref, 48x32, feet Y=30
+    _e("hound_0",         "hd_enemies_boss", [582,  34, 138,  98], [48, 32], "hound", sgroup="hound", target_h=26.0, is_ref=True, foot_y=30),
+    _e("hound_1",         "hd_enemies_boss", [723,  33, 137,  99], [48, 32], "hound", sgroup="hound", target_h=26.0, foot_y=30),
+    _e("hound_2",         "hd_enemies_boss", [862,  33, 145,  92], [48, 32], "hound", sgroup="hound", target_h=26.0, foot_y=30),
+    _e("hound_3",         "hd_enemies_boss", [1010, 33, 136, 100], [48, 32], "hound", sgroup="hound", target_h=26.0, foot_y=30),
 
-    _e("predator_0",      "hd_enemies_boss", [  6, 160,  98, 182], [32, 48], "predator"),
-    _e("predator_1",      "hd_enemies_boss", [112, 160,  95, 182], [32, 48], "predator"),
-    _e("predator_side",   "hd_enemies_boss", [216, 160,  97, 182], [32, 48], "predator"),
-    _e("predator_shoot0", "hd_enemies_boss", [321, 160,  98, 182], [32, 48], "predator"),
-    _e("predator_shoot1", "hd_enemies_boss", [424, 160, 185, 182], [32, 48], "predator"),
-    _e("predator_disc",   "hd_enemies_boss", [611, 166, 142, 176], [32, 48], "predator"),
-    _e("predator_cloak0", "hd_enemies_boss", [814, 160,  99, 182], [32, 48], "predator_cloak"),
-    _e("predator_cloak1", "hd_enemies_boss", [919, 160, 102, 182], [32, 48], "predator_cloak"),
-    _e("predator_hit",    "hd_enemies_boss", [1015, 171, 129, 172], [32, 48], "predator"),
+    # Predators (hd_anim_predators) — scale = 44.0 / H_ref, 48x48, feet Y=46
+    _e("predator_0",      "hd_anim_predators", [ 17,  39, 101, 154], [48, 48], "predator", sgroup="predator", target_h=44.0, is_ref=True),
+    _e("predator_1",      "hd_anim_predators", [133,  39,  92, 154], [48, 48], "predator", sgroup="predator", target_h=44.0),
+    _e("predator_side",   "hd_anim_predators", [239,  45, 105, 148], [48, 48], "predator", sgroup="predator", target_h=44.0),
+    _e("predator_stand1", "hd_anim_predators", [ 19, 221, 100, 125], [48, 48], "predator", sgroup="pred_act", target_h=44.0, is_ref=True),
+    _e("predator_shoot0", "hd_anim_predators", [523, 221, 100, 125], [48, 48], "predator", sgroup="pred_act", target_h=44.0),
+    _e("predator_shoot1", "hd_anim_predators", [733, 221, 148, 125], [48, 48], "predator", sgroup="pred_act", target_h=44.0),
+    _e("predator_disc",   "hd_anim_predators", [283, 370, 176, 124], [48, 48], "predator", sgroup="pred_act", target_h=44.0),
+    _e("predator_cloak0", "hd_enemies_boss",   [814, 160,  99, 182], [48, 48], "predator_cloak", sgroup="pred_clk", target_h=44.0, is_ref=True),
+    _e("predator_cloak1", "hd_enemies_boss",   [919, 160, 102, 182], [48, 48], "predator_cloak", sgroup="pred_clk", target_h=44.0),
+    _e("predator_hit",    "hd_anim_predators", [410, 526, 102, 137], [48, 48], "predator", sgroup="pred_act", target_h=44.0),
 
-    _e("elder_p1_0",      "hd_enemies_boss", [ 21, 357, 234, 358], [64, 64], "elder_p1"),
-    _e("elder_p1_1",      "hd_enemies_boss", [304, 359, 272, 356], [64, 64], "elder_p1"),
-    _e("elder_p2_0",      "hd_enemies_boss", [575, 366, 280, 348], [64, 64], "elder_p2"),
-    _e("elder_p2_1",      "hd_enemies_boss", [885, 354, 255, 190], [64, 64], "elder_p2"),
-    _e("elder_crushed",   "hd_enemies_boss", [871, 549, 277, 172], [64, 48], "elder_p2"),
+    # Elder Boss (hd_enemies_boss) — scale = 58.0 / H_ref, 64x64, feet Y=62
+    _e("elder_p1_0",      "hd_enemies_boss", [ 21, 357, 234, 358], [64, 64], "elder_p1", sgroup="elder", target_h=58.0, is_ref=True, foot_y=62),
+    _e("elder_p1_1",      "hd_enemies_boss", [304, 359, 272, 356], [64, 64], "elder_p1", sgroup="elder", target_h=58.0, foot_y=62),
+    _e("elder_p2_0",      "hd_enemies_boss", [575, 366, 280, 348], [64, 64], "elder_p2", sgroup="elder", target_h=58.0, foot_y=62),
+    _e("elder_p2_1",      "hd_enemies_boss", [885, 354, 255, 190], [64, 64], "elder_p2", sgroup="elder", target_h=58.0, foot_y=62),
+    _e("elder_crushed",   "hd_enemies_boss", [871, 549, 277, 172], [64, 48], "elder_p2", sgroup="elder", target_h=58.0, foot_y=46),
 
     _e("fx_expl_0",       "hd_enemies_boss", [ 31, 754,  85,  83], [32, 32], "fx_explosion"),
     _e("fx_expl_1",       "hd_enemies_boss", [167, 744,  99, 100], [32, 32], "fx_explosion"),
@@ -148,13 +158,12 @@ WORLD_PALM_BRIDGE_ENTRIES: List[Dict[str, object]] = [
     _e("ruin_mayan_1",    "hd_palms_jungle_props", [392, 747, 235, 107], [64, 32], "ruin_stone"),
     _e("prop_hollow_log", "hd_palms_jungle_props", [642, 741, 230, 110], [64, 32], "palm_dmg"),
 
-    # Mandatory Bridges & Abyssal Spire (hd_cliffs_ravine_bridges)
     _e("bridge_susp_ov",  "hd_cliffs_ravine_bridges", [ 28, 605, 347, 231], [96, 64], "cliff_bridge", multi_pal=True),
     _e("bridge_trunk_ov", "hd_cliffs_ravine_bridges", [402, 605, 261, 231], [96, 64], "cliff_bridge", multi_pal=True),
     _e("ravine_spire",    "hd_cliffs_ravine_bridges", [1008, 347, 116, 172], [32, 48], "cliff_rock", dither_holes=True),
 ]
 
-# 4. Destructible Structures, Rare Capsules & Composite Weapons (hd_destructible_props_loot)
+# 4. Destructible Structures, Rare Capsules & Clean Matted Dog-Tags / Projectiles
 DESTRUCT_AND_WEAPON_ENTRIES: List[Dict[str, object]] = [
     _e("prop_crate_0",    "hd_destructible_props_loot", [ 35, 113, 160, 171], [32, 32], "prop_wood"),
     _e("prop_chest_0",    "hd_destructible_props_loot", [225, 115, 174, 168], [32, 32], "prop_metal"),
@@ -171,7 +180,8 @@ DESTRUCT_AND_WEAPON_ENTRIES: List[Dict[str, object]] = [
     _e("loot_cap_gold",   "hd_destructible_props_loot", [ 32, 641, 106, 160], [16, 32], "loot_gold"),
     _e("loot_cap_med",    "hd_destructible_props_loot", [148, 646, 112, 151], [16, 32], "loot_green"),
     _e("loot_cap_tag",    "hd_destructible_props_loot", [269, 647, 109, 150], [16, 32], "loot_gold"),
-    _e("fx_dogtag",       "hd_destructible_props_loot", [286, 682,  76,  86], [16, 16], "loot_gold"),
+    # Clean #FF00FF-keyed Dog-Tag from hd_dogtags_megashots (eliminates unmatted beige square!)
+    _e("fx_dogtag",       "hd_dogtags_megashots",       [ 52,  54,  76, 184], [16, 16], "prop_metal"),
 
     _e("fx_tracer_1",     "hd_destructible_props_loot", [492, 668, 105, 104], [16, 16], "fx_weapons"),
     _e("fx_tracer_2",     "hd_destructible_props_loot", [580, 679, 109, 102], [16, 16], "fx_weapons"),
@@ -183,16 +193,20 @@ DESTRUCT_AND_WEAPON_ENTRIES: List[Dict[str, object]] = [
     _e("fx_plasma_1",     "hd_destructible_props_loot", [385, 723,  88,  74], [16, 16], "fx_plasma"),
 ]
 
-# 5. 12 Clean Medallions (48x48), Trophies, 4-Frame Roulette (64x64), HUD Widgets & Huey Extraction (96x64)
+# 5. 12 Medallions (48x48 + 32x32), Trophies, Roulette (64x64), HUD Weapon Icons & Huey (96x64)
 BONUS_HUD_HELI_ENTRIES: List[Dict[str, object]] = [
     *[
         _e(f"upg_icon_{r * 4 + c}", "hd_bonus_icons_clean",
            [12 + c * 288, 13 + r * 287, 264, 263], [48, 48], f"medallion_{r * 4 + c}")
         for r in range(3) for c in range(4)
     ],
-    _e("prop_auto_mine",  "hd_bonus_icons_clean", [355, 665, 156, 136], [16, 16], "medallion_9"),
+    *[
+        _e(f"upg_sm_{r * 4 + c}", "hd_bonus_icons_clean",
+           [12 + c * 288, 13 + r * 287, 264, 263], [32, 32], f"medallion_{r * 4 + c}")
+        for r in range(3) for c in range(4)
+    ],
+    _e("prop_auto_mine",  "hd_bonus_icons_clean", [362, 704, 144,  92], [16, 16], "medallion_9"),
 
-    # Predator Hunt Trophies & 4-Frame Hollow Roulette Frame
     _e("trophy_shard",    "hd_predator_trophies_roulette", [ 97, 108, 148, 163], [16, 16], "loot_green"),
     _e("trophy_core",     "hd_predator_trophies_roulette", [281, 110, 178, 160], [16, 16], "loot_green"),
     _e("trophy_mask",     "hd_predator_trophies_roulette", [486,  96, 181, 188], [32, 32], "predator"),
@@ -204,12 +218,11 @@ BONUS_HUD_HELI_ENTRIES: List[Dict[str, object]] = [
     _e("roul_frame_2",    "hd_predator_trophies_roulette", [582, 325, 262, 262], [64, 64], "roul_gold"),
     _e("roul_frame_3",    "hd_predator_trophies_roulette", [856, 329, 258, 255], [64, 64], "roul_gold"),
 
-    # Tactical HUD Squad Badges & 8-Direction Colored Radar Arrows (hd_tactical_hud)
-    _e("hud_badge_star",  "hd_tactical_hud", [690, 124, 78, 78], [16, 16], "roul_gold"),
-    _e("hud_badge_ok",    "hd_tactical_hud", [772, 124, 78, 78], [16, 16], "prop_veh"),
-    _e("hud_badge_mud",   "hd_tactical_hud", [854, 124, 78, 78], [16, 16], "dutch_mud"),
-    _e("hud_badge_hurt",  "hd_tactical_hud", [935, 121, 80, 84], [16, 16], "fx_laser"),
-    _e("hud_badge_ko",    "hd_tactical_hud", [1019, 124, 78, 78], [16, 16], "prop_wreck"),
+    # Clean 16x16 Visual HUD Active Weapon Icons (replaces debug string S1P0G0F0M0!)
+    _e("hud_wpn_salvo",   "hd_tactical_hud", [624, 620, 62, 68], [16, 16], "roul_gold"),
+    _e("hud_wpn_fire",    "hd_tactical_hud", [715, 614, 56, 74], [16, 16], "fx_explosion"),
+    _e("hud_wpn_pierce",  "hd_tactical_hud", [612, 712, 80, 48], [16, 16], "fx_weapons"),
+    _e("hud_wpn_gren",    "hd_tactical_hud", [715, 698, 56, 70], [16, 16], "prop_veh"),
 
     _e("hud_arr_n_gold",  "hd_tactical_hud", [925, 558,  72, 99], [16, 16], "hud_arr_warm"),
     _e("hud_arr_ne_gold", "hd_tactical_hud", [1000, 586, 65, 66], [16, 16], "hud_arr_warm"),
@@ -220,7 +233,6 @@ BONUS_HUD_HELI_ENTRIES: List[Dict[str, object]] = [
     _e("hud_arr_w_red",   "hd_tactical_hud", [821, 653, 105, 72], [16, 16], "hud_arr_warm"),
     _e("hud_arr_nw_red",  "hd_tactical_hud", [859, 587,  63, 65], [16, 16], "hud_arr_warm"),
 
-    # Animated Huey Extraction Sequence (hd_helicopter_extraction)
     _e("huey_fly",        "hd_helicopter_extraction", [  6,  12, 366, 293], [96, 64], "huey_body"),
     _e("huey_hover",      "hd_helicopter_extraction", [387,  48, 375, 294], [96, 64], "huey_body"),
     _e("huey_climb",      "hd_helicopter_extraction", [785,  41, 357, 287], [96, 64], "huey_body"),

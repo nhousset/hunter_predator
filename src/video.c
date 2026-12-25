@@ -27,8 +27,10 @@ static s16 g_bg_cached_col[NEO_BG_STRIP_COUNT], g_bg_cached_row[NEO_BG_STRIP_COU
 static u8  g_bg_strip_dirty[NEO_BG_STRIP_COUNT];
 static u8  g_bg_pos_dirty, g_bg_enabled, g_bg_hide_pending;
 
+#define HUD_MAX_STRIPS        44u
+
 static staged_strip_t g_staged_strips[NEO_MAX_ENTITY_STRIPS];
-static staged_strip_t g_hud_strips[24u];
+static staged_strip_t g_hud_strips[HUD_MAX_STRIPS];
 static u8             g_hud_count;
 static u8             g_scanline_counts[SCREEN_H];
 static u16            g_staged_count, g_prev_flushed_count;
@@ -39,7 +41,7 @@ static video_stats_t  g_stats;
 static volatile u8  g_vblank_flag = 0u;
 static volatile u32 g_vblank_counter = 0u;
 
-/* 6 SNK Arcade Shaded Metallic Vertical-Gradient FIX Palettes + 10 bright tactical palettes (0..15) */
+/* 15 SNK Shaded Metallic FIX Palettes (0..14) + Palette 15 = Tactical Dungeon Map (HUD_PAL_MAP) */
 static const u16 g_fix_palettes[16][16] = {
     { 0x8000u, 0x8000u, 0x8223u, 0x0FFFu, 0x0EEFu, 0x0CCDu, 0x09ABu, 0x0678u, 0x0FFFu,0x0CCDu,0x09ABu,0x0678u,0x0456u,0x0234u,0x0EEFu,0x0FFFu },
     { 0x8000u, 0x8000u, 0x8131u, 0x0DFFu, 0x08FAu, 0x04E6u, 0x02B4u, 0x0172u, 0x08FAu,0x04E6u,0x02B4u,0x0172u,0x0051u,0x0DFFu,0x08FAu,0x04E6u },
@@ -56,7 +58,7 @@ static const u16 g_fix_palettes[16][16] = {
     { 0x8000u, 0x8000u, 0x8113u, 0x0EFFu, 0x09BFu, 0x058Fu, 0x035Cu, 0x0138u, 0x09BFu,0x058Fu,0x035Cu,0x0138u,0x0025u,0x0EFFu,0x09BFu,0x058Fu },
     { 0x8000u, 0x8000u, 0x8221u, 0x0FFEu, 0x0DF9u, 0x0AD5u, 0x07A2u, 0x0471u, 0x0DF9u,0x0AD5u,0x07A2u,0x0471u,0x0240u,0x0FFEu,0x0DF9u,0x0AD5u },
     { 0x8000u, 0x8000u, 0x8122u, 0x0FFFu, 0x0FFFu, 0x0FFFu, 0x0FFFu, 0x0FFFu, 0x0FFFu,0x0FFFu,0x0FFFu,0x0FFFu,0x0FFFu,0x0FFFu,0x0FFFu,0x0FFFu },
-    { 0x8000u, 0x8000u, 0x8222u, 0x0FE8u, 0x0EC5u, 0x0CA3u, 0x0971u, 0x0640u, 0x0EC5u,0x0CA3u,0x0971u,0x0640u,0x0420u,0x0FE8u,0x0EC5u,0x0CA3u },
+    { 0x8000u, 0x8000u, 0x8010u, 0xC131u, 0x0252u, 0x8332u, 0x0554u, 0x0776u, 0x0F22u,0x0911u,0x04F5u,0x0FE3u,0x8321u,0x0279u,0x05FFu,0x0FFFu },
 };
 
 void rom_callback_VBlank(void) { g_vblank_flag = 1u; g_vblank_counter++; }
@@ -104,15 +106,16 @@ static void load_all_palettes_vblank(void) {
     }
     for (p = 0u; p < CROM_PALETTE_COUNT; p++) {
         u16 base = (u16)(g_crom_palettes[p].slot << 4);
-        for (c = 0u; c < 16u; c++) MMAP_PALBANK1[base + c] = g_crom_palettes[p].colors[c];
+        MMAP_PALBANK1[base] = 0x8000u;
+        for (c = 1u; c < 16u; c++) MMAP_PALBANK1[base + c] = g_crom_palettes[p].colors[c];
     }
+    /* Slot 14 = Silhouette-clean Hit-Flash (index 0 strictly transparent 0x8000, index 1 dark outline!) */
     MMAP_PALBANK1[(14u << 4)] = 0x8000u;
+    MMAP_PALBANK1[(14u << 4) + 1u] = 0x8111u;
     MMAP_PALBANK1[(34u << 4)] = 0x8000u;
-    for (c = 1u; c < 16u; c++) {
-        MMAP_PALBANK1[(14u << 4) + c] = 0x7FFFu;
-        MMAP_PALBANK1[(34u << 4) + c] = (c < 4u) ? 0x0FA5u : 0x7FFFu;
-    }
-    MMAP_PALBANK1[0x0FFFu] = 0xE121u; /* Solid #1E2B18 deep jungle underbrush (0 sprites) */
+    for (c = 2u; c < 16u; c++) MMAP_PALBANK1[(14u << 4) + c] = 0x7FFFu;
+    for (c = 1u; c < 16u; c++) MMAP_PALBANK1[(34u << 4) + c] = (c < 4u) ? 0x0FA5u : 0x7FFFu;
+    MMAP_PALBANK1[0x0FFFu] = 0xE121u; /* Solid #1A2615 deep jungle underbrush backdrop */
 }
 
 void video_invalidate_bg_cache(void) {
@@ -178,7 +181,7 @@ u8 video_draw_asset_ex(u16 asset_id, s16 sx, s16 sy, u8 pal_override, u8 hflip) 
         sy + (s16)asset->logical_h <= 0 || sy >= SCREEN_H) {
         return 0u;
     }
-    if ((u16)(g_staged_count + strips) > (NEO_MAX_ENTITY_STRIPS - 24u)) {
+    if ((u16)(g_staged_count + strips) > (NEO_MAX_ENTITY_STRIPS - HUD_MAX_STRIPS)) {
         g_stats.budget_clamped = 1u;
         return 0u;
     }
@@ -219,7 +222,7 @@ u8 video_draw_hud_asset(u16 asset_id, s16 sx, s16 sy, u8 pal_override, u8 hflip)
     asset = &g_crom_assets[asset_id];
     strips = asset->hw_strips;
     tall = asset->hw_tiles_tall;
-    if (strips == 0u || tall == 0u || (u8)(g_hud_count + strips) > 24u) return 0u;
+    if (strips == 0u || tall == 0u || (u8)(g_hud_count + strips) > HUD_MAX_STRIPS) return 0u;
     for (s = 0u; s < strips; s++) {
         staged_strip_t *dst = &g_hud_strips[g_hud_count++];
         dst->asset_id = asset_id;

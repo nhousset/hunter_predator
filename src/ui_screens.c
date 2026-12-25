@@ -229,7 +229,7 @@ u8 ui_screens_update_and_render(const arcade_input_t *in) {
         }
     } else if (g_scr == SCR_SELECT_COMMANDO) {
         static const u8 k_hero_map[4] = { HERO_BLAIN, HERO_DUTCH, HERO_DILLON, HERO_BILLY };
-        static const u8 k_diff_map[4] = { DIFF_RECRUIT, DIFF_COMMANDO, DIFF_COMMANDO, DIFF_PREDATOR };
+        static const u8 k_diff_map[4] = { DIFF_RECRUIT, DIFF_COMMANDO, DIFF_PREDATOR, DIFF_EXTREME };
         static const u8 k_hostages[4] = { 3u, 5u, 7u, 9u };
         static const u8 k_pv[4]       = { 150u, 100u, 80u, 60u };
         u8 cx;

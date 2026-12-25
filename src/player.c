@@ -193,23 +193,19 @@ void player_update(const arcade_input_t *in) {
         g_player.cover_charge = 0u;
     }
 
-    terrain = map_sample_foot_terrain(g_player.px, (s16)(g_player.py + 8));
+    terrain = map_sample_foot_terrain(g_player.px, (s16)(g_player.py + 2));
     g_player.terrain_under_feet = terrain;
 
-    if (terrain == TILE_WATER && lv_boots < 3u) {
-        if (g_player.is_muddy != 0u) {
-            g_player.is_muddy = 0u;
-            g_player.mud_timer = 0u;
-            g_player.water_wash_tick = 0u;
-        }
+    if (terrain == TILE_WATER) {
+        g_player.is_muddy = 0u;
+        g_player.mud_timer = 0u;
+        g_player.water_wash_tick = 0u;
     } else {
         g_player.water_wash_tick = 0u;
         if (terrain == TILE_MUD) {
-            u16 max_mud = (u16)(180u + (u16)lv_armor * 30u);
-            if (max_mud > 330u) max_mud = 330u;
             if (g_player.is_muddy == 0u) sound_play_sfx(SND_SFX_MUD_SWITCH);
             g_player.is_muddy = 1u;
-            if (g_player.mud_timer < max_mud) g_player.mud_timer = max_mud;
+            g_player.mud_timer = 180u; /* Strictly 180 frames = 3.0s upon leaving puddle! */
             g_player.heat = 0u;
         } else if (g_player.is_muddy != 0u) {
             u8 dec = (g_player.shoot_anim_timer > 0u) ? 2u : 1u;
@@ -251,6 +247,7 @@ void player_add_dog_tag(void) {
     if (g_player.dog_tags < 9999u) g_player.dog_tags++;
     g_player.score += rpg_calc_score(25u, 1u, 0u);
     squad_add_overdrive(4u);
+    hunt_xp_grant_dogtag();
     rpg_on_dog_tags_gained(1u);
 }
 
@@ -277,35 +274,34 @@ u8 pl_mud_ambush_bonus(void) {
 void player_render(s16 cam_x, s16 cam_y) {
     const hero_def_t *def = squad_active_def();
     const squad_state_t *sq = squad_get();
-    s16 sx = (s16)(g_player.px - cam_x - 16);
-    s16 sy = (s16)(g_player.py - cam_y - 34);
+    /* Uniform 48x48 (3x3 tiles) canvas: torso centered at X=24, feet locked at Y=46! */
+    s16 sx = (s16)(g_player.px - cam_x - 24);
+    s16 sy = (s16)(g_player.py - cam_y - 46);
     u16 asset;
     u8 hflip = 0u, pal_override = 0u;
     u8 step = (u8)((g_player.anim_tick >> 3) & 3u);
 
     if (sq->alive_count == 0u) return;
 
-    /* 1. Render 32x32 HUD Portrait (clean or muddy) at top-left (2, 16) inside visible Y=2..29 HUD */
-    (void)video_draw_hud_asset((g_player.in_cover != 0u) ? def->spr_port_mud : def->spr_port, 2, 16, 0u, 0u);
+    /* 1. Render 32x32 HUD Portrait (clean or muddy) at top-left (4, 2) unobstructed by FIX */
+    (void)video_draw_hud_asset((g_player.in_cover != 0u) ? def->spr_port_mud : def->spr_port, 4, 2, 0u, 0u);
 
-    /* When commando has boarded the Huey rope ladder (Pose 3), hide ground sprite! */
     if (heli_extract_is_player_boarded() != 0u) return;
 
+    /* 2. Full Multi-Frame Run / Shoot / Machete / Roll Animation (continues animating in Mud!) */
     if (g_player.dash_timer > 0u) {
-        asset = CROM_ID_COMMANDO_ROLL;
+        asset = ((g_player.dash_timer & 4u) != 0u) ? CROM_ID_COMMANDO_ROLL_1 : CROM_ID_COMMANDO_ROLL;
         hflip = (u8)(g_player.dash_dx < 0);
-        pal_override = def->spr_down_0 < CROM_ASSET_COUNT ? g_crom_assets[def->spr_down_0].palette_slot : 0u;
-    } else if (g_player.is_muddy != 0u &&
-               (g_player.mud_timer > 45u || (g_player.mud_timer & 4u) == 0u)) {
-        asset = def->spr_mud;
-        hflip = (u8)(g_player.facing_dx < 0);
+        pal_override = (def->spr_down_0 < CROM_ASSET_COUNT) ? g_crom_assets[def->spr_down_0].palette_slot : 0u;
+    } else if (sq->active_idx == HERO_BILLY && sq->machete_cd > 8u) {
+        asset = CROM_ID_BILLY_MACH_0;
+        hflip = (u8)(g_player.shoot_dir_x < 0);
     } else if (g_player.shoot_anim_timer > 0u || sq->ovr_timer > 0u) {
-        /* Subtle 1px cannon recoil on shoot_alt */
         if ((g_player.shoot_alt & 1u) != 0u) sx = (s16)(sx - (s16)g_player.shoot_dir_x);
         asset = ((g_player.shoot_alt & 1u) != 0u) ? def->spr_shoot_1 : def->spr_shoot_0;
         hflip = (u8)(g_player.shoot_dir_x < 0);
     } else if (g_player.facing_dx != 0) {
-        asset = (g_player.is_moving != 0u && (step & 1u) != 0u) ? def->spr_down_1 : def->spr_side;
+        asset = (g_player.is_moving != 0u && (step & 1u) != 0u) ? def->spr_side_1 : def->spr_side;
         hflip = (u8)(g_player.facing_dx < 0);
     } else if (g_player.facing_dy < 0) {
         asset = (g_player.is_moving != 0u && (step & 1u) != 0u) ? def->spr_up_1 : def->spr_up_0;
@@ -315,9 +311,16 @@ void player_render(s16 cam_x, s16 cam_y) {
         hflip = (u8)(g_player.is_moving != 0u && step == 3u);
     }
 
-    if ((g_player.dash_timer > 0u && ((g_player.dash_timer & 2u) != 0u)) ||
-        (g_player.invuln_timer > 0u && ((g_player.invuln_timer & 2u) != 0u))) {
+    /* 3. Apply dedicated Mud Palette (blinks on final 45 frames) without freezing animation! */
+    if (g_player.is_muddy != 0u && (g_player.mud_timer > 45u || (g_player.mud_timer & 4u) == 0u)) {
+        pal_override = def->pal_mud;
+    }
+
+    /* 4. Crisp 2-frame silhouette hit-flash on damage (index 0 transparent, index 1 dark outline) */
+    if (g_player.invuln_timer >= 28u) {
         pal_override = PAL_HIT_FLASH_WHITE;
+    } else if (g_player.invuln_timer > 0u && ((g_player.invuln_timer & 4u) != 0u)) {
+        return;
     }
     (void)video_draw_asset_ex(asset, sx, sy, pal_override, hflip);
 }

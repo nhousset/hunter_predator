@@ -166,7 +166,7 @@ u8 destructibles_hit_bullet(s16 bx, s16 by, u8 dmg) {
         if (p->destroyed != 0u) continue;
         hw = k_prop_half[p->kind];
         if (iabs16((s16)(bx - p->wx)) <= hw && iabs16((s16)(by - p->wy)) <= hw) {
-            p->flash = 3u;
+            p->flash = 2u;
             if (p->hp > dmg) p->hp = (u8)(p->hp - dmg);
             else destroy_prop(p);
             return 1u;
@@ -189,7 +189,7 @@ void destructibles_blast_aoe(s16 cx, s16 cy, s16 radius_m, u8 dmg) {
     for (i = 0u; i < MAX_DESTRUCT_PROPS; i++) {
         destruct_prop_t *p = &g_props[i];
         if (p->destroyed == 0u && manhattan16((s16)(p->wx - cx), (s16)(p->wy - cy)) <= radius_m) {
-            if (p->hp > dmg) { p->hp = (u8)(p->hp - dmg); p->flash = 3u; }
+            if (p->hp > dmg) { p->hp = (u8)(p->hp - dmg); p->flash = 2u; }
             else destroy_prop(p);
         }
     }
@@ -276,7 +276,7 @@ void destructibles_render(s16 cam_x, s16 cam_y) {
                            ((tr->anim_timer > 12u) ? CROM_ID_TRAP_LOG_2 : CROM_ID_TRAP_LOG_3);
                 (void)video_draw_asset(lspr, (s16)(zx - 32), (s16)(zy - 16), 0u);
             } else if (tr->kind == TRAP_PUNJI_PIT) {
-                (void)video_draw_asset(CROM_ID_TRAP_PUNJI, (s16)(zx - 16), (s16)(zy - 16), PAL_HIT_FLASH_WHITE);
+                (void)video_draw_asset(CROM_ID_TRAP_PUNJI, (s16)(zx - 16), (s16)(zy - 16), 0u);
             }
             continue;
         }
@@ -292,16 +292,18 @@ void destructibles_render(s16 cam_x, s16 cam_y) {
         }
     }
 
-    /* Render 6-frame HD Fiery Explosions */
+    /* Render 6-frame HD Fiery Explosions + Expanding Shockwave Ring */
     for (i = 0u; i < MAX_ACTIVE_EXPLOSIONS; i++) {
         if (g_expls[i].active != 0u) {
-            u8 f = (g_expls[i].tick >= 15u) ? 5u :
-                   ((g_expls[i].tick >= 12u) ? 4u :
-                    ((g_expls[i].tick >= 9u) ? 3u :
-                     ((g_expls[i].tick >= 6u) ? 2u : ((g_expls[i].tick >= 3u) ? 1u : 0u))));
+            u8 tk = g_expls[i].tick;
+            u8 f = (tk >= 15u) ? 5u : ((tk >= 12u) ? 4u : ((tk >= 9u) ? 3u : ((tk >= 6u) ? 2u : ((tk >= 3u) ? 1u : 0u))));
+            if (tk >= 2u && tk < 8u) {
+                (void)video_draw_asset((tk < 5u) ? CROM_ID_SHOCKWAVE_0 : CROM_ID_SHOCKWAVE_1,
+                                       (s16)(g_expls[i].wx - cam_x - 16), (s16)(g_expls[i].wy - cam_y - 16), 0u);
+            }
             (void)video_draw_asset((u16)(CROM_ID_FX_EXPL_0 + f),
-                                   (s16)(g_expls[i].wx - cam_x - 16),
-                                   (s16)(g_expls[i].wy - cam_y - 16), 0u);
+                                   (s16)(g_expls[i].wx - cam_x - 24),
+                                   (s16)(g_expls[i].wy - cam_y - 24), 0u);
         }
     }
 }

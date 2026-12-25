@@ -36,11 +36,12 @@ typedef struct {
     u16         spr_up_0;
     u16         spr_up_1;
     u16         spr_side;
+    u16         spr_side_1;
     u16         spr_shoot_0;
     u16         spr_shoot_1;
-    u16         spr_mud;
     u16         spr_port;
     u16         spr_port_mud;
+    u8          pal_mud;
 } hero_def_t;
 
 typedef struct {

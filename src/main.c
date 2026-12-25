@@ -101,7 +101,7 @@ int main(void) {
     u8  sec_tick = 0u;
     u32 last_vb_sample;
 
-    bios_user_mode = 2u;
+    bios_user_mode = 1u;
     rng_seed(0x5A3Cu);
     sound_init();
     input_init();
@@ -128,32 +128,37 @@ int main(void) {
             u8 req = ui_screens_update_and_render(in);
             if (req == UI_REQ_NEW_RUN)        start_fresh_deployment();
             else if (req == UI_REQ_NEXT_LOOP) start_endless_next_loop();
-        } else if (scr == SCR_GAMEPLAY && ui_pause_is_open() != 0u) {
-            (void)ui_pause_update_and_render(in);
         } else {
-            arcade_input_t demo_in;
-            const arcade_input_t *act_in = in;
-            u8 aborted = 0u;
-
-            if (scr == SCR_ATTRACT_DEMO) {
-                aborted = ui_screens_tick_attract_demo(in, &demo_in);
-                act_in = &demo_in;
+            u8 paused_drawn = 0u;
+            u8 just_unpaused = 0u;
+            if (scr == SCR_GAMEPLAY && ui_pause_is_open() != 0u) {
+                if (ui_pause_update_and_render(in) != 0u) paused_drawn = 1u;
+                else just_unpaused = 1u;
             }
+            if (paused_drawn == 0u) {
+                arcade_input_t demo_in;
+                const arcade_input_t *act_in = in;
+                u8 aborted = 0u;
 
-            if (aborted == 0u) {
-                const player_t *pl;
-                const squad_state_t *sq = squad_get();
-                u8 phase = director_get_phase();
+                if (scr == SCR_ATTRACT_DEMO) {
+                    aborted = ui_screens_tick_attract_demo(in, &demo_in);
+                    act_in = &demo_in;
+                }
 
-                if (scr == SCR_GAMEPLAY && phase == DIR_PHASE_VICTORY) {
-                    ui_screens_on_loop_victory();
-                } else if (scr == SCR_GAMEPLAY && (sq->alive_count == 0u || phase == DIR_PHASE_FAILED)) {
-                    ui_screens_on_game_over();
-                } else if (scr == SCR_GAMEPLAY && hunt_xp_is_modal_active() == 0u &&
-                           (in->sys_pressed & SYS_BTN_START) != 0u) {
-                    ui_pause_open();
-                    (void)ui_pause_update_and_render(in);
-                } else {
+                if (aborted == 0u) {
+                    const player_t *pl;
+                    const squad_state_t *sq = squad_get();
+                    u8 phase = director_get_phase();
+
+                    if (scr == SCR_GAMEPLAY && phase == DIR_PHASE_VICTORY) {
+                        ui_screens_on_loop_victory();
+                    } else if (scr == SCR_GAMEPLAY && (sq->alive_count == 0u || phase == DIR_PHASE_FAILED)) {
+                        ui_screens_on_game_over();
+                    } else if (just_unpaused == 0u && scr == SCR_GAMEPLAY &&
+                               hunt_xp_is_modal_active() == 0u && (in->sys_pressed & SYS_BTN_START) != 0u) {
+                        ui_pause_open();
+                        (void)ui_pause_update_and_render(in);
+                    } else {
                     s16 rcam_x, rcam_y;
                     u8 modal = (scr == SCR_GAMEPLAY) ? hunt_xp_is_modal_active() : 0u;
                     if (scr == SCR_GAMEPLAY && (in->sys_pressed & SYS_BTN_SELECT) != 0u) {
@@ -165,45 +170,46 @@ int main(void) {
                         modal = hunt_xp_is_modal_active();
                     }
 
-                    if (modal == 0u && traps_consume_hitstop() == 0u) {
-                        player_update(act_in);
-                        palm_grid_update();
-                        destructibles_update();
-                        hostages_update();
-                        villagers_update();
-                        director_update(0u);
-                        enemies_update();
-                        weapons_update();
-                    }
+                        if (modal == 0u && just_unpaused == 0u && traps_consume_hitstop() == 0u) {
+                            player_update(act_in);
+                            palm_grid_update();
+                            destructibles_update();
+                            hostages_update();
+                            villagers_update();
+                            director_update(0u);
+                            enemies_update();
+                            weapons_update();
+                        }
 
-                    pl = player_get();
-                    sq = squad_get();
-                    compute_render_cam(pl, &rcam_x, &rcam_y);
+                        pl = player_get();
+                        sq = squad_get();
+                        compute_render_cam(pl, &rcam_x, &rcam_y);
 
-                    if (hunt_xp_get()->modal_mode != MODAL_CAPSULE_3) {
-                        video_set_thermal_flash(
-                            director_get_bg_pal_mode((u8)(sq->thermal_flash_timer > 0u)));
-                        video_scroll_bg(rcam_x, rcam_y);
+                        if (hunt_xp_get()->modal_mode != MODAL_CAPSULE_3) {
+                            video_set_thermal_flash(
+                                director_get_bg_pal_mode((u8)(sq->thermal_flash_timer > 0u)));
+                            video_scroll_bg(rcam_x, rcam_y);
 
-                        proc_map_render_landmarks(rcam_x, rcam_y);
-                        destructibles_render(rcam_x, rcam_y);
-                        hostages_render(rcam_x, rcam_y);
-                        villagers_render(rcam_x, rcam_y);
-                        weapons_render(rcam_x, rcam_y);
-                        enemies_render(rcam_x, rcam_y);
-                        player_render(rcam_x, rcam_y);
-                        palm_grid_render(rcam_x, rcam_y, pl->px, pl->py);
-                        director_render(rcam_x, rcam_y);
-                    }
+                            proc_map_render_landmarks(rcam_x, rcam_y);
+                            destructibles_render(rcam_x, rcam_y);
+                            hostages_render(rcam_x, rcam_y);
+                            villagers_render(rcam_x, rcam_y);
+                            weapons_render(rcam_x, rcam_y);
+                            enemies_render(rcam_x, rcam_y);
+                            player_render(rcam_x, rcam_y);
+                            palm_grid_render(rcam_x, rcam_y, pl->px, pl->py);
+                            director_render(rcam_x, rcam_y);
+                        }
 
-                    if (modal == 0u) {
-                        fix_hud_render_tactical_sprites(pl);
-                        fix_hud_update_gameplay(pl, video_get_stats(), fps_display);
-                    }
-                    ui_render_hunt_modal();
+                        if (modal == 0u) {
+                            fix_hud_render_tactical_sprites(pl);
+                            fix_hud_update_gameplay(pl, video_get_stats(), fps_display);
+                        }
+                        ui_render_hunt_modal();
 
-                    if (scr == SCR_ATTRACT_DEMO) {
-                        ui_screens_draw_attract_overlay();
+                        if (scr == SCR_ATTRACT_DEMO) {
+                            ui_screens_draw_attract_overlay();
+                        }
                     }
                 }
             }

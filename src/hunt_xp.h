@@ -62,6 +62,7 @@ void hunt_xp_spawn_trophy(u8 kind, s16 wx, s16 wy);
 void hunt_xp_spawn_golden_capsule(s16 wx, s16 wy);
 void hunt_xp_spawn_med_capsule(s16 wx, s16 wy);
 void hunt_xp_on_predator_killed(u8 is_elite, u8 is_boss, s16 wx, s16 wy);
+void hunt_xp_grant_dogtag(void);
 
 u8   hunt_xp_is_modal_active(void);
 u8   hunt_xp_update_modal(const arcade_input_t *in);

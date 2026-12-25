@@ -116,7 +116,8 @@ $(NORM_DIR)/manifest_sprites.json: tools/normalize_ai_sheet.py \
 	@mkdir -p $(NORM_DIR)
 	$(PYTHON) tools/normalize_ai_sheet.py \
 		--assets-dir assets_raw \
-		--out-dir $(NORM_DIR)
+		--out-dir $(NORM_DIR) \
+		--debug-strip $(BUILD_DIR)/debug_sprite_scale_strip.png
 
 $(SCREENS_STAMP): tools/build_screens_audio.py \
                   tools/build_adpcma_sfx.py \

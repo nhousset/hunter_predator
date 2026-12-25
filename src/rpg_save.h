@@ -17,6 +17,7 @@
 #define DIFF_RECRUIT            0u
 #define DIFF_COMMANDO           1u
 #define DIFF_PREDATOR           2u
+#define DIFF_EXTREME            3u
 
 /* 3 Branches x 3 Niveaux de Compétences Permanentes au QG */
 #define SKILL_MUD_SKIN          0u      /* Survie 1   : Peau de Boue (+3s durée boue) */

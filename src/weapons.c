@@ -381,7 +381,8 @@ void weapons_render(s16 cam_x, s16 cam_y) {
                        (((ang & 4u) != 0u) ? CROM_ID_ORB_KNIFE_1 : CROM_ID_ORB_KNIFE_0);
             (void)video_draw_asset(ospr, (s16)(ox - cam_x - 8), (s16)(oy - cam_y - 8), 0u);
             if ((video_get_stats()->vblank_frames & 7u) == 0u) {
-                (void)enemies_hit_point_ex(ox, oy, 14, 2u, 0u, (u8 *)0);
+                u8 dummy_hit = 0xFFu;
+                (void)enemies_hit_point_ex(ox, oy, 14, 2u, 0u, &dummy_hit);
             }
         }
     }

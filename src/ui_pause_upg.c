@@ -1,9 +1,10 @@
 /*
- * ui_pause_upg.c — Écran Pause AMELIORATIONS RECOLTEES (07_pause), Roulette & Largage 3 Médaillons
+ * ui_pause_upg.c — Pause Tactique START (Grande Carte Donjon 4096x2048 + Bonus + 07_pause) & Roulette
  * HUNTER PREDATOR — SNK Neo Geo CD / CDZ (4:3 Horizontal 320x224, 100% Français)
  */
 
 #include "ui_pause_upg.h"
+#include "proc_map.h"
 #include "hostages.h"
 #include "hunt_xp.h"
 #include "player.h"
@@ -13,14 +14,22 @@
 #include "sound.h"
 #include "crom_assets.h"
 
-static u8 g_pause_open;
-static u8 g_cursor_idx;
-static s8 g_p_dx, g_p_dy;
-static u8 g_modal_was_drawn;
+static u8  g_pause_open;
+static u8  g_pause_just_opened;
+static u8  g_view_mode;
+static u8  g_cursor_idx;
+static u16 g_pause_tick;
+static s8  g_p_dx, g_p_dy;
+static u8  g_modal_was_drawn;
+
+static const u8 k_map_y0[13] = { 0u, 11u, 21u, 32u, 43u, 53u, 64u, 75u, 85u, 96u, 107u, 117u, 128u };
 
 void ui_pause_init(void) {
     g_pause_open = 0u;
+    g_pause_just_opened = 0u;
+    g_view_mode = 0u;
     g_cursor_idx = 0u;
+    g_pause_tick = 0u;
     g_p_dx = 0;
     g_p_dy = 0;
     g_modal_was_drawn = 0u;
@@ -30,62 +39,180 @@ u8 ui_pause_is_open(void) { return g_pause_open; }
 
 void ui_pause_open(void) {
     g_pause_open = 1u;
+    g_pause_just_opened = 1u;
+    g_view_mode = 0u;
+    g_pause_tick = 0u;
     g_p_dx = 0;
     g_p_dy = 0;
     video_set_bg_enabled(0u);
-    fix_hud_clear();
+    fix_hud_force_full_clear();
     sound_push_overlay_bgm(BGM_PAUSE);
     sound_play_sfx(SND_SFX_UI_BLIP);
 }
 
-u8 ui_pause_update_and_render(const arcade_input_t *in) {
+static u8 wy_to_map_row(s16 wy) {
+    s16 r;
+    if (wy < 0) return 0u;
+    r = (s16)(((s32)wy * 3) >> 9);
+    return (r > 11) ? 11u : (u8)r;
+}
+
+static u8 wx_to_map_col(s16 wx) {
+    s16 c;
+    if (wx < 0) return 0u;
+    c = (s16)(wx >> 7);
+    return (c > 31) ? 31u : (u8)c;
+}
+
+static u8 sample_quad_walkable(u16 tx0, u16 tx1, u16 ty0, u16 ty1, u8 *io_has_pool) {
+    u16 ty, tx;
+    u8 walk = 0u;
+    for (ty = ty0; ty < ty1 && ty < WORLD_MAP_ROWS; ty++) {
+        for (tx = tx0; tx < tx1 && tx < WORLD_MAP_COLS; tx++) {
+            u8 a = g_metatile_attr[g_world_map[ty][tx]];
+            if (a != TILE_SOLID && a != TILE_RAVINE) walk++;
+            if (a == TILE_MUD || a == TILE_WATER) *io_has_pool = 1u;
+        }
+    }
+    return (u8)(walk >= 5u);
+}
+
+static void render_tactical_dungeon_map(const player_t *pl) {
+    const dungeon_info_t *di = proc_map_get_info();
+    u8 map_tiles[12][32];
+    u8 mr, mc, i;
+    u8 br_row = wy_to_map_row(di->bridge_y);
+    u8 locked = hostages_is_bridge_locked();
+
+    /* 1. Sample entire 4096x2048 (256x128) procedural topology into 32x12 S-ROM radar tiles */
+    for (mr = 0u; mr < 12u; mr++) {
+        u16 y0 = k_map_y0[mr], y2 = k_map_y0[mr + 1u];
+        u16 ym = (u16)((y0 + y2) >> 1);
+        for (mc = 0u; mc < 32u; mc++) {
+            if (mc == 16u) {
+                map_tiles[mr][mc] = (mr == br_row) ? (locked ? HUD_MAP_BR_LOCK : HUD_MAP_BR_OPEN) : HUD_MAP_ABYSS;
+            } else {
+                u16 x0 = (u16)((u16)mc << 3), xm = (u16)(x0 + 4u), x2 = (u16)(x0 + 8u);
+                u8 pool = 0u, q = 0u;
+                if (sample_quad_walkable(x0, xm, y0, ym, &pool) != 0u) q |= 1u;
+                if (sample_quad_walkable(xm, x2, y0, ym, &pool) != 0u) q |= 2u;
+                if (sample_quad_walkable(x0, xm, ym, y2, &pool) != 0u) q |= 4u;
+                if (sample_quad_walkable(xm, x2, ym, y2, &pool) != 0u) q |= 8u;
+                map_tiles[mr][mc] = (q == 15u && pool != 0u) ? HUD_MAP_POOL : (u8)(HUD_MAP_QUAD_BASE + q);
+            }
+        }
+    }
+
+    /* 2. Stamp Elder Predator Boss (Red Skull) & Helicopter LZ (Green [H]) */
+    map_tiles[wy_to_map_row(di->boss_y)][wx_to_map_col(di->boss_x)] = HUD_MAP_BOSS;
+    map_tiles[wy_to_map_row(di->heli_lz_y)][wx_to_map_col(di->heli_lz_x)] = HUD_MAP_LZ;
+
+    /* 3. Stamp ALL Remaining Captive Hostages as blinking Cyan POW Diamonds */
+    if ((g_pause_tick & 16u) < 13u) {
+        for (i = 0u; i < MAX_HOSTAGES; i++) {
+            s16 hx = 0, hy = 0;
+            if (hostages_get_caged_pos(i, &hx, &hy) != 0u) {
+                u8 hc = wx_to_map_col(hx), hr = wy_to_map_row(hy);
+                if (hc == 16u) hc = 15u;
+                if (map_tiles[hr][hc] == HUD_MAP_HOSTAGE) {
+                    if (hc > 1u && hc != 17u && map_tiles[hr][hc - 1u] != HUD_MAP_HOSTAGE) hc--;
+                    else if (hc < 30u && hc != 15u) hc++;
+                }
+                map_tiles[hr][hc] = HUD_MAP_HOSTAGE;
+            }
+        }
+    }
+
+    /* 4. Stamp Player Current Position as blinking White Tactical Crosshair */
+    if ((g_pause_tick & 8u) < 6u) {
+        u8 pc = wx_to_map_col(pl->px), pr = wy_to_map_row(pl->py);
+        if (pc != 16u || pr != br_row) map_tiles[pr][pc] = HUD_MAP_PLAYER;
+    }
+
+    /* 5. Commit 32x12 Map to FIX VRAM (tx=4..35, ty=6..17 => screen x=32..287, y=48..143) */
+    for (mr = 0u; mr < 12u; mr++) {
+        for (mc = 0u; mc < 32u; mc++) {
+            fix_hud_put_tile((u8)(4u + mc), (u8)(6u + mr), HUD_PAL_MAP, map_tiles[mr][mc]);
+        }
+    }
+}
+
+static void render_pause_map_and_upgrades(const hunt_state_t *ht, const hero_def_t *def, const player_t *pl) {
+    u8 obtained[UPG_COUNT];
+    u8 n_obt = 0u, sel_slot = 0u, start_slot = 0u, i;
+
+    for (i = 0u; i < 5u; i++) {
+        (void)video_draw_asset((u16)(CROM_ID_UI_PAUSE_MAP_0 + i), (s16)((u16)i << 6), 0, 0u);
+    }
+    (void)video_draw_asset(def->spr_port, 22, 12, 0u);
+
+    /* Header: PAUSE TACTIQUE, OTAGES : X/N, Pont Status & PLAQUES */
+    fix_hud_puts(10u, 2u, HUD_PAL_GOLD, "CARTE TACTIQUE DU DONJON");
+    fix_hud_puts(10u, 4u, HUD_PAL_CYAN, "OTAGES:");
+    fix_hud_put_tile(17u, 4u, HUD_PAL_CYAN, (u8)((u8)'0' + hostages_get_rescued()));
+    fix_hud_put_tile(18u, 4u, HUD_PAL_WHITE, (u8)'/');
+    fix_hud_put_tile(19u, 4u, HUD_PAL_GOLD, (u8)((u8)'0' + hostages_get_required()));
+    fix_hud_puts(21u, 4u, hostages_is_bridge_locked() ? HUD_PAL_RED : HUD_PAL_GREEN,
+                 hostages_is_bridge_locked() ? "PONT:FERMÉ" : "PONT:OUVERT");
+    fix_hud_put_u16(34u, 4u, HUD_PAL_GOLD, pl->dog_tags, 4u);
+
+    render_tactical_dungeon_map(pl);
+
+    /* Collect obtained medallions (LV.1..5) for the bottom steel rack */
+    for (i = 0u; i < UPG_COUNT; i++) {
+        if (ht->levels[i] > 0u) {
+            if (i == g_cursor_idx) sel_slot = n_obt;
+            obtained[n_obt++] = i;
+        }
+    }
+    if (n_obt > 0u && ht->levels[g_cursor_idx] == 0u) {
+        g_cursor_idx = obtained[0];
+        sel_slot = 0u;
+    }
+    if (n_obt > 7u && sel_slot >= 4u) {
+        start_slot = (u8)(sel_slot - 3u);
+        if ((u8)(start_slot + 7u) > n_obt) start_slot = (u8)(n_obt - 7u);
+    }
+
+    fix_hud_puts(3u, 19u, HUD_PAL_STEEL, "BONUS:");
+    fix_hud_put_u16(9u, 19u, HUD_PAL_GOLD, ht->active_upg_count, 2u);
+    fix_hud_puts(11u, 19u, HUD_PAL_WHITE, "/12 ");
+    fix_hud_puts(15u, 19u, HUD_PAL_GOLD, "                      ");
+    fix_hud_puts(15u, 19u, HUD_PAL_GOLD, hunt_xp_get_title(g_cursor_idx));
+
+    for (i = 0u; i < 7u; i++) {
+        u8 idx = (u8)(start_slot + i);
+        u8 tx = (u8)(3u + i * 5u);
+        if (idx < n_obt) {
+            u8 uid = obtained[idx];
+            u8 lv = ht->levels[uid];
+            u8 is_sel = (u8)(uid == g_cursor_idx);
+            (void)video_draw_asset((u16)(CROM_ID_UPG_SM_0 + uid), (s16)(24 + (s16)i * 40), 160, 0u);
+            fix_hud_puts(tx, 24u, is_sel ? HUD_PAL_GREEN : HUD_PAL_WHITE, is_sel ? ">LV" : " LV");
+            fix_hud_put_tile((u8)(tx + 3u), 24u, HUD_PAL_GOLD, (u8)((u8)'0' + lv));
+        } else {
+            fix_hud_puts(tx, 24u, HUD_PAL_DIM, " -- ");
+        }
+    }
+    fix_hud_puts_centered(26u, HUD_PAL_STEEL, "[START] REPRENDRE   [B] GRILLE 12 BONUS");
+}
+
+static void render_pause_full_grid(const hunt_state_t *ht, const hero_def_t *def, const player_t *pl) {
     static const s16 k_col_x[4] = { 32, 100, 168, 236 };
     static const s16 k_row_y[3] = { 58, 101, 145 };
     static const u8  k_fix_x[4] = {  3u, 12u, 20u, 29u };
     static const u8  k_fix_y[3] = { 11u, 17u, 22u };
-    const hunt_state_t *ht = hunt_xp_get();
-    const hero_def_t *def = squad_active_def();
-    const player_t *pl = player_get();
-    u8 i, r, c;
+    u8 i = 0u, r, c;
 
-    if ((in->sys_pressed & SYS_BTN_START) != 0u) {
-        g_pause_open = 0u;
-        sound_play_sfx(SND_SFX_UI_BLIP);
-        sound_pop_overlay_bgm();
-        fix_hud_init_gameplay();
-        return 0u;
+    for (c = 0u; c < 5u; c++) {
+        (void)video_draw_asset((u16)(CROM_ID_UI_PAUSE_0 + c), (s16)((u16)c << 6), 0, 0u);
     }
-
-    if (in->dx != 0 && in->dx != g_p_dx) {
-        g_cursor_idx = (in->dx > 0) ? ((g_cursor_idx + 1u >= UPG_COUNT) ? 0u : (u8)(g_cursor_idx + 1u))
-                                    : ((g_cursor_idx == 0u) ? (u8)(UPG_COUNT - 1u) : (u8)(g_cursor_idx - 1u));
-        sound_play_sfx(SND_SFX_UI_BLIP);
-    }
-    if (in->dy != 0 && in->dy != g_p_dy) {
-        u8 nxt = (in->dy > 0) ? (u8)(g_cursor_idx + 4u) : (u8)(g_cursor_idx + 8u);
-        if (nxt >= UPG_COUNT) nxt = (u8)(nxt - UPG_COUNT);
-        g_cursor_idx = nxt;
-        sound_play_sfx(SND_SFX_UI_BLIP);
-    }
-    g_p_dx = in->dx;
-    g_p_dy = in->dy;
-
-    /* 1. Draw full-screen 320x224 Multi-Palette hd_collected_upgrades panel */
-    for (i = 0u; i < 5u; i++) {
-        (void)video_draw_asset((u16)(CROM_ID_UI_PAUSE_0 + i), (s16)((u16)i << 6), 0, 0u);
-    }
-
-    /* 2. Active Commando Portrait inside top-left monitor + live PLAQUES count */
     (void)video_draw_asset(def->spr_port, 24, 15, 0u);
     fix_hud_put_u16(34u, 4u, HUD_PAL_GOLD, pl->dog_tags, 4u);
 
-    /* 3. Render 12 Upgrade Slots (4x3): clean 48x48 medallions + LV.1..5 & Stars! */
-    i = 0u;
     for (r = 0u; r < 3u; r++) {
         for (c = 0u; c < 4u; c++) {
-            u8 lv = ht->levels[i];
-            u8 tx = k_fix_x[c], ty = k_fix_y[r];
-            u8 is_sel = (u8)(i == g_cursor_idx);
+            u8 lv = ht->levels[i], tx = k_fix_x[c], ty = k_fix_y[r], is_sel = (u8)(i == g_cursor_idx);
             if (lv > 0u) {
                 u8 s;
                 (void)video_draw_asset((u16)(CROM_ID_UPG_ICON_0 + i), k_col_x[c], k_row_y[r], 0u);
@@ -100,12 +227,54 @@ u8 ui_pause_update_and_render(const arcade_input_t *in) {
             i++;
         }
     }
-
-    /* 4. Live X/12 Active Upgrades counter, Hostage Radar & Selected Medallion info */
     fix_hud_put_u16(3u, 25u, HUD_PAL_GOLD, ht->active_upg_count, 2u);
     fix_hud_puts(5u, 25u, HUD_PAL_WHITE, "/12");
-    fix_hud_puts(12u, 24u, HUD_PAL_GOLD, hunt_xp_get_title(g_cursor_idx));
-    hostages_render_radar(250, 174);
+    fix_hud_puts(10u, 24u, HUD_PAL_GOLD, hunt_xp_get_title(g_cursor_idx));
+    fix_hud_puts(10u, 26u, HUD_PAL_STEEL, "[B] CARTE   [START] JEU");
+}
+
+u8 ui_pause_update_and_render(const arcade_input_t *in) {
+    const hunt_state_t *ht = hunt_xp_get();
+    const hero_def_t *def = squad_active_def();
+    const player_t *pl = player_get();
+
+    g_pause_tick++;
+    if (g_pause_just_opened != 0u) {
+        g_pause_just_opened = 0u;
+    } else if ((in->sys_pressed & SYS_BTN_START) != 0u) {
+        g_pause_open = 0u;
+        sound_play_sfx(SND_SFX_UI_BLIP);
+        sound_pop_overlay_bgm();
+        fix_hud_force_full_clear();
+        fix_hud_init_gameplay();
+        return 0u;
+    } else if ((in->pressed & INPUT_BTN_B) != 0u) {
+        g_view_mode ^= 1u;
+        fix_hud_force_full_clear();
+        sound_play_sfx(SND_SFX_UI_BLIP);
+    }
+
+    if (in->dx != 0 && in->dx != g_p_dx) {
+        u8 step;
+        for (step = 0u; step < UPG_COUNT; step++) {
+            g_cursor_idx = (in->dx > 0)
+                ? ((g_cursor_idx + 1u >= UPG_COUNT) ? 0u : (u8)(g_cursor_idx + 1u))
+                : ((g_cursor_idx == 0u) ? (u8)(UPG_COUNT - 1u) : (u8)(g_cursor_idx - 1u));
+            if (g_view_mode != 0u || ht->levels[g_cursor_idx] > 0u) break;
+        }
+        sound_play_sfx(SND_SFX_UI_BLIP);
+    }
+    if (g_view_mode != 0u && in->dy != 0 && in->dy != g_p_dy) {
+        u8 nxt = (in->dy > 0) ? (u8)(g_cursor_idx + 4u) : (u8)(g_cursor_idx + 8u);
+        if (nxt >= UPG_COUNT) nxt = (u8)(nxt - UPG_COUNT);
+        g_cursor_idx = nxt;
+        sound_play_sfx(SND_SFX_UI_BLIP);
+    }
+    g_p_dx = in->dx;
+    g_p_dy = in->dy;
+
+    if (g_view_mode == 0u) render_pause_map_and_upgrades(ht, def, pl);
+    else                   render_pause_full_grid(ht, def, pl);
     return 1u;
 }
 
@@ -117,6 +286,7 @@ void ui_render_hunt_modal(void) {
         if (g_modal_was_drawn != 0u) {
             g_modal_was_drawn = 0u;
             video_set_bg_enabled(1u);
+            fix_hud_force_full_clear();
             fix_hud_init_gameplay();
         }
         return;
@@ -124,36 +294,26 @@ void ui_render_hunt_modal(void) {
 
     if (g_modal_was_drawn != ht->modal_mode) {
         g_modal_was_drawn = ht->modal_mode;
-        fix_hud_clear();
-        if (ht->modal_mode == MODAL_CAPSULE_3) {
-            video_set_bg_enabled(0u);
-        }
+        fix_hud_force_full_clear();
+        if (ht->modal_mode == MODAL_CAPSULE_3) video_set_bg_enabled(0u);
     }
 
     if (ht->modal_mode == MODAL_ROULETTE) {
-        /* 4-Frame Illuminated Roulette Frame (64x64) + Nested 48x48 Clean Medallion! */
         u8 landed = (u8)(ht->roul_timer >= 110u);
         u8 rf = landed ? (((ht->roul_timer & 4u) != 0u) ? 3u : 2u) : (u8)((ht->roul_timer >> 2) & 3u);
         u8 icon = landed ? ht->roul_winner : ht->roul_cur_icon;
 
-        /* Opaque black/steel box (28 cols: tx=6..33, ty=5..22) cleared BEFORE every text write */
         fix_hud_fill_rect(6u, 5u, 28u, 18u, HUD_PAL_STEEL, HUD_GLYPH_BLACK_BG);
         fix_hud_draw_box(5u, 5u, 30u, 18u, landed ? HUD_PAL_GOLD : HUD_PAL_STEEL);
-        fix_hud_puts(6u, 6u, HUD_PAL_GOLD, "                            ");
         fix_hud_puts_centered(6u, HUD_PAL_GOLD, "ROULETTE PALIER PREDATOR !");
-        fix_hud_puts(6u, 8u, HUD_PAL_RED, "                            ");
         fix_hud_puts(11u, 8u, HUD_PAL_RED, "MENACE :");
         for (i = 0u; i < 5u; i++) {
             fix_hud_put_tile((u8)(20u + i), 8u, (i < ht->threat_skulls) ? HUD_PAL_RED : HUD_PAL_DIM, HUD_GLYPH_SKULL);
         }
 
-        /* Draw 48x48 Medallion first, then 64x64 Hollow Illuminated Roulette Frame on top! */
         (void)video_draw_hud_asset((u16)(CROM_ID_UPG_ICON_0 + icon), 136, 84, 0u, 0u);
         (void)video_draw_hud_asset((u16)(CROM_ID_ROUL_FRAME_0 + rf), 128, 76, 0u, 0u);
 
-        fix_hud_puts(6u, 19u, HUD_PAL_WHITE, "                            ");
-        fix_hud_puts(6u, 20u, HUD_PAL_WHITE, "                            ");
-        fix_hud_puts(6u, 21u, HUD_PAL_WHITE, "                            ");
         fix_hud_puts_centered(19u, landed ? HUD_PAL_GREEN : HUD_PAL_WHITE, hunt_xp_get_title(icon));
         if (landed != 0u) {
             fix_hud_puts_centered(20u, HUD_PAL_GOLD, hunt_xp_get_desc(icon));
@@ -163,7 +323,6 @@ void ui_render_hunt_modal(void) {
             fix_hud_puts_centered(21u, HUD_PAL_STEEL, "TIRAGE EN COURS...");
         }
     } else if (ht->modal_mode == MODAL_CAPSULE_3) {
-        /* Rare Golden Capsule: Full-Screen 320x224 Multi-Palette LARGAGE TACTIQUE (3 Cards [A/B/C]) */
         static const s16 k_card_icon_x[3] = { 39, 136, 233 };
         static const u8  k_card_tx[3]     = {  3u, 15u, 27u };
         for (i = 0u; i < 5u; i++) {
@@ -175,10 +334,8 @@ void ui_render_hunt_modal(void) {
         for (i = 0u; i < 3u; i++) {
             u8 uid = ht->cap_choices[i];
             u8 next_lv = (u8)((ht->levels[uid] < UPG_MAX_LV) ? (ht->levels[uid] + 1u) : UPG_MAX_LV);
-            u8 sel = (u8)(i == ht->cap_sel);
-            u8 tx = k_card_tx[i];
+            u8 sel = (u8)(i == ht->cap_sel), tx = k_card_tx[i];
             (void)video_draw_asset((u16)(CROM_ID_UPG_ICON_0 + uid), k_card_icon_x[i], 90, 0u);
-            /* Short 10-char clipped title + target level inside each card */
             fix_hud_puts(tx, 18u, sel ? HUD_PAL_GREEN : HUD_PAL_GOLD, sel ? ">CHOIX<" : "       ");
             fix_hud_puts(tx, 19u, HUD_PAL_WHITE, "PASSER LV.");
             fix_hud_put_tile((u8)(tx + 10u), 19u, HUD_PAL_GOLD, (u8)((u8)'0' + next_lv));

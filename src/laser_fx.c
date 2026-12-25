@@ -61,14 +61,14 @@ void enemy_apply_damage_ex(u8 idx, u8 dmg, u8 is_reveal, u8 is_trap) {
             destructibles_spawn_explosion(ex, (s16)(ey - 10));
         }
 
-        /* Drop Predator Hunt Trophies (+50/+100/+120) or Minor Shard (+5) */
+        /* Drop Predator Hunt Trophies (+50/+100/+120) or Minor Shard + Dog-Tag! */
         if (is_pred != 0u) {
             hunt_xp_on_predator_killed(e->is_elite, 0u, ex, ey);
             weapons_drop_dog_tag(ex, ey, 8);
             if (e->is_elite != 0u) player_add_dog_tags_bulk(12u);
         } else {
             hunt_xp_spawn_trophy(TROPHY_SHARD, ex, ey);
-            if ((rng_u8() & 1u) == 0u) weapons_drop_dog_tag(ex, ey, -5);
+            weapons_drop_dog_tag(ex, ey, -5);
         }
 
         e->active = 0u;
@@ -118,24 +118,25 @@ u8 enemies_get_pos(u8 idx, s16 *out_x, s16 *out_y) {
 
 u8 enemies_hit_point_ex(s16 bx, s16 by, u8 hit_rad, u8 dmg, u8 is_reveal, u8 *io_last_hit_idx) {
     u8 i;
+    u8 last_hit = (io_last_hit_idx != (u8 *)0) ? *io_last_hit_idx : 0xFFu;
     s16 rx = (s16)hit_rad;
     s16 ry = (s16)(hit_rad + 6u);
 
-    if (*io_last_hit_idx != (u8)BOSS_TARGET_IDX &&
+    if (last_hit != (u8)BOSS_TARGET_IDX &&
         director_hit_boss_bullet(bx, by, dmg, is_reveal) != 0u) {
-        *io_last_hit_idx = (u8)BOSS_TARGET_IDX;
+        if (io_last_hit_idx != (u8 *)0) *io_last_hit_idx = (u8)BOSS_TARGET_IDX;
         return 1u;
     }
     for (i = 0u; i < MAX_ENEMIES; i++) {
         const enemy_slot_t *e = &g_enemy_pool[i];
-        if (e->active == 0u || i == *io_last_hit_idx) continue;
+        if (e->active == 0u || i == last_hit) continue;
         if (e->kind == ENEMY_PREDATOR_SCOUT && e->decloak_timer == 0u &&
             is_reveal == 0u && hunt_xp_get_level(UPG_RADAR) == 0u) {
             continue;
         }
         if (iabs16((s16)(bx - FP_TO_PX(e->x_fp))) <= rx &&
-            iabs16((s16)(by - (FP_TO_PX(e->y_fp) - 10))) <= ry) {
-            *io_last_hit_idx = i;
+            iabs16((s16)(by - (FP_TO_PX(e->y_fp) - 14))) <= ry) {
+            if (io_last_hit_idx != (u8 *)0) *io_last_hit_idx = i;
             enemy_apply_damage_ex(i, dmg, is_reveal, 0u);
             return 1u;
         }

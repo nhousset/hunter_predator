@@ -1,10 +1,5 @@
 #!/usr/bin/env python3
-"""render_previews.py — Hardware-Accurate LSPC2 Quantized Preview Renderer (HUNTER.SPR + HUNTER.FIX).
-
-Decodes compiled Neo Geo CD disc banks (HUNTER.SPR 4bpp tiles, HUNTER.FIX 8x8 shaded S-ROM, and
-RGB555+Dark palettes from crom_assets.c) to render 8 authentic 320x224 screenshots in build/preview_*.png,
-while asserting strict LSPC2 hardware budgets (< 380 sprites total, < 96 sprites/scanline).
-"""
+"""render_previews.py — Hardware-Accurate LSPC2 VRAM Dump Preview Renderer (HUNTER.SPR + HUNTER.FIX)."""
 
 from __future__ import annotations
 
@@ -20,12 +15,22 @@ SCREEN_W, SCREEN_H = 320, 224
 MAX_HW_SPRITES, MAX_SCANLINE_SPRITES = 379, 95
 
 FIX_PALETTES_NG: List[List[int]] = [
-    [0x8000, 0x8000, 0x8223, 0x0FFF, 0x0EEF, 0x0CCD, 0x09AB, 0x0678, 0, 0, 0, 0, 0, 0, 0, 0],
-    [0x8000, 0x8000, 0x8131, 0x0DFF, 0x08FA, 0x04E6, 0x02B4, 0x0172, 0, 0, 0, 0, 0, 0, 0, 0],
-    [0x8000, 0x8000, 0x8311, 0x0FFD, 0x0FA8, 0x0F53, 0x0C22, 0x0811, 0, 0, 0, 0, 0, 0, 0, 0],
-    [0x8000, 0x8000, 0x8320, 0x0FFE, 0x0FE9, 0x0FC4, 0x0D92, 0x0951, 0, 0, 0, 0, 0, 0, 0, 0],
-    [0x8000, 0x8000, 0x8123, 0x0EFF, 0x0BFD, 0x07CD, 0x049B, 0x0268, 0, 0, 0, 0, 0, 0, 0, 0],
-    [0x8000, 0x8000, 0x8111, 0x0BBB, 0x0999, 0x0777, 0x0555, 0x0333, 0, 0, 0, 0, 0, 0, 0, 0],
+    [0x8000, 0x8000, 0x8223, 0x0FFF, 0x0EEF, 0x0CCD, 0x09AB, 0x0678, 0x0FFF, 0x0CCD, 0x09AB, 0x0678, 0x0456, 0x0234, 0x0EEF, 0x0FFF],
+    [0x8000, 0x8000, 0x8131, 0x0DFF, 0x08FA, 0x04E6, 0x02B4, 0x0172, 0x08FA, 0x04E6, 0x02B4, 0x0172, 0x0051, 0x0DFF, 0x08FA, 0x04E6],
+    [0x8000, 0x8000, 0x8311, 0x0FFD, 0x0FA8, 0x0F53, 0x0C22, 0x0811, 0x0FA8, 0x0F53, 0x0C22, 0x0811, 0x0500, 0x0FFD, 0x0FA8, 0x0F53],
+    [0x8000, 0x8000, 0x8320, 0x0FFE, 0x0FE9, 0x0FC4, 0x0D92, 0x0951, 0x0FE9, 0x0FC4, 0x0D92, 0x0951, 0x0630, 0x0FFE, 0x0FE9, 0x0FC4],
+    [0x8000, 0x8000, 0x8123, 0x0EFF, 0x0BFD, 0x07CD, 0x049B, 0x0268, 0x0BFD, 0x07CD, 0x049B, 0x0268, 0x0146, 0x0EFF, 0x0BFD, 0x07CD],
+    [0x8000, 0x8000, 0x8111, 0x0BBB, 0x0999, 0x0777, 0x0555, 0x0333, 0x0999, 0x0777, 0x0555, 0x0333, 0x0222, 0x0BBB, 0x0999, 0x0777],
+    [0x8000, 0x8000, 0x8023, 0x0EFF, 0x06FF, 0x02DF, 0x01AE, 0x007A, 0x06FF, 0x02DF, 0x01AE, 0x007A, 0x0046, 0x0EFF, 0x06FF, 0x02DF],
+    [0x8000, 0x8000, 0x8310, 0x0FFE, 0x0FB6, 0x0F82, 0x0C51, 0x0830, 0x0FB6, 0x0F82, 0x0C51, 0x0830, 0x0520, 0x0FFE, 0x0FB6, 0x0F82],
+    [0x8000, 0x8000, 0x8213, 0x0FEF, 0x0E9F, 0x0B5E, 0x082B, 0x0518, 0x0E9F, 0x0B5E, 0x082B, 0x0518, 0x0305, 0x0FEF, 0x0E9F, 0x0B5E],
+    [0x8000, 0x8000, 0x8121, 0x0DFD, 0x09FA, 0x05E6, 0x03B4, 0x0172, 0x09FA, 0x05E6, 0x03B4, 0x0172, 0x0041, 0x0DFD, 0x09FA, 0x05E6],
+    [0x8000, 0x8000, 0x8222, 0x0FFF, 0x0DDD, 0x0BBB, 0x0888, 0x0555, 0x0DDD, 0x0BBB, 0x0888, 0x0555, 0x0333, 0x0FFF, 0x0DDD, 0x0BBB],
+    [0x8000, 0x8000, 0x8311, 0x0FFE, 0x0FA8, 0x0F64, 0x0D32, 0x0911, 0x0FA8, 0x0F64, 0x0D32, 0x0911, 0x0600, 0x0FFE, 0x0FA8, 0x0F64],
+    [0x8000, 0x8000, 0x8113, 0x0EFF, 0x09BF, 0x058F, 0x035C, 0x0138, 0x09BF, 0x058F, 0x035C, 0x0138, 0x0025, 0x0EFF, 0x09BF, 0x058F],
+    [0x8000, 0x8000, 0x8221, 0x0FFE, 0x0DF9, 0x0AD5, 0x07A2, 0x0471, 0x0DF9, 0x0AD5, 0x07A2, 0x0471, 0x0240, 0x0FFE, 0x0DF9, 0x0AD5],
+    [0x8000, 0x8000, 0x8122, 0x0FFF, 0x0FFF, 0x0FFF, 0x0FFF, 0x0FFF, 0x0FFF, 0x0FFF, 0x0FFF, 0x0FFF, 0x0FFF, 0x0FFF, 0x0FFF, 0x0FFF],
+    [0x8000, 0x8000, 0x8010, 0xC131, 0x0252, 0x8332, 0x0554, 0x0776, 0x0F22, 0x0911, 0x04F5, 0x0FE3, 0x8321, 0x0279, 0x05FF, 0x0FFF],
 ]
 
 FR_GLYPH_MAP = {"À": 0x80, "Ç": 0x81, "È": 0x82, "É": 0x83, "Ê": 0x84, "Î": 0x85, "Ô": 0x86, "Û": 0x87, "Â": 0x88}
@@ -39,10 +44,12 @@ class NeoCdHardwareBanks:
             idx: np.array([neogeo16_to_rgb24(w) for w in words], dtype=np.uint8)
             for idx, words in enumerate(FIX_PALETTES_NG)
         }
-        self.pal_rgb[14] = np.array([neogeo16_to_rgb24(0x8000)] + [neogeo16_to_rgb24(0x7FFF)] * 15, dtype=np.uint8)
+        self.pal_rgb[14] = np.array(
+            [neogeo16_to_rgb24(0x8000), neogeo16_to_rgb24(0x8111)] + [neogeo16_to_rgb24(0x7FFF)] * 14, dtype=np.uint8
+        )
 
         h_txt, c_txt = crom_header.read_text(encoding="utf-8"), crom_source.read_text(encoding="utf-8")
-        self.name_to_id = {m.group(1).lower(): int(m.group(2)) for m in re.finditer(r"#define\s+CROM_ID_([A-Z0-9_]+)\s+(\d+)u", h_txt)}
+        self.name_to_id = {m.group(1).lower(): int(m.group(2)) for m in re.finditer(r"CROM_ID_([A-Z0-9_]+)\s*(?:=|\s)\s*(\d+)u", h_txt)}
         id_to_name = {v: k for k, v in self.name_to_id.items()}
 
         for pm in re.finditer(r"\{(\d+)u,\{([^}]+)\}\}", c_txt.split("g_crom_palettes")[1].split("};")[0]):
@@ -80,7 +87,7 @@ class NeoCdHardwareBanks:
 
 
 class Lspc2Canvas:
-    def __init__(self, hw: NeoCdHardwareBanks, backdrop_ng: int = 0x8010) -> None:
+    def __init__(self, hw: NeoCdHardwareBanks, backdrop_ng: int = 0xE121) -> None:
         self.hw = hw
         self.fb = np.full((SCREEN_H, SCREEN_W, 3), neogeo16_to_rgb24(backdrop_ng), dtype=np.uint8)
         self.fix_grid = np.full((28, 40), 0xFF, dtype=np.uint8)
@@ -98,14 +105,6 @@ class Lspc2Canvas:
                     c = int(pix[ty, tx])
                     if c != 0 and 0 <= sx + tx < SCREEN_W:
                         self.fb[dy, sx + tx] = pal[c]
-
-    def draw_bg_tilemap(self, grid_names: List[List[str]]) -> None:
-        self.hw_sprites += 21
-        self.scanlines[:] += 21
-        for c in range(21):
-            for r in range(15):
-                bt, tp_off, _lw, _lh, pslot, _hs, _ht, has_tp = self.hw.assets[grid_names[r][c]]
-                self._blit_spr_tile(bt, self.hw.tile_pals[tp_off] if has_tp else pslot, c * 16, r * 16)
 
     def draw_asset(self, name: str, sx: int, sy: int, pal_override: int = 0, hflip: bool = False) -> None:
         bt, tp_off, lw, lh, pslot, strips, tall, has_tp = self.hw.assets[name]
@@ -130,51 +129,61 @@ class Lspc2Canvas:
         if 0 <= tx < 40 and 0 <= ty < 28:
             self.fix_grid[ty, tx], self.fix_pal[ty, tx] = code & 0xFF, pal & 0x0F
 
-    def puts(self, tx: int, ty: int, pal: int, text: str) -> None:
+    def puts(self, tx: int, ty: int, pal: int, text: str, on_black: bool = False) -> None:
         for i, ch in enumerate(text):
             if tx + i < 40:
-                code = FR_GLYPH_MAP.get(ch, ord(ch.upper()) if "a" <= ch <= "z" else ord(ch))
-                self.put_fix(tx + i, ty, pal, code if code < 256 else ord("?"))
+                if ch == " ":
+                    self.put_fix(tx + i, ty, 0, 0x17 if on_black else 0xFF)
+                else:
+                    code = FR_GLYPH_MAP.get(ch, ord(ch.upper()) if "a" <= ch <= "z" else ord(ch))
+                    self.put_fix(tx + i, ty, pal, code if code < 256 else ord("?"))
 
     def puts_center(self, ty: int, pal: int, text: str) -> None:
         self.puts(max(0, (40 - len(text)) // 2), ty, pal, text)
-
-    def draw_box(self, tx: int, ty: int, w: int, h: int, pal: int, clear_inside: bool = False) -> None:
-        self.put_fix(tx, ty, pal, 0x01); self.put_fix(tx + w - 1, ty, pal, 0x02)
-        self.put_fix(tx, ty + h - 1, pal, 0x03); self.put_fix(tx + w - 1, ty + h - 1, pal, 0x04)
-        for x in range(tx + 1, tx + w - 1):
-            self.put_fix(x, ty, pal, 0x05); self.put_fix(x, ty + h - 1, pal, 0x05)
-        for y in range(ty + 1, ty + h - 1):
-            self.put_fix(tx, y, pal, 0x06); self.put_fix(tx + w - 1, y, pal, 0x06)
-            if clear_inside:
-                for x in range(tx + 1, tx + w - 1):
-                    self.put_fix(x, y, pal, 0x20)
 
     def draw_bar(self, tx: int, ty: int, width_tiles: int, pal: int, pct: int) -> None:
         rem = (pct * width_tiles * 4) // 100
         for i in range(width_tiles):
             self.put_fix(tx + i, ty, pal, 0x08 + min(4, max(0, rem - i * 4)))
 
-    def draw_tactical_hud(self, hero_port: str, timer_str: str, skulls: int, tier_pct: int,
-                          in_cover: bool, score_str: str = "0148500", rack: str = "S3G2C1") -> None:
-        self.draw_asset(hero_port, 8, 8)
-        for i, b in enumerate(("hud_badge_star", "hud_badge_ok", "hud_badge_mud", "hud_badge_ok", "hud_badge_hurt")):
-            self.draw_asset(b, 42 + i * 14, 24)
-        self.puts(6, 1, 1, "DUTCH"); self.draw_bar(12, 1, 5, 1, 85); self.puts(18, 1, 3, timer_str)
-        self.puts(24, 1, 4, "PAL"); self.draw_bar(27, 1, 4, 3, tier_pct)
+    def draw_clean_hud(self, hero_port: str, timer_str: str, skulls: int, tier_pct: int,
+                       rescued: int, req: int, score_str: str, tags_str: str, wpn_icons: List[str]) -> None:
+        for ty in (0, 1, 2):
+            for tx in range(5, 40):
+                self.put_fix(tx, ty, 0, 0x17)
+        for ty in (26, 27):
+            for tx in range(40):
+                self.put_fix(tx, ty, 0, 0x17)
+        self.draw_asset(hero_port, 4, 2)
+        self.puts(5, 0, 1, "DUTCH ", on_black=True)
+        self.puts(5, 1, 4, "PV", on_black=True); self.draw_bar(7, 1, 5, 1, 90); self.puts(12, 1, 0, "090", on_black=True)
+        self.puts(5, 2, 6, "OTAGES ", on_black=True)
+        self.put_fix(12, 2, 6, ord(str(rescued))); self.put_fix(13, 2, 0, ord("/")); self.put_fix(14, 2, 3, ord(str(req)))
+
+        self.puts(17, 0, 0, timer_str, on_black=True); self.puts(23, 0, 3, "B2", on_black=True)
+        self.puts(16, 1, 3, "PAL", on_black=True); self.draw_bar(19, 1, 7, 3, tier_pct)
         for s in range(5):
-            self.put_fix(33 + s, 1, 2 if s < skulls else 5, 0x0E)
-        self.puts(18, 2, 0, score_str); self.puts(26, 2, 3, "X4")
-        self.put_fix(29, 2, 3, 0x15); self.puts(30, 2, 3, "18"); self.puts(33, 2, 4, rack)
-        self.puts(1, 26, 1 if in_cover else 2, "COUVERT" if in_cover else "THERM")
-        self.draw_bar(9, 26, 5, 1 if in_cover else 2, 20 if in_cover else 65)
-        self.puts(27, 26, 4, "[C]SURCH"); self.draw_bar(35, 26, 4, 3, 100)
+            self.put_fix(19 + s, 2, 2 if s < skulls else 5, 0x0E)
+
+        self.puts(28, 0, 4, "SCR", on_black=True); self.puts(32, 0, 3, score_str, on_black=True)
+        self.put_fix(28, 1, 2, 0x0E); self.puts(29, 1, 0, "014", on_black=True)
+        self.put_fix(33, 1, 3, 0x15); self.puts(35, 1, 3, tags_str, on_black=True)
+        self.puts(28, 2, 4, "BONUS", on_black=True); self.puts(34, 2, 3, f"0{len(wpn_icons)}", on_black=True); self.puts(36, 2, 4, "/12", on_black=True)
+
+        ix = 300
+        for wname in wpn_icons:
+            self.draw_asset(wname, ix, 25)
+            ix -= 17
+
+        self.puts(1, 26, 4, "THM", on_black=True); self.draw_bar(5, 26, 7, 3, 35)
+        self.puts(22, 26, 3, "SUR[C]", on_black=True); self.draw_bar(29, 26, 8, 4, 80)
+        self.puts(25, 27, 5, "[START] CARTE", on_black=True)
 
     def save(self, out_path: Path, scene_label: str) -> Dict[str, int]:
         for ty in range(28):
             for tx in range(40):
                 code = int(self.fix_grid[ty, tx])
-                if code not in (0xFF, 0x20):
+                if code != 0xFF:
                     tile, pal = self.hw.decode_fix_tile(code), self.hw.pal_rgb[int(self.fix_pal[ty, tx])]
                     for py in range(8):
                         for px in range(8):
@@ -188,110 +197,121 @@ class Lspc2Canvas:
         return {"sprites": self.hw_sprites, "peak_scanline": peak_sl}
 
 
-def build_bridge_grid() -> List[List[str]]:
-    return [[
-        ("mt_cliff_top" if r == 2 else ("mt_cliff_mos" if (r + c) % 3 == 0 else "mt_cliff_mid")) if (r <= 1 or (r == 2 and c not in range(8, 13)))
-        else ("mt_br_susp" if 7 <= r <= 9 else ("mt_rav_left" if c == 8 else ("mt_rav_right" if c == 12 else "mt_rav_abyss"))) if 8 <= c <= 12
-        else ("mt_dirt_0" if (r + c) % 5 == 0 else f"mt_jungle_{(r * 3 + c) & 3}")
-        for c in range(21)
-    ] for r in range(15)]
+def build_pause_dungeon_map(cv: Lspc2Canvas) -> None:
+    """Render the exact 32x12 S-ROM Tactical Dungeon Map (tx=4..35, ty=6..17, pal=15) as src/ui_pause_upg.c."""
+    walk = np.zeros((24, 64), dtype=bool)
+    # West & East braided corridors + 5 open arenas (4096x2048 topology)
+    for ry in (4, 10, 16, 20):
+        walk[ry:ry + 3, 2:31] = True
+        walk[ry:ry + 3, 34:62] = True
+    for cx in (4, 11, 19, 27, 36, 44, 52, 59):
+        walk[2:22, cx:cx + 3] = True
+    for ax, ay in ((3, 13), (10, 3), (18, 14), (42, 3), (48, 14)):
+        walk[ay:ay + 7, ax:ax + 8] = True
+    walk[10:13, 28:37] = True
 
+    for mr in range(12):
+        for mc in range(32):
+            if mc == 16:
+                code = 0xA3 if mr == 5 else 0xA0
+            else:
+                q0, q1 = bool(walk[mr * 2, mc * 2]), bool(walk[mr * 2, mc * 2 + 1])
+                q2, q3 = bool(walk[mr * 2 + 1, mc * 2]), bool(walk[mr * 2 + 1, mc * 2 + 1])
+                q = (1 if q0 else 0) | (2 if q1 else 0) | (4 if q2 else 0) | (8 if q3 else 0)
+                code = 0xA5 if (q == 15 and (mc, mr) in ((5, 8), (11, 9), (26, 8))) else (0x90 + q)
+            cv.put_fix(4 + mc, 6 + mr, 15, code)
 
-def build_arena_grid() -> List[List[str]]:
-    return [[
-        ("mt_cliff_top" if r == 0 else "mt_cliff_mid") if (r == 0 or c in (0, 20))
-        else ("mt_mud_0" if (r + c) & 1 == 0 else "mt_mud_1") if (8 <= r <= 11 and 4 <= c <= 8)
-        else ("mt_water_0" if (r + c) & 1 == 0 else "mt_water_1") if (4 <= r <= 5 and 13 <= c <= 18)
-        else ("mt_dirt_2" if (r * 5 + c) % 6 == 0 else f"mt_jungle_{(r + c * 2) & 3}")
-        for c in range(21)
-    ] for r in range(15)]
+    # Hostages (cyan diamonds 0xA7), Player (white crosshair 0xA6), Boss (red skull 0xA8), Huey LZ (green [H] 0xA9)
+    for hc, hr in ((6, 3), (12, 8), (14, 2)):
+        cv.put_fix(4 + hc, 6 + hr, 15, 0xA7)
+    cv.put_fix(4 + 9, 6 + 6, 15, 0xA6)
+    cv.put_fix(4 + 23, 6 + 3, 15, 0xA8)
+    cv.put_fix(4 + 26, 6 + 9, 15, 0xA9)
 
 
 def render_all_previews(hw: NeoCdHardwareBanks, out_dir: Path) -> Dict[str, Dict[str, int]]:
     stats: Dict[str, Dict[str, int]] = {}
 
-    def draw_list(cv: Lspc2Canvas, items: List[Tuple[str, int, int, bool]]) -> None:
-        for name, x, y, hf in items:
-            cv.draw_asset(name, x, y, hflip=hf)
-
-    def draw_opaque_hud_banners(cv: Lspc2Canvas) -> None:
-        for ty in (0, 1, 2, 26, 27):
-            for tx in range(40):
-                cv.put_fix(tx, ty, 0, 0x17)
-
     # 1. Splash Bellevue Studio & Le Bunker (hd_splash_studios)
     c = Lspc2Canvas(hw, backdrop_ng=0x8000)
     c.draw_slices("ui_splash", 5, 0, 0)
-    stats["preview_1_splash_bellevue.png"] = c.save(out_dir / "preview_1_splash_bellevue.png", "SplashBellevue")
+    stats["preview_splash_bellevue.png"] = c.save(out_dir / "preview_splash_bellevue.png", "SplashBellevue")
 
-    # 2. Animated Title Screen (hd_title_bg_clean + HUNTER + PREDATOR + Plasma Slash + Delayed START)
+    # 2. START Tactical Pause Screen: Grande Carte Tactique (4096x2048) + Collected Medallions
     c = Lspc2Canvas(hw, backdrop_ng=0x8000)
-    c.draw_slices("ui_title_bg", 5, 0, 0)
-    draw_list(c, [
-        ("logo_hunter", 80, 12, False), ("logo_predator", 32, 44, False),
-        ("logo_slash_1", 128, 44, False), ("logo_start_on", 80, 180, False),
-    ])
-    c.puts(1, 0, 4, "RECORD:"); c.puts(8, 0, 3, "0284900")
-    c.puts(26, 0, 1, "PLAQUES:"); c.puts(34, 0, 3, "0042")
-    stats["preview_2_title_anim.png"] = c.save(out_dir / "preview_2_title_anim.png", "TitleAnim")
+    c.draw_slices("ui_pause_map", 5, 0, 0)
+    c.draw_asset("dutch_port", 22, 12)
+    c.puts(10, 2, 3, "CARTE TACTIQUE DU DONJON")
+    c.puts(10, 4, 6, "OTAGES:"); c.put_fix(17, 4, 6, ord("2")); c.put_fix(18, 4, 0, ord("/")); c.put_fix(19, 4, 3, ord("5"))
+    c.puts(21, 4, 2, "PONT:FERMÉ")
+    c.puts(34, 4, 3, "0038")
+    build_pause_dungeon_map(c)
+    c.puts(3, 19, 4, "BONUS:"); c.puts(9, 19, 3, "05"); c.puts(11, 19, 0, "/12 ")
+    c.puts(15, 19, 3, "SALVE TRACANTE")
+    for idx, (uid, lv) in enumerate(((0, 4), (1, 3), (10, 3), (3, 2), (5, 2))):
+        c.draw_asset(f"upg_sm_{uid}", 24 + idx * 40, 160)
+        c.puts(3 + idx * 5, 24, 1 if idx == 0 else 0, f">LV{lv}" if idx == 0 else f" LV{lv}")
+    for idx in range(5, 7):
+        c.puts(3 + idx * 5, 24, 5, " -- ")
+    c.puts_center(26, 4, "[START] REPRENDRE   [B] GRILLE 12 BONUS")
+    stats["preview_pause_map_upgrades.png"] = c.save(out_dir / "preview_pause_map_upgrades.png", "PauseMapUpgrades")
 
-    # 3. Commando Select & Hostage Quota (hd_select_commando)
-    c = Lspc2Canvas(hw, backdrop_ng=0x8000)
-    c.draw_slices("ui_select", 5, 0, 0)
-    c.draw_box(11, 5, 9, 19, 3, clear_inside=False)
-    c.puts(6, 25, 3, "OTAGES:5   PV:100")
-    stats["preview_3_select_hostages.png"] = c.save(out_dir / "preview_3_select_hostages.png", "SelectHostages")
-
-    # 4. Mission Goal Briefing (hd_mission_goal)
-    c = Lspc2Canvas(hw, backdrop_ng=0x8000)
-    c.draw_slices("ui_mission_goal", 5, 0, 0)
-    c.puts_center(25, 3, "[ START : LANCER LA MISSION ]")
-    stats["preview_4_mission_goal.png"] = c.save(out_dir / "preview_4_mission_goal.png", "MissionGoal")
-
-    # 5. Solid Backdrop Floor (#1E2B18), 64x64 Cliffs, Opaque HUD Y=2..29, 56x36 Radar & Hostages
+    # 3. Clean Gameplay Floor (#1A2615), 64x64 Seamless Cliffs, Organic Mud, Opaque Mini-Map Radar & Clean HUD
     c = Lspc2Canvas(hw, backdrop_ng=0xE121)
-    draw_list(c, [
-        ("cliff_top_64", 0, 0, False), ("cliff_top_64", 64, 0, False), ("cliff_vine_64", 256, 0, False),
-        ("rav_left_64", 192, 64, False), ("rav_right_64", 256, 64, False),
-        ("ground_tuft_32", 48, 128, False), ("mud_patch_32", 120, 144, False),
-        ("bridge_susp_ov", 184, 96, False), ("barricade_locked", 176, 96, False),
-        ("hostage_tied_0", 72, 100, False), ("cage_intact", 64, 96, False),
-        ("palm_dither", 128, 72, False), ("dutch_shoot_1", 104, 120, False),
-        ("radar_frame", 254, 158, False), ("radar_ping_0", 268, 174, False),
-        ("radar_ping_1", 282, 168, False), ("radar_ping_1", 294, 180, False),
-        ("hud_arr_e_cyan", 298, 112, False),
-    ])
-    draw_opaque_hud_banners(c)
-    c.draw_tactical_hud("dutch_port", "02:34", 2, 65, False)
-    c.puts(5, 2, 4, "OTAG:2/5")
-    c.puts_center(3, 2, "OTAGES 2/5 !")
-    stats["preview_5_solid_floor_hud_radar.png"] = c.save(out_dir / "preview_5_solid_floor_hud_radar.png", "SolidFloorHudRadar")
+    for x in (0, 64, 128):
+        c.draw_asset("cliff_block_64", x, 0)
+        c.draw_asset("cliff_top_64", x, 32)
+    c.draw_asset("rav_left_64", 192, 32); c.draw_asset("rav_right_64", 256, 32)
+    c.draw_asset("rav_left_64", 192, 96); c.draw_asset("rav_right_64", 256, 96)
+    c.draw_asset("rav_left_64", 192, 160); c.draw_asset("rav_right_64", 256, 160)
+    c.draw_asset("ground_tuft_32", 24, 152)
+    c.draw_asset("mud_patch_32", 104, 156)
+    c.draw_asset("bridge_susp_ov", 208, 98)
+    c.draw_asset("barricade_locked", 196, 98)
+    c.draw_asset("hostage_tied_0", 46, 98); c.draw_asset("cage_intact", 46, 98)
+    c.draw_asset("dutch_shoot_1", 116, 108)
+    c.draw_asset("fx_tracer_2", 162, 124)
+    c.draw_asset("guerrilla_1", 156, 146, hflip=True)
+    c.draw_asset("fx_dogtag", 92, 140)
+    c.draw_asset("radar_frame", 252, 158)
+    c.draw_asset("radar_pip_br_red", 281, 177)
+    c.draw_asset("radar_ping_1", 266, 170); c.draw_asset("radar_ping_1", 273, 185); c.draw_asset("radar_ping_1", 269, 191)
+    c.draw_asset("radar_ping_0", 274, 178)
+    c.draw_clean_hud("dutch_port", "07:45", 2, 55, 2, 5, "0094200", "0024",
+                     ["hud_wpn_salvo", "hud_wpn_pierce"])
+    c.puts(11, 3, 2, "OTAGES "); c.put_fix(18, 3, 6, ord("2")); c.put_fix(19, 3, 0, ord("/")); c.put_fix(20, 3, 3, ord("5")); c.puts(21, 3, 2, " !")
+    stats["preview_clean_gameplay_radar.png"] = c.save(out_dir / "preview_clean_gameplay_radar.png", "CleanGameplayRadar")
 
-    # 6. Bullet-Heaven Cumulative Mega-Shots, Dog-Tag Rain & Vietnam Waves
+    # 4. Bullet-Heaven Cumulative Mega-Shots, Vietnam Waves, Predators & Dog-Tag Rain
     c = Lspc2Canvas(hw, backdrop_ng=0xE121)
-    draw_list(c, [
-        ("ground_tuft_32", 32, 96, False), ("water_patch_32", 200, 144, False),
-        ("palm_stump_0", 64, 80, False), ("dutch_shoot_1", 92, 112, False),
-        ("orb_knife_0", 126, 116, False), ("orb_drone", 64, 116, False),
-        ("mega_fan5", 132, 108, False), ("mega_crescent", 176, 100, False),
-        ("mega_flames2", 148, 136, False), ("mega_rockets3", 160, 72, False),
-        ("viet_reg_0", 224, 100, True), ("viet_rpg", 248, 132, True),
-        ("villager_1", 204, 152, False), ("predator_shoot1", 260, 84, True),
-        ("dogtag_silver_0", 184, 128, False), ("dogtag_bronze", 210, 118, False),
-        ("dogtag_gold", 238, 108, False), ("dogtag_magnet", 144, 124, False),
-        ("shockwave_0", 216, 104, False), ("radar_frame", 254, 158, False),
-    ])
-    draw_opaque_hud_banners(c)
-    c.draw_tactical_hud("dutch_port", "01:42", 4, 88, False, score_str="0284900", rack="S5G4C3")
-    c.puts(5, 2, 4, "OTAG:5/5")
-    stats["preview_6_bullet_heaven_dogtags.png"] = c.save(out_dir / "preview_6_bullet_heaven_dogtags.png", "BulletHeavenDogtags")
+    c.draw_asset("cliff_top_64", 0, 24); c.draw_asset("cliff_top_64", 64, 24)
+    c.draw_asset("water_patch_32", 36, 148)
+    c.draw_asset("trap_punji", 148, 162)
+    c.draw_asset("dutch_shoot_1", 78, 102)
+    c.draw_asset("orb_knife_0", 122, 118); c.draw_asset("orb_drone", 56, 116)
+    c.draw_asset("mega_fan5", 126, 108); c.draw_asset("mega_crescent", 172, 98)
+    c.draw_asset("mega_flames2", 144, 134); c.draw_asset("mega_rockets3", 156, 74)
+    c.draw_asset("shockwave_0", 214, 106); c.draw_asset("fx_expl_2", 210, 98)
+    c.draw_asset("guerrilla_shoot", 204, 132, hflip=True)
+    c.draw_asset("viet_reg_0", 232, 92, hflip=True); c.draw_asset("viet_rpg", 256, 122, hflip=True)
+    c.draw_asset("villager_1", 184, 148)
+    c.draw_asset("predator_shoot1", 258, 70, hflip=True)
+    c.draw_asset("dogtag_silver_0", 178, 128); c.draw_asset("dogtag_bronze", 204, 118)
+    c.draw_asset("dogtag_gold", 238, 112); c.draw_asset("dogtag_magnet", 136, 124)
+    c.draw_asset("radar_frame", 252, 158)
+    c.draw_asset("radar_pip_br_grn", 281, 177)
+    c.draw_asset("radar_pip_boss", 296, 171); c.draw_asset("radar_pip_lz", 300, 188)
+    c.draw_asset("radar_ping_0", 276, 180)
+    c.draw_clean_hud("dutch_port", "03:18", 4, 86, 5, 5, "0284900", "0067",
+                     ["hud_wpn_salvo", "hud_wpn_pierce", "hud_wpn_fire", "hud_wpn_gren", "orb_knife_0"])
+    stats["preview_bullet_heaven.png"] = c.save(out_dir / "preview_bullet_heaven.png", "BulletHeaven")
 
     (out_dir / "preview_stats.json").write_text(json.dumps(stats, indent=2), encoding="utf-8")
     return stats
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="Render 8 real Neo Geo quantized 320x224 preview PNGs.")
+    ap = argparse.ArgumentParser(description="Render hardware-accurate Neo Geo quantized 320x224 VRAM dumps.")
     ap.add_argument("--disc-dir", type=Path, default=Path("build/neocd/disc"))
     ap.add_argument("--crom-source", type=Path, default=Path("build/generated/crom_assets.c"))
     ap.add_argument("--out-dir", type=Path, default=Path("build"))

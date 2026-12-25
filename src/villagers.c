@@ -7,6 +7,7 @@
 #include "player.h"
 #include "proc_map.h"
 #include "hunt_xp.h"
+#include "weapons.h"
 #include "destructibles.h"
 #include "math_rng.h"
 #include "sound.h"
@@ -41,7 +42,7 @@ static void try_spawn_villager(void) {
                 g_villagers[i].wy = sy;
                 g_villagers[i].vx = (sx > pl->px) ? 1 : -1;
                 g_villagers[i].vy = ((rng_u8() & 1u) != 0u) ? 1 : -1;
-                g_villagers[i].hp = 3u;
+                g_villagers[i].hp = 2u;
                 g_villagers[i].anim = (u8)(rng_u8() & 3u);
                 g_villagers[i].active = 1u;
             }
@@ -87,8 +88,8 @@ void villagers_render(s16 cam_x, s16 cam_y) {
         s16 sx, sy;
         u16 spr;
         if (v->active == 0u) continue;
-        sx = (s16)(v->wx - cam_x - 16);
-        sy = (s16)(v->wy - cam_y - 34);
+        sx = (s16)(v->wx - cam_x - 24);
+        sy = (s16)(v->wy - cam_y - 46);
         spr = (u16)(CROM_ID_VILLAGER_0 + ((v->anim >> 3) & 3u));
         (void)video_draw_asset_ex(spr, sx, sy, 0u, (u8)(v->vx < 0));
     }
@@ -101,15 +102,14 @@ u8 villagers_hit_point(s16 wx, s16 wy, s16 rad, u8 dmg) {
         s16 dx, dy;
         if (v->active == 0u) continue;
         dx = (s16)(wx - v->wx); if (dx < 0) dx = (s16)-dx;
-        dy = (s16)(wy - v->wy); if (dy < 0) dy = (s16)-dy;
-        if (dx <= (s16)(rad + 10) && dy <= (s16)(rad + 14)) {
+        dy = (s16)(wy - (v->wy - 14)); if (dy < 0) dy = (s16)-dy;
+        if (dx <= (s16)(rad + 10) && dy <= (s16)(rad + 16)) {
             if (v->hp > dmg) {
                 v->hp = (u8)(v->hp - dmg);
             } else {
                 v->active = 0u;
-                destructibles_spawn_explosion(v->wx, v->wy);
                 hunt_xp_spawn_trophy(TROPHY_SHARD, v->wx, v->wy);
-                player_add_dog_tag();
+                weapons_drop_dog_tag(v->wx, v->wy, 6);
                 sound_play_sfx(SND_SFX_UI_BLIP);
             }
             return 1u;

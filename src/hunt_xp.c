@@ -190,6 +190,10 @@ static void add_hunt_xp(u16 pts) {
     }
 }
 
+void hunt_xp_grant_dogtag(void) {
+    add_hunt_xp(8u);
+}
+
 void hunt_xp_update_drops(s16 pl_x, s16 pl_y, u8 magnet_held) {
     u8 i;
     u8 mag_lv = g_hunt.levels[UPG_MAGNET];

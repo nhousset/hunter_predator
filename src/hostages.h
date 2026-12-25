@@ -32,6 +32,7 @@ u8   hostages_get_rescued(void);
 u8   hostages_get_required(void);
 u8   hostages_get_open_banner_timer(void);
 u8   hostages_find_nearest(s16 px, s16 py, s16 *out_x, s16 *out_y);
+u8   hostages_get_caged_pos(u8 idx, s16 *out_x, s16 *out_y);
 void hostages_render_radar(s16 rx, s16 ry);
 
 #endif /* HUNTER_HOSTAGES_H */
