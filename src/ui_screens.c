@@ -20,6 +20,7 @@ static u8   g_scr;
 static u16  g_scr_timer;
 static s8   g_prev_dx, g_prev_dy;
 static u8   g_diff_sel, g_qg_branch, g_qg_tier, g_init_pos;
+static u8   g_sel_confirm_timer, g_sel_idle_div, g_sel_idle_step, g_sel_act_div, g_sel_step6;
 static char g_initials[3];
 
 static u8 stick_edge_y(s8 dy) { u8 h = (u8)(dy != 0 && dy != g_prev_dy); g_prev_dy = dy; return h; }
@@ -28,10 +29,20 @@ static u8 wrap3_move(u8 v, s8 d) { return (d < 0) ? ((v == 0u) ? 2u : (u8)(v - 1
 
 static void enter_screen(u8 next_scr) {
     g_scr = next_scr; g_scr_timer = 0u;
+    video_set_master_fade(16u);
+    video_set_slot_fade(0u, 16u);
     if (next_scr != SCR_GAMEPLAY && next_scr != SCR_ATTRACT_DEMO) {
         video_set_bg_enabled(0u);
         video_set_thermal_flash(PAL_MODE_DAY);
         fix_hud_clear();
+    } else {
+        video_set_bg_enabled(1u);
+        video_set_thermal_flash(PAL_MODE_DAY);
+    }
+    if (next_scr == SCR_SELECT_COMMANDO) {
+        g_sel_confirm_timer = 0u;
+        g_sel_idle_div = 0u; g_sel_idle_step = 0u;
+        g_sel_act_div = 0u;  g_sel_step6 = 0u;
     }
     if (next_scr == SCR_TITLE) {
         title_intro_reset();
@@ -50,7 +61,8 @@ static void enter_screen(u8 next_scr) {
 }
 
 void ui_screens_init(void) {
-    g_diff_sel = 1u;
+    g_diff_sel = 1u; /* DUTCH sélectionné par défaut (colonne 1) */
+    g_sel_confirm_timer = 0u;
     g_qg_branch = 0u; g_qg_tier = 0u; g_init_pos = 0u;
     g_initials[0] = 'D'; g_initials[1] = 'U'; g_initials[2] = 'T';
     g_prev_dx = 0; g_prev_dy = 0;
@@ -195,29 +207,91 @@ u8 ui_screens_update_and_render(const arcade_input_t *in) {
             return UI_REQ_NEW_RUN;
         }
     } else if (g_scr == SCR_SELECT_COMMANDO) {
-        static const u8 k_hero_map[4] = { HERO_BLAIN, HERO_DUTCH, HERO_DILLON, HERO_BILLY };
-        static const u8 k_diff_map[4] = { DIFF_RECRUIT, DIFF_COMMANDO, DIFF_PREDATOR, DIFF_EXTREME };
-        static const u8 k_hostages[4] = { 3u, 5u, 7u, 9u };
-        static const u8 k_pv[4]       = { 150u, 100u, 80u, 60u };
-        u8 cx;
-        if (stick_edge_x(in->dx) != 0u) {
+        static const u8  k_hero_map[4] = { HERO_BLAIN, HERO_DUTCH, HERO_DILLON, HERO_BILLY };
+        static const u8  k_diff_map[4] = { DIFF_RECRUIT, DIFF_COMMANDO, DIFF_PREDATOR, DIFF_EXTREME };
+        static const s16 k_col_x0[4]   = {   9,  85, 160, 236 };
+        static const s16 k_col_x1[4]   = {  84, 159, 235, 310 };
+        static const s16 k_col_cx[4]   = {  46, 122, 197, 273 };
+        static const u8  k_idle_oct[4] = { OCT_S, OCT_SE, OCT_S, OCT_SW };
+        static const u8  k_act_oct[4]  = { OCT_SE, OCT_E, OCT_SE, OCT_SW };
+        static const char *const k_pv_str[4] = { "150", "100", "080", "060" };
+        static const char k_host_ch[4] = { '3', '5', '7', '9' };
+        s16 x0, x1, p;
+        u8 col, step4;
+
+        if (g_sel_confirm_timer == 0u && stick_edge_x(in->dx) != 0u) {
             g_diff_sel = (in->dx > 0) ? (u8)((g_diff_sel + 1u) & 3u) : (u8)((g_diff_sel + 3u) & 3u);
             sound_play_sfx(SND_SFX_UI_BLIP);
         }
-        draw_fullscreen_320(CROM_ID_UI_SELECT_0);
-        cx = (u8)(1u + (g_diff_sel * 10u));
-        if ((g_scr_timer & 8u) == 0u) {
-            fix_hud_draw_box(cx, 5u, 9u, 19u, HUD_PAL_GOLD);
+
+        g_sel_idle_div++;
+        if (g_sel_idle_div >= 12u) { g_sel_idle_div = 0u; g_sel_idle_step = (u8)((g_sel_idle_step + 1u) & 3u); }
+        g_sel_act_div++;
+        if (g_sel_act_div >= 4u) {
+            g_sel_act_div = 0u;
+            g_sel_step6 = (u8)((g_sel_step6 + 1u >= 6u) ? 0u : (g_sel_step6 + 1u));
         }
-        fix_hud_puts(6u, 25u, HUD_PAL_GOLD, "OTAGES:");
-        fix_hud_put_u16(13u, 25u, HUD_PAL_CYAN, k_hostages[g_diff_sel], 1u);
-        fix_hud_puts(16u, 25u, HUD_PAL_WHITE, "PV:");
-        fix_hud_put_u16(19u, 25u, HUD_PAL_GREEN, k_pv[g_diff_sel], 3u);
-        if (g_scr_timer > 8u && start_or_ab != 0u) {
-            sound_play_sfx(SND_SFX_SHOT_M16);
+        step4 = (u8)((g_scr_timer >> 2) & 3u);
+
+        /* 1. Châssis acier neutre hd_select_commando_clean (ZÉRO cadre jaune peint sur Dutch !) */
+        draw_fullscreen_320(CROM_ID_UI_SELECT_0);
+
+        /* 2. Les 4 commandos animés en temps réel dans les 4 alcôves sombres (pieds à Y=158, SCB2=0x0FFF) */
+        for (col = 0u; col < 4u; col++) {
+            u8 hero = k_hero_map[col], hf = 0u, pal_ov = 0u;
+            s16 cx = k_col_cx[col];
+            u16 spr;
+            if (col == g_diff_sel) {
+                if (g_sel_confirm_timer > 0u) {
+                    spr = ((g_sel_confirm_timer & 4u) != 0u) ? g_hero_defs[hero].spr_shoot_0 : g_hero_defs[hero].spr_shoot_1;
+                    pal_ov = ((g_sel_confirm_timer & 4u) != 0u) ? 14u : 0u;
+                } else {
+                    u8 aoct = k_act_oct[(g_scr_timer >> 5) & 3u];
+                    spr = player_get_hero_run_asset(hero, aoct, step4, g_sel_step6, &hf);
+                }
+            } else {
+                u8 ph = (u8)((g_sel_idle_step + col) & 3u);
+                spr = player_get_hero_run_asset(hero, k_idle_oct[ph], (u8)((ph & 1u) << 1), 0u, &hf);
+            }
+            (void)video_draw_asset(CROM_ID_FX_SHADOW_OVAL, (s16)(cx - 16), 149, 0u);
+            (void)video_draw_asset_ex(spr, (s16)(cx - 24), 112, pal_ov, hf);
+            if (col == g_diff_sel && g_sel_confirm_timer == 0u && (g_scr_timer & 7u) < 3u) {
+                s16 spk_dx = (hf != 0u) ? -22 : 10;
+                (void)video_draw_asset(CROM_ID_SPARK_0, (s16)(cx + spk_dx), 125, 0u);
+            }
+        }
+
+        /* 3. Curseur jaune/or 100 % mobile en sprites LSPC2 autour de selected_col uniquement (+-1 px + pulse) */
+        x0 = k_col_x0[g_diff_sel]; x1 = k_col_x1[g_diff_sel];
+        p = ((g_scr_timer & 16u) != 0u) ? 1 : 0;
+        video_set_pal_highlight(PAL_SEL_CURSOR, (u8)((g_scr_timer & 8u) != 0u));
+        (void)video_draw_asset(CROM_ID_SEL_RAIL_H,    (s16)(x0 + 14),     (s16)(44 - p),  0u);
+        (void)video_draw_asset(CROM_ID_SEL_RAIL_H,    (s16)(x0 + 14),     (s16)(198 + p), 0u);
+        (void)video_draw_asset(CROM_ID_SEL_RAIL_V,    (s16)(x0 - p),      60,             0u);
+        (void)video_draw_asset_ex(CROM_ID_SEL_RAIL_V, (s16)(x1 - 15 + p), 60,             0u, 1u);
+        (void)video_draw_asset(CROM_ID_SEL_CORNER_TL, (s16)(x0 - p),      (s16)(44 - p),  0u);
+        (void)video_draw_asset(CROM_ID_SEL_CORNER_TR, (s16)(x1 - 15 + p), (s16)(44 - p),  0u);
+        (void)video_draw_asset(CROM_ID_SEL_CORNER_BL, (s16)(x0 - p),      (s16)(186 + p), 0u);
+        (void)video_draw_asset(CROM_ID_SEL_CORNER_BR, (s16)(x1 - 15 + p), (s16)(186 + p), 0u);
+
+        /* 4. Texte dynamique propre en bas à gauche (FIX X=2..24 nettoyé sur Y=27..28 = ty 25..26) */
+        fix_hud_puts(2u, 25u, HUD_PAL_WHITE, "                       ");
+        fix_hud_puts(2u, 26u, HUD_PAL_WHITE, "                       ");
+        fix_hud_puts(3u, 26u, HUD_PAL_GOLD,  "OTAGES : ");
+        fix_hud_put_tile(12u, 26u, HUD_PAL_CYAN, (u8)k_host_ch[g_diff_sel]);
+        fix_hud_puts(16u, 26u, HUD_PAL_WHITE, "PV : ");
+        fix_hud_puts(21u, 26u, HUD_PAL_GREEN, k_pv_str[g_diff_sel]);
+
+        if (g_sel_confirm_timer > 0u) {
+            g_sel_confirm_timer--;
+            if (g_sel_confirm_timer == 0u) {
+                enter_screen(SCR_CONTROLS);
+            }
+        } else if (g_scr_timer > 8u && start_or_ab != 0u) {
+            sound_play_sfx((g_diff_sel == 0u) ? SND_SFX_SHOT_HEAVY : SND_SFX_SHOT_M16);
             squad_select_hero(k_hero_map[g_diff_sel]);
             rpg_start_run(k_diff_map[g_diff_sel]);
-            enter_screen(SCR_CONTROLS);
+            g_sel_confirm_timer = 25u;
         }
     } else if (g_scr == SCR_CONTROLS) {
         if (howto_anim_update_and_render(in) == HOWTO_ACT_CONFIRM) {

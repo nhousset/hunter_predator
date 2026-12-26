@@ -55,13 +55,18 @@ u8   video_draw_asset_ex(u16 asset_id, s16 sx, s16 sy, u8 pal_override, u8 hflip
 u8   video_draw_asset(u16 asset_id, s16 sx, s16 sy, u8 pal_override);
 u8   video_draw_hud_asset(u16 asset_id, s16 sx, s16 sy, u8 pal_override, u8 hflip);
 
-void video_set_pal_highlight(u8 slot, u8 active);
+#define PAL_BELLEVUE_URL    80u
+#define PAL_LOGO_HUNTER     81u
+#define PAL_SEL_CURSOR      82u
 
 #define PAL_MODE_DAY        0u
 #define PAL_MODE_THERMAL    1u
 #define PAL_MODE_NIGHTFALL  2u
 #define PAL_MODE_WHITEOUT   3u
 
+void video_set_pal_highlight(u8 slot, u8 active);
+void video_set_master_fade(u8 level_0_16);
+void video_set_slot_fade(u8 slot, u8 level_0_16);
 void video_set_thermal_flash(u8 mode);
 void video_present(void);
 const video_stats_t *video_get_stats(void);

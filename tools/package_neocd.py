@@ -6,31 +6,64 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 import shutil
+import numpy as np
 from PIL import Image, ImageEnhance
 
-from asset_utils import resolve_raw_asset
+from asset_utils import matte_magenta_clean, resolve_raw_asset
 from iso_to_mode1_2352 import verify_mode1_2352_disc
 
 GAMELIST_DESC_FR = (
     "HUNTER PREDATOR est un Tactical Arcade Score-Attack Survivor 100 % en français en format "
-    "4:3 horizontal natif (320x224) pour SNK Neo Geo CD / CDZ (Stick 8 directions + 3 boutons "
-    "A/B/C + START). Explorez un donjon de jungle procédural 4096x2048 coupé par une crevasse "
-    "abyssale et son pont obligatoire, cachez-vous sous 350+ palmiers destructibles ou dans la "
-    "boue pour briser la visée laser Predator, récoltez les trophées de chasse pour déclencher "
-    "la Roulette de Palier (LV.1..5 sur 12 médaillons), écrasez l'Elder Predator sous les pièges "
-    "et accrochez-vous à l'échelle du Huey lors de l'extraction finale ! Bande-son CD-DA 7 pistes."
+    "4:3 horizontal natif (320x224) pour SNK Neo Geo CD / CDZ (Stick 8 directions + Roulade A/B "
+    "+ START). Explorez un donjon de jungle procédural 4096x2048 coupé par une crevasse "
+    "abyssale et son pont obligatoire, libérez les otages alliés sur le radar tactique, ramassez "
+    "les bombes C4 automatiques 2s et les plaques militaires pour déclencher la Roulette Predator "
+    "(6 armes cumulatives LV.1..5), terrassez l'Elder Predator et saisissez l'échelle du Huey !"
 )
 
 
+def compose_v2_title_art(assets_dir: Path) -> Image.Image:
+    bg = np.array(
+        Image.open(resolve_raw_asset(assets_dir, "hd_title_bg_clean", ("hd_title_screen",))).convert("RGB").resize((640, 480), Image.Resampling.LANCZOS),
+        dtype=np.uint8,
+    )
+    v2_path = resolve_raw_asset(assets_dir, "hd_title_logo_v2", ("hd_title_screen",))
+    if "logo_v2" in v2_path.name:
+        raw = np.array(Image.open(v2_path).convert("RGB"), dtype=np.uint8)
+        clean, fg = matte_magenta_clean(raw, preserve_dither_holes=True, min_comp_px=10)
+        for (y0, y1, x0, x1), (dx, dy, dw, dh) in (
+            ((112, 660, 54, 2257), (64, 52, 512, 128)),
+            ((736, 989, 506, 1804), (160, 192, 320, 64)),
+            ((1532, 1672, 1208, 2248), (176, 382, 288, 42)),
+        ):
+            sub_c, sub_f = clean[y0:y1, x0:x1], fg[y0:y1, x0:x1]
+            ys, xs = np.where(sub_f)
+            sc = sub_c[int(ys.min()):int(ys.max()) + 1, int(xs.min()):int(xs.max()) + 1].copy()
+            sf = sub_f[int(ys.min()):int(ys.max()) + 1, int(xs.min()):int(xs.max()) + 1].copy()
+            mk = sf.copy()
+            for _ in range(4):
+                emp = ~mk
+                if not emp.any():
+                    break
+                for oy, ox in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+                    sm, sr = np.roll(np.roll(mk, oy, axis=0), ox, axis=1), np.roll(np.roll(sc, oy, axis=0), ox, axis=1)
+                    take = emp & sm
+                    sc[take], mk[take] = sr[take], True
+            rc = np.array(Image.fromarray(sc, "RGB").resize((dw, dh), Image.Resampling.BOX), dtype=np.uint8)
+            rm = np.array(Image.fromarray((sf.astype(np.uint8)) * 255, "L").resize((dw, dh), Image.Resampling.BOX), dtype=np.uint8) >= 112
+            dst = bg[dy:dy + dh, dx:dx + dw]
+            dst[rm] = rc[rm]
+    return Image.fromarray(bg, "RGB")
+
+
 def make_box_preview(title_img: Image.Image) -> Image.Image:
-    preview = title_img.convert("RGB").resize((640, 480), Image.Resampling.LANCZOS)
-    preview = ImageEnhance.Contrast(preview).enhance(1.06)
+    preview = ImageEnhance.Contrast(title_img.convert("RGB").resize((640, 480), Image.Resampling.LANCZOS)).enhance(1.06)
     return preview.quantize(colors=256, method=Image.Quantize.MEDIANCUT)
 
 
 def make_marquee(title_img: Image.Image) -> Image.Image:
     sw, sh = title_img.size
-    crop = title_img.crop((int(sw * 0.15), int(sh * 0.12), int(sw * 0.85), int(sh * 0.52)))
+    crop = title_img.crop((int(sw * 0.08), int(sh * 0.08), int(sw * 0.92), int(sh * 0.58)))
     crop = crop.convert("RGBA").resize((520, 234), Image.Resampling.LANCZOS)
     w, h = crop.size
     px = crop.load()
@@ -55,8 +88,8 @@ def build_gamelist_xml() -> str:
     <desc>{GAMELIST_DESC_FR}</desc>
     <image>./images/hunter_predator-image.png</image>
     <marquee>./images/hunter_predator-marquee.png</marquee>
-    <developer>Nicolas Housset</developer>
-    <publisher>COMMANDO TEAM</publisher>
+    <developer>Nicolas Duplessier</developer>
+    <publisher>Bellevue Studio / Le Bunker</publisher>
     <releasedate>20261222T000000</releasedate>
     <players>1</players>
     <genre>Shoot'em Up / Action</genre>
@@ -76,10 +109,6 @@ def main() -> None:
 
     verify_mode1_2352_disc(args.bin, args.cue)
 
-    title_path = args.title_image
-    if title_path is None or not title_path.is_file():
-        title_path = resolve_raw_asset(args.assets_dir, "hd_title_screen", ("title_screen",))
-
     if args.dist_dir.exists():
         shutil.rmtree(args.dist_dir)
     neocd_dir = args.dist_dir / "neogeocd"
@@ -90,10 +119,10 @@ def main() -> None:
     shutil.copy2(args.bin, neocd_dir / "hunter_predator.bin")
     (neocd_dir / "gamelist.hunter_predator.xml").write_text(build_gamelist_xml(), encoding="utf-8")
 
-    title_im = Image.open(title_path)
+    title_im = Image.open(args.title_image) if (args.title_image and args.title_image.is_file()) else compose_v2_title_art(args.assets_dir)
     make_box_preview(title_im).save(img_dir / "hunter_predator-image.png", optimize=True)
     make_marquee(title_im).save(img_dir / "hunter_predator-marquee.png", optimize=True)
-    print(f"[package_neocd] Ready -> {neocd_dir}/ (from {title_path.name})")
+    print(f"[package_neocd] Ready -> {neocd_dir}/ (from hd_title_logo_v2)")
 
 
 if __name__ == "__main__":

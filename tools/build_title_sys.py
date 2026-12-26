@@ -16,6 +16,7 @@ from PIL import Image, ImageDraw, ImageEnhance
 
 from asset_utils import (
     apply_bayer_dither_rgb,
+    matte_magenta_clean,
     neogeo16_to_rgb24,
     resolve_raw_asset,
     rgb24_to_neogeo16,
@@ -31,22 +32,46 @@ SPR_BYTES = TILE_COUNT * 128    # 0x1680 = 5760
 SYS_TOTAL_BYTES = PAL_BYTES + SPR_BYTES  # 0x1C20 = 7200
 
 
-def compose_logo_144x80(title_path: Path) -> Image.Image:
-    """Extract and frame the HUNTER PREDATOR riveted emblem from hd_title_screen at 144x80."""
-    src = Image.open(title_path).convert("RGB")
-    sw, sh = src.size
-    # Crop centered HUNTER PREDATOR metallic + tri-laser emblem from hd_title_screen
-    x0 = int(round(sw * 0.160))
-    x1 = int(round(sw * 0.840))
-    y0 = int(round(sh * 0.125))
-    y1 = int(round(sh * 0.505))
-    badge = src.crop((x0, y0, x1, y1)).resize((LOGO_W, LOGO_H), Image.Resampling.LANCZOS)
-    badge = ImageEnhance.Contrast(badge).enhance(1.12)
-    badge = ImageEnhance.Color(badge).enhance(1.08)
+def _overlay_matted(canvas: np.ndarray, clean_rgb: np.ndarray, fg: np.ndarray,
+                    dx: int, dy: int, dw: int, dh: int) -> None:
+    ys, xs = np.where(fg)
+    sub_rgb = clean_rgb[int(ys.min()):int(ys.max()) + 1, int(xs.min()):int(xs.max()) + 1].copy()
+    sub_fg = fg[int(ys.min()):int(ys.max()) + 1, int(xs.min()):int(xs.max()) + 1].copy()
+    mask = sub_fg.copy()
+    for _ in range(4):
+        emp = ~mask
+        if not emp.any():
+            break
+        for oy, ox in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+            sm, sr = np.roll(np.roll(mask, oy, axis=0), ox, axis=1), np.roll(np.roll(sub_rgb, oy, axis=0), ox, axis=1)
+            take = emp & sm
+            sub_rgb[take], mask[take] = sr[take], True
+    r_rgb = np.array(Image.fromarray(sub_rgb, "RGB").resize((dw, dh), Image.Resampling.BOX), dtype=np.uint8)
+    r_m = np.array(Image.fromarray((sub_fg.astype(np.uint8)) * 255, "L").resize((dw, dh), Image.Resampling.BOX), dtype=np.uint8) >= 112
+    dst = canvas[dy:dy + dh, dx:dx + dw]
+    dst[r_m] = r_rgb[r_m]
 
+
+def compose_logo_144x80(assets_dir: Path, title_path: Path | None = None) -> Image.Image:
+    """Compose the 144x80 PREDATOR (top) / HUNTER (below) emblem from hd_title_logo_v2 + hd_title_bg_clean."""
+    bg_path = resolve_raw_asset(assets_dir, "hd_title_bg_clean", ("hd_title_screen",))
+    v2_path = resolve_raw_asset(assets_dir, "hd_title_logo_v2", ("hd_title_screen",))
+    bg = Image.open(title_path if (title_path and title_path.is_file()) else bg_path).convert("RGB")
+    bw, bh = bg.size
+    badge_arr = np.array(
+        bg.crop((int(bw * 0.14), int(bh * 0.10), int(bw * 0.86), int(bh * 0.62))).resize((LOGO_W, LOGO_H), Image.Resampling.LANCZOS),
+        dtype=np.uint8,
+    )
+    v2_raw = np.array(Image.open(v2_path).convert("RGB"), dtype=np.uint8)
+    clean_v2, fg_v2 = matte_magenta_clean(v2_raw, preserve_dither_holes=True, min_comp_px=10)
+    # PREDATOR on top (red + white teeth), HUNTER below (brushed silver steel), centered at X = 72
+    _overlay_matted(badge_arr, clean_v2[112:660, 54:2257], fg_v2[112:660, 54:2257], 6, 10, 132, 33)
+    _overlay_matted(badge_arr, clean_v2[736:989, 506:1804], fg_v2[736:989, 506:1804], 30, 48, 84, 17)
+
+    badge = ImageEnhance.Contrast(Image.fromarray(badge_arr, "RGB")).enhance(1.08)
     draw = ImageDraw.Draw(badge)
-    draw.rectangle((0, 0, LOGO_W - 1, LOGO_H - 1), outline=(12, 16, 12))
-    draw.rectangle((1, 1, LOGO_W - 2, LOGO_H - 2), outline=(196, 148, 52))
+    draw.rectangle((0, 0, LOGO_W - 1, LOGO_H - 1), outline=(10, 12, 14))
+    draw.rectangle((1, 1, LOGO_W - 2, LOGO_H - 2), outline=(188, 44, 36))
     return badge
 
 
@@ -139,11 +164,8 @@ def main() -> None:
     ap.add_argument("--preview", type=Path, default=None)
     args = ap.parse_args()
 
-    title_path = args.title_image
-    if title_path is None or not title_path.is_file():
-        title_path = resolve_raw_asset(args.assets_dir, "hd_title_screen", ("title_screen",))
-
-    logo = compose_logo_144x80(title_path)
+    v2_ref = resolve_raw_asset(args.assets_dir, "hd_title_logo_v2", ("hd_title_screen",))
+    logo = compose_logo_144x80(args.assets_dir, args.title_image)
     sys_bytes = build_title_sys_bytes(logo)
     preview_im = decode_title_sys_preview(sys_bytes)
 
@@ -156,7 +178,7 @@ def main() -> None:
         preview_im.save(args.preview)
 
     print(
-        f"[title-sys] Wrote TITLE_J.SYS, TITLE_U.SYS, TITLE_E.SYS from {title_path.name} "
+        f"[title-sys] Wrote TITLE_J.SYS, TITLE_U.SYS, TITLE_E.SYS from {v2_ref.name} "
         f"({len(sys_bytes)} B = 0x{len(sys_bytes):04X} each, 144x80 9x5 tiles)"
     )
 

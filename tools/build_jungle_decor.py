@@ -159,3 +159,124 @@ def patch_weapon_medallions(assets_dir: str, norm_dir: str) -> None:
             out[:, :, 0], out[:, :, 2] = 255, 255
             out[res_m, :3], out[res_m, 3] = res_rgb[res_m], 255
             Image.fromarray(out, mode="RGBA").save(os.path.join(norm_dir, f"{prefix}_{uid}.png"))
+
+
+_FONT_5X7: Dict[str, Tuple[int, ...]] = {
+    " ": (0, 0, 0, 0, 0, 0, 0),
+    "A": (0x0E, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11),
+    "C": (0x0E, 0x11, 0x10, 0x10, 0x10, 0x11, 0x0E),
+    "D": (0x1E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x1E),
+    "E": (0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x1F),
+    "I": (0x0E, 0x04, 0x04, 0x04, 0x04, 0x04, 0x0E),
+    "J": (0x07, 0x02, 0x02, 0x02, 0x12, 0x12, 0x0C),
+    "L": (0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x1F),
+    "N": (0x11, 0x19, 0x15, 0x13, 0x11, 0x11, 0x11),
+    "O": (0x0E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E),
+    "P": (0x1E, 0x11, 0x11, 0x1E, 0x10, 0x10, 0x10),
+    "R": (0x1E, 0x11, 0x11, 0x1E, 0x14, 0x12, 0x11),
+    "S": (0x0F, 0x10, 0x10, 0x0E, 0x01, 0x01, 0x1E),
+    "U": (0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E),
+}
+
+
+def _stamp_steel_text_5x7(canvas: np.ndarray, text: str, cy_top: int) -> None:
+    """Stamp crisp brushed-steel 5x7 pixel-art subtitle centered horizontally on a 320x224 RGB array."""
+    adv = 6
+    total_w = len(text) * adv - 1
+    x0 = (canvas.shape[1] - total_w) // 2
+    mask = np.zeros((9, total_w + 2), dtype=bool)
+    for ci, ch in enumerate(text):
+        rows = _FONT_5X7.get(ch, _FONT_5X7[" "])
+        gx = 1 + ci * adv
+        for ry, bits in enumerate(rows):
+            for rx in range(5):
+                if (bits >> (4 - rx)) & 1:
+                    mask[1 + ry, gx + rx] = True
+    # 1px dark steel outline around glyphs
+    outline = np.zeros_like(mask)
+    for dy in (-1, 0, 1):
+        for dx in (-1, 0, 1):
+            if dy != 0 or dx != 0:
+                s = np.zeros_like(mask)
+                sy0, sy1 = max(0, dy), mask.shape[0] + min(0, dy)
+                sx0, sx1 = max(0, dx), mask.shape[1] + min(0, dx)
+                s[sy0:sy1, sx0:sx1] = mask[sy0 - dy:sy1 - dy, sx0 - dx:sx1 - dx]
+                outline |= s
+    outline &= ~mask
+    sub = canvas[cy_top - 1:cy_top + 8, x0 - 1:x0 + total_w + 1]
+    sub[outline] = (8, 10, 14)
+    for ry in range(7):
+        t = ry / 6.0
+        col = (
+            int(round(224 * (1.0 - t) + 136 * t)),
+            int(round(232 * (1.0 - t) + 148 * t)),
+            int(round(240 * (1.0 - t) + 160 * t)),
+        )
+        row_m = mask[1 + ry]
+        sub[1 + ry, row_m] = col
+
+
+def _save_screen_slices_320(arr_rgb: np.ndarray, norm_dir: str, prefix: str) -> List[Dict[str, object]]:
+    entries: List[Dict[str, object]] = []
+    rgba = _to_safe_opaque_rgba(arr_rgb)
+    for idx in range(5):
+        name = f"{prefix}_{idx}"
+        fpath = os.path.join(norm_dir, f"{name}.png")
+        rgba.crop((idx * 64, 0, (idx + 1) * 64, 224)).save(fpath)
+        entries.append({
+            "name": name, "file": fpath, "group": f"mpal_{prefix}",
+            "logical_w": 64, "logical_h": 224, "opaque": True, "multi_pal": True,
+        })
+    return entries
+
+
+def build_boot_and_select_screens(assets_dir: str, norm_dir: str) -> List[Dict[str, object]]:
+    """Build ui_bellevue_0..4 (#000000), ui_bunker_0..4 (+ subtitle), ui_select_0..4 (clean) & golden rails."""
+    out: List[Dict[str, object]] = []
+
+    # 1. Bellevue Studio minimal boot screen on pure #000000 black
+    bel = np.array(
+        Image.open(resolve_raw_asset(assets_dir, "hd_splash_bellevue")).convert("RGB").resize((320, 224), Image.Resampling.LANCZOS),
+        dtype=np.uint8,
+    )
+    bel[bel.max(axis=2) <= 10] = (0, 0, 0)
+    out.extend(_save_screen_slices_320(bel, norm_dir, "ui_bellevue"))
+
+    # 2. Le Bunker boot screen + sober brushed-steel "UN JEU DE NICOLAS DUPLESSIER"
+    bun = np.array(
+        Image.open(resolve_raw_asset(assets_dir, "hd_splash_bunker")).convert("RGB").resize((320, 224), Image.Resampling.LANCZOS),
+        dtype=np.uint8,
+    )
+    bun[bun.max(axis=2) <= 5] = (0, 0, 0)
+    _stamp_steel_text_5x7(bun, "UN JEU DE NICOLAS DUPLESSIER", 198)
+    out.extend(_save_screen_slices_320(bun, norm_dir, "ui_bunker"))
+
+    # 3. Clean Commando Selection screen (ZERO painted yellow frame on Dutch, 4 empty dark alcoves)
+    sel = np.array(
+        Image.open(resolve_raw_asset(assets_dir, "hd_select_commando_clean")).convert("RGB").resize((320, 224), Image.Resampling.LANCZOS),
+        dtype=np.uint8,
+    )
+    out.extend(_save_screen_slices_320(sel, norm_dir, "ui_select"))
+
+    # 4. Luminous golden cursor rails matching the 4 corners from hd_title_logo_v2
+    rv = np.zeros((128, 16, 4), dtype=np.uint8)
+    rv[:, :, 0], rv[:, :, 2] = 255, 255
+    rv[:, 0] = (36, 20, 4, 255)
+    rv[:, 1] = (254, 238, 112, 255)
+    rv[:, 2] = (242, 180, 24, 255)
+    rv[:, 3] = (36, 20, 4, 255)
+    rv_path = os.path.join(norm_dir, "sel_rail_v.png")
+    Image.fromarray(rv, "RGBA").save(rv_path)
+    out.append({"name": "sel_rail_v", "file": rv_path, "group": "sel_cursor", "logical_w": 16, "logical_h": 128, "opaque": False, "multi_pal": False})
+
+    rh = np.zeros((16, 48, 4), dtype=np.uint8)
+    rh[:, :, 0], rh[:, :, 2] = 255, 255
+    rh[0, :] = (36, 20, 4, 255)
+    rh[1, :] = (254, 238, 112, 255)
+    rh[2, :] = (242, 180, 24, 255)
+    rh[3, :] = (36, 20, 4, 255)
+    rh_path = os.path.join(norm_dir, "sel_rail_h.png")
+    Image.fromarray(rh, "RGBA").save(rh_path)
+    out.append({"name": "sel_rail_h", "file": rh_path, "group": "sel_cursor", "logical_w": 48, "logical_h": 16, "opaque": False, "multi_pal": False})
+    return out
+

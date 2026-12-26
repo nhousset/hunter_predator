@@ -7,6 +7,7 @@ HUNTER PREDATOR — SNK Neo Geo CD / CDZ (4:3 Horizontal 320x224)
 from __future__ import annotations
 from typing import Dict, List
 
+LOGO_V2_SRC = "hd_title_logo_v2"
 LOGO_ANIM_SRC = "hd_title_logo_anim"
 S8_SQUAD = "hd_anim_8way_squad"
 S8_ROLLS = "hd_anim_8way_rolls_enemies"
@@ -26,18 +27,16 @@ def _e(
 
 
 LOGO_ANIM_ENTRIES: List[Dict[str, object]] = [
-    _e("logo_hunter",     LOGO_ANIM_SRC, [180,  27, 750, 138], [160, 32], "roul_gold", multi_pal=True),
-    _e("logo_predator",   LOGO_ANIM_SRC, [ 41, 163, 1074, 232], [256, 64], "roul_gold", multi_pal=True),
-    _e("logo_sheen_0",    LOGO_ANIM_SRC, [ 14, 395, 268, 140], [ 64, 64], "fx_weapons"),
-    _e("logo_sheen_1",    LOGO_ANIM_SRC, [300, 395, 267, 140], [ 64, 64], "fx_weapons"),
-    _e("logo_sheen_2",    LOGO_ANIM_SRC, [585, 398, 268, 140], [ 64, 64], "fx_weapons"),
-    _e("logo_sheen_3",    LOGO_ANIM_SRC, [871, 398, 272, 140], [ 64, 64], "fx_weapons"),
-    _e("logo_laser_lock", LOGO_ANIM_SRC, [ 42, 535, 210, 184], [ 64, 64], "fx_laser"),
-    _e("logo_slash_0",    LOGO_ANIM_SRC, [315, 536, 233, 197], [ 64, 64], "fx_plasma"),
-    _e("logo_slash_1",    LOGO_ANIM_SRC, [597, 535, 245, 205], [ 64, 64], "fx_plasma"),
-    _e("logo_slash_2",    LOGO_ANIM_SRC, [892, 549, 209, 182], [ 64, 64], "fx_plasma"),
-    _e("logo_start_off",  LOGO_ANIM_SRC, [ 21, 757, 543,  89], [160, 32], "roul_gold"),
-    _e("logo_start_on",   LOGO_ANIM_SRC, [588, 757, 543,  89], [160, 32], "roul_gold"),
+    _e("logo_predator",     LOGO_V2_SRC,   [  54,  112, 2203, 548], [256, 64], "roul_gold", multi_pal=True),
+    _e("logo_hunter",       LOGO_V2_SRC,   [ 506,  736, 1298, 253], [160, 32], "logo_hunter"),
+    _e("logo_bellevue_url", LOGO_V2_SRC,   [ 100, 1173,  948,  58], [144, 16], "bellevue_url"),
+    _e("sel_corner_tl",     LOGO_V2_SRC,   [1209, 1043,  113, 114], [ 16, 16], "sel_cursor"),
+    _e("sel_corner_tr",     LOGO_V2_SRC,   [2134, 1043,  113, 114], [ 16, 16], "sel_cursor"),
+    _e("sel_corner_bl",     LOGO_V2_SRC,   [1209, 1211,  113, 114], [ 16, 16], "sel_cursor"),
+    _e("sel_corner_br",     LOGO_V2_SRC,   [2134, 1211,  113, 114], [ 16, 16], "sel_cursor"),
+    _e("logo_start_off",    LOGO_V2_SRC,   [1208, 1359, 1040, 140], [144, 32], "start_off"),
+    _e("logo_start_on",     LOGO_V2_SRC,   [1208, 1532, 1040, 140], [144, 32], "start_on"),
+    _e("logo_laser_lock",   LOGO_ANIM_SRC, [  42,  535,  210, 184], [ 64, 64], "fx_laser"),
 ]
 
 HOSTAGE_GATE_RADAR_ENTRIES: List[Dict[str, object]] = [

@@ -236,10 +236,16 @@ def build_pause_dungeon_map(cv: Lspc2Canvas) -> None:
 def render_all_previews(hw: NeoCdHardwareBanks, out_dir: Path) -> Dict[str, Dict[str, int]]:
     stats: Dict[str, Dict[str, int]] = {}
 
-    # 1. Splash Bellevue Studio & Le Bunker
-    c = Lspc2Canvas(hw, backdrop_ng=0x8000)
-    c.draw_slices("ui_splash", 5, 0, 0)
+    # 1a. Boot Screen 1: Bellevue Studio pure #000000 + bellevue-studio.fr URL sprite
+    c = Lspc2Canvas(hw, backdrop_ng=0x0000)
+    c.draw_slices("ui_bellevue", 5, 0, 0); c.draw_asset("logo_bellevue_url", 88, 192)
+    stats["preview_1_bellevue_with_url.png"] = c.save(out_dir / "preview_1_bellevue_with_url.png", "BellevueWithUrl")
     stats["preview_splash_bellevue.png"] = c.save(out_dir / "preview_splash_bellevue.png", "SplashBellevue")
+
+    # 1b. Boot Screen 2: Le Bunker — Un jeu de Nicolas Duplessier
+    c = Lspc2Canvas(hw, backdrop_ng=0x0000)
+    c.draw_slices("ui_bunker", 5, 0, 0)
+    stats["preview_2_le_bunker.png"] = c.save(out_dir / "preview_2_le_bunker.png", "LeBunker")
 
     # 2. START Tactical Pause Screen: Grande Carte Tactique + Collected Medallions
     c = Lspc2Canvas(hw, backdrop_ng=0x8000)
@@ -352,6 +358,25 @@ def render_all_previews(hw: NeoCdHardwareBanks, out_dir: Path) -> Dict[str, Dict
     c.puts(7, 22, 1, "BONUS REMPORTE : NIVEAU "); c.puts(31, 22, 3, "2"); c.puts(32, 22, 0, "/5")
     c.puts_center(25, 1, "[A / B / START] REPRENDRE COMBAT")
     stats["preview_roulette_predator.png"] = c.save(out_dir / "preview_roulette_predator.png", "RoulettePredator")
+
+    # 7. Sober v2 Title Screen: PREDATOR (top Y=24) + HUNTER (below Y=88) + APPUYEZ SUR START (Y=178)
+    c = Lspc2Canvas(hw, backdrop_ng=0x0000)
+    c.draw_slices("ui_title_bg", 5, 0, 0)
+    c.draw_asset("logo_predator", 32, 24); c.draw_asset("logo_hunter", 80, 88); c.draw_asset("logo_start_on", 88, 178)
+    stats["preview_3_title_predator_hunter.png"] = c.save(out_dir / "preview_3_title_predator_hunter.png", "TitlePredatorHunter")
+
+    # 8. Clean Select Commando: Mobile Golden Cursor on BILLY (col 3), ZERO yellow on Dutch, 4 Live Heroes
+    c = Lspc2Canvas(hw, backdrop_ng=0x0000)
+    c.draw_slices("ui_select", 5, 0, 0)
+    for cx_h, h_spr, hf in ((46, "d8_blain_s_0", False), (122, "d8_dutch_se_0", False), (197, "d8_dillon_s_1", False), (273, "d8_billy_e_1", False)):
+        c.draw_asset("fx_shadow_oval", cx_h - 16, 149); c.draw_asset(h_spr, cx_h - 24, 112, hflip=hf)
+    c.draw_asset("spark_0", 283, 125)
+    c.draw_asset("sel_rail_h", 250, 44); c.draw_asset("sel_rail_h", 250, 198)
+    c.draw_asset("sel_rail_v", 236, 60); c.draw_asset("sel_rail_v", 295, 60, hflip=True)
+    c.draw_asset("sel_corner_tl", 236, 44); c.draw_asset("sel_corner_tr", 295, 44)
+    c.draw_asset("sel_corner_bl", 236, 186); c.draw_asset("sel_corner_br", 295, 186)
+    c.puts(3, 26, 3, "OTAGES : "); c.put_fix(12, 26, 6, ord("9")); c.puts(16, 26, 0, "PV : "); c.puts(21, 26, 1, "060")
+    stats["preview_4_select_billy_animated.png"] = c.save(out_dir / "preview_4_select_billy_animated.png", "SelectBillyAnimated")
 
     (out_dir / "preview_stats.json").write_text(json.dumps(stats, indent=2), encoding="utf-8")
     return stats

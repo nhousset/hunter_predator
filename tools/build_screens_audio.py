@@ -10,7 +10,7 @@ from PIL import Image, ImageEnhance
 
 from asset_utils import matte_magenta_clean, resolve_raw_asset
 from build_adpcma_sfx import build_vrom_and_inc
-from build_jungle_decor import build_jungle_floor_tiles, patch_weapon_medallions
+from build_jungle_decor import build_boot_and_select_screens, build_jungle_floor_tiles, patch_weapon_medallions
 
 
 def to_safe_rgba(rgb_im: Image.Image) -> Image.Image:
@@ -341,14 +341,12 @@ def build_screen_manifest(assets_dir: str, norm_dir: str, base_manifest: str, ou
     with open(base_manifest, "r", encoding="utf-8") as f:
         manifest: List[Dict[str, object]] = json.load(f)
 
-    title_im = resize_crisp(Image.open(resolve_raw_asset(assets_dir, "hd_title_screen")), 320, 224, contrast=1.05)
-    t_arr = np.array(title_im.convert("RGB"), dtype=np.uint8)
-    manifest.extend(save_multi_slices(title_im, norm_dir, "ui_title", [64, 64, 64, 64, 64]))
-    manifest.append(save_asset(to_safe_rgba(Image.fromarray(t_arr[178:194, 88:232].copy(), "RGB")), norm_dir, "ui_title_blink_mask", "mpal_ui_title", multi_pal=True))
+    manifest.extend(build_boot_and_select_screens(assets_dir, norm_dir))
 
     for scr_key, raw_name in (
-        ("ui_splash", "hd_splash_studios"), ("ui_title_bg", "hd_title_bg_clean"),
-        ("ui_select", "hd_select_commando"), ("ui_controls", "hd_controls_screen"), ("ui_mission_goal", "hd_mission_goal"),
+        ("ui_title_bg", "hd_title_bg_clean"),
+        ("ui_controls", "hd_controls_screen"),
+        ("ui_mission_goal", "hd_mission_goal"),
     ):
         scr_im = resize_crisp(Image.open(resolve_raw_asset(assets_dir, raw_name)), 320, 224, contrast=1.05)
         manifest.extend(save_multi_slices(scr_im, norm_dir, scr_key, [64, 64, 64, 64, 64]))
