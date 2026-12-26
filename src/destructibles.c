@@ -63,31 +63,31 @@ void traps_trigger_impact(u8 hitstop_f, u8 shake_f) {
 
 void destructibles_init(void) {
     const dungeon_info_t *di = proc_map_get_info();
-    static const s16 ar_offs[5][2] = {
-        { -96, -84 }, {  96, -84 }, { -104,  88 }, { 104,  84 }, {   0, -112 }
+    static const s16 ar_offs[3][2] = {
+        { -134, -124 }, {  134, -124 }, {  130,  124 }
     };
     u8 a, k, idx = 0u, gold_cnt = 0u;
 
     g_hitstop_frames = 0u;
     g_shake_frames = 0u;
     for (k = 0u; k < MAX_ACTIVE_EXPLOSIONS; k++) g_expls[k].active = 0u;
+    for (k = 0u; k < MAX_DESTRUCT_PROPS; k++) g_props[k].destroyed = 1u;
 
-    /* Distribute 25 destructible structures across the 5 arenas & canyon approaches */
+    /* Quantité mesurée (15 structures, 3 par arène) uniquement en périphérie, centre 100 % dégagé */
     for (a = 0u; a < ARENA_COUNT; a++) {
-        for (k = 0u; k < 5u && idx < MAX_DESTRUCT_PROPS; k++) {
+        for (k = 0u; k < 3u && idx < MAX_DESTRUCT_PROPS; k++) {
             destruct_prop_t *p = &g_props[idx];
             u8 kind = (k == 0u) ? PROP_CRATE :
                       ((k == 1u) ? PROP_CHEST :
-                       ((k == 2u) ? PROP_JEEP :
-                        ((k == 3u) ? ((a & 1u) != 0u ? PROP_HELI_WRECK : PROP_BAMBOO_HUT) : PROP_CRATE)));
+                       ((a & 1u) != 0u ? PROP_JEEP : PROP_BAMBOO_HUT));
             p->wx = (s16)(di->arena_cx[a] + ar_offs[k][0]);
             p->wy = (s16)(di->arena_cy[a] + ar_offs[k][1]);
             p->kind = kind;
             p->hp = k_prop_hp[kind];
             p->flash = 0u;
             p->destroyed = 0u;
-            /* Strictly 4 Golden Capsules hidden in structures (+ 2 in secret palms = 6 total!) */
-            if (gold_cnt < 4u && k == 3u && a >= 1u) {
+            /* 6 Capsules Dorées réparties dans les structures périphériques */
+            if (gold_cnt < 6u && (k == 2u || (a == 4u && k == 1u))) {
                 p->has_gold = 1u;
                 gold_cnt++;
             } else {
@@ -97,16 +97,16 @@ void destructibles_init(void) {
         }
     }
 
-    /* Place 12 Interactive Traps across Boss Crater (Arena 3), Rebel Camp (Arena 1) & Bridge */
+    /* Pièges tactiques placés en retrait périphérique sans obstruer le centre des arènes */
     for (k = 0u; k < MAX_TRAPS; k++) {
         trap_slot_t *tr = &g_traps[k];
-        s16 bx = (k < 4u) ? di->boss_x : ((k < 8u) ? di->arena_cx[1] : di->bridge_x);
-        s16 by = (k < 4u) ? di->boss_y : ((k < 8u) ? di->arena_cy[1] : di->bridge_y);
+        s16 bx = (k < 4u) ? di->boss_x : ((k < 8u) ? di->arena_cx[1] : di->arena_cx[2]);
+        s16 by = (k < 4u) ? di->boss_y : ((k < 8u) ? di->arena_cy[1] : di->arena_cy[2]);
         u8 sub = (u8)(k & 3u);
         tr->kind = (sub == 0u) ? TRAP_DEADFALL_LOG : ((sub == 1u) ? TRAP_PUNJI_PIT : TRAP_BARREL);
-        tr->zone_x = (s16)(bx + ((sub == 0u) ? 0 : ((sub == 1u) ? -56 : ((sub == 2u) ? 64 : -64))));
-        tr->zone_y = (s16)(by + ((sub == 0u) ? -24 : ((sub == 1u) ? 48 : 0)));
-        tr->trig_x = (tr->kind == TRAP_BARREL) ? tr->zone_x : (s16)(tr->zone_x - 44);
+        tr->zone_x = (s16)(bx + ((sub == 0u) ? -108 : ((sub == 1u) ? 108 : ((sub == 2u) ? -108 : 108))));
+        tr->zone_y = (s16)(by + ((sub < 2u) ? -64 : 68));
+        tr->trig_x = (tr->kind == TRAP_BARREL) ? tr->zone_x : (s16)(tr->zone_x - 32);
         tr->trig_y = (s16)(tr->zone_y + 12);
         tr->cooldown = 0u;
         tr->anim_timer = 0u;

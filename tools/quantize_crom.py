@@ -34,7 +34,7 @@ FIXED_GROUP_SLOT: Dict[str, int] = {
     "medallion_8": 68,  "medallion_9": 69, "medallion_10": 70,"medallion_11": 71,
     "radar_hud": 72,    "c4_bomb": 73,
     "htp_joy": 74,      "htp_btn_a": 75,  "htp_btn_b": 76, "htp_start": 77,
-    "htp_badge": 78,
+    "htp_badge": 78,    "jungle_floor": 79,
 }
 
 HERO_MUD_DERIVE: Tuple[Tuple[int, int, str, bool], ...] = (

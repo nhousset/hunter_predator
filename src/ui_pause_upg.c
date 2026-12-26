@@ -278,6 +278,19 @@ u8 ui_pause_update_and_render(const arcade_input_t *in) {
     return 1u;
 }
 
+static u8 wrap_upg12(s16 idx) {
+    while (idx < 0) idx = (s16)(idx + (s16)UPG_COUNT);
+    while (idx >= (s16)UPG_COUNT) idx = (s16)(idx - (s16)UPG_COUNT);
+    return (u8)idx;
+}
+
+static void wipe_and_center_row(u8 ty, u8 pal, const char *str) {
+    fix_hud_puts(3u, ty, HUD_PAL_STEEL, "                                  ");
+    if (str != (const char *)0 && str[0] != '\0') {
+        fix_hud_puts_centered(ty, pal, str);
+    }
+}
+
 void ui_render_hunt_modal(void) {
     const hunt_state_t *ht = hunt_xp_get();
     u8 i;
@@ -294,33 +307,72 @@ void ui_render_hunt_modal(void) {
 
     if (g_modal_was_drawn != ht->modal_mode) {
         g_modal_was_drawn = ht->modal_mode;
+        video_set_bg_enabled(0u);
+        video_set_thermal_flash(PAL_MODE_DAY);
         fix_hud_force_full_clear();
-        if (ht->modal_mode == MODAL_CAPSULE_3) video_set_bg_enabled(0u);
     }
 
     if (ht->modal_mode == MODAL_ROULETTE) {
-        u8 landed = (u8)(ht->roul_timer >= 72u);
+        static const s8 k_slot_off[5] = { -2, -1, 0, 1, 2 };
+        static const s16 k_base_cx[5] = { 48, 104, 160, 216, 272 };
+        u8 landed = (u8)(ht->roul_steps_left == 0u);
         u8 rf = landed ? (((ht->roul_timer & 4u) != 0u) ? 3u : 2u) : (u8)((ht->roul_timer >> 2) & 3u);
-        u8 icon = landed ? ht->roul_winner : ht->roul_cur_icon;
+        s16 slide_dx = (s16)(((u16)ht->roul_slide_px * 19u) >> 4);
+        u8 focus_icon = (ht->roul_slide_px >= 26u)
+                        ? wrap_upg12((s16)ht->roul_cur_icon + 1)
+                        : ht->roul_cur_icon;
 
-        fix_hud_fill_rect(6u, 5u, 28u, 18u, HUD_PAL_STEEL, HUD_GLYPH_BLACK_BG);
-        fix_hud_draw_box(5u, 5u, 30u, 18u, landed ? HUD_PAL_GOLD : HUD_PAL_STEEL);
-        fix_hud_puts_centered(6u, HUD_PAL_GOLD, "ROULETTE PALIER PREDATOR !");
-        fix_hud_puts(11u, 8u, HUD_PAL_RED, "MENACE :");
+        /* 1. Châssis acier riveté plein écran 320x224 en sprites SCB (ZÉRO dalle FIX noire opaque au-dessus !) */
         for (i = 0u; i < 5u; i++) {
-            fix_hud_put_tile((u8)(20u + i), 8u, (i < ht->threat_skulls) ? HUD_PAL_RED : HUD_PAL_DIM, HUD_GLYPH_SKULL);
+            (void)video_draw_asset((u16)(CROM_ID_UI_HQ_0 + i), (s16)((u16)i << 6), 0, 0u);
+        }
+        (void)video_draw_asset(squad_active_def()->spr_port, 24, 15, 0u);
+        fix_hud_put_u16(34u, 4u, HUD_PAL_GOLD, player_get()->dog_tags, 4u);
+
+        fix_hud_puts(10u, 2u, HUD_PAL_GOLD, "ROULETTE PALIER");
+        fix_hud_puts(10u, 4u, HUD_PAL_RED,  "MENACE :");
+        for (i = 0u; i < 5u; i++) {
+            fix_hud_put_tile((u8)(19u + i), 4u, (i < ht->threat_skulls) ? HUD_PAL_RED : HUD_PAL_DIM, HUD_GLYPH_SKULL);
+        }
+        fix_hud_puts_centered(8u, HUD_PAL_GOLD, "ROULETTE PALIER PREDATOR !");
+
+        /* 2. Roue / Carrousel horizontal animé de 5 médaillons clippé dans l'écran [22..298] */
+        for (i = 0u; i < 5u; i++) {
+            u8 uid = wrap_upg12((s16)ht->roul_cur_icon + (s16)k_slot_off[i]);
+            s16 cx = (s16)(k_base_cx[i] - slide_dx);
+            s16 dist_c = (cx >= 160) ? (s16)(cx - 160) : (s16)(160 - cx);
+            if (dist_c <= 26) {
+                if (cx >= 44 && cx <= 276) {
+                    (void)video_draw_asset((u16)(CROM_ID_UPG_ICON_0 + uid), (s16)(cx - 24), 88, 0u);
+                }
+            } else if (cx >= 36 && cx <= 284) {
+                (void)video_draw_asset((u16)(CROM_ID_UPG_SM_0 + uid), (s16)(cx - 16), 96, 0u);
+            }
         }
 
-        (void)video_draw_hud_asset((u16)(CROM_ID_UPG_ICON_0 + icon), 136, 84, 0u, 0u);
-        (void)video_draw_hud_asset((u16)(CROM_ID_ROUL_FRAME_0 + rf), 128, 76, 0u, 0u);
+        /* Cadre doré électrique / lauriers Predator 64x64 + flèche indicatrice au centre (X=160, Y=112) */
+        (void)video_draw_asset((u16)(CROM_ID_ROUL_FRAME_0 + rf), 128, 80, 0u);
+        (void)video_draw_asset(CROM_ID_HUD_ARR_S_GREEN, 152, 68, 0u);
 
-        fix_hud_puts_centered(19u, landed ? HUD_PAL_GREEN : HUD_PAL_WHITE, hunt_xp_get_title(icon));
+        /* 3. Libellés français nettoyés à chaque frame (zéro chevauchement avec TIRAGE EN COURS...) */
+        wipe_and_center_row(19u, landed ? HUD_PAL_GREEN : HUD_PAL_WHITE, hunt_xp_get_title(focus_icon));
+        wipe_and_center_row(20u, landed ? HUD_PAL_GOLD  : HUD_PAL_STEEL, hunt_xp_get_desc(focus_icon));
+
         if (landed != 0u) {
-            fix_hud_puts_centered(20u, HUD_PAL_GOLD, hunt_xp_get_desc(icon));
-            fix_hud_puts(12u, 21u, HUD_PAL_GREEN, "NIVEAU +1 -> LV.");
-            fix_hud_put_tile(28u, 21u, HUD_PAL_GOLD, (u8)((u8)'0' + ht->levels[icon]));
+            u8 new_lv = ht->levels[ht->roul_winner];
+            char lv_line[27] = "BONUS REMPORTE : NIVEAU 1/5";
+            lv_line[24] = (char)('0' + ((new_lv <= 5u && new_lv > 0u) ? new_lv : 1u));
+            lv_line[26] = '\0';
+            wipe_and_center_row(22u, HUD_PAL_CYAN, "                          ");
+            fix_hud_puts(7u, 22u, HUD_PAL_GREEN, "BONUS REMPORTE : NIVEAU ");
+            fix_hud_put_tile(31u, 22u, HUD_PAL_GOLD, (u8)lv_line[24]);
+            fix_hud_puts(32u, 22u, HUD_PAL_WHITE, "/5");
+            wipe_and_center_row(25u, ((ht->roul_timer & 16u) == 0u) ? HUD_PAL_GOLD : HUD_PAL_GREEN,
+                                "[A / B / START] REPRENDRE COMBAT");
         } else {
-            fix_hud_puts_centered(21u, HUD_PAL_STEEL, "TIRAGE EN COURS...");
+            wipe_and_center_row(22u, ((ht->roul_timer & 8u) == 0u) ? HUD_PAL_GOLD : HUD_PAL_WHITE,
+                                "TIRAGE EN COURS...");
+            wipe_and_center_row(25u, HUD_PAL_STEEL, "[A / B] ARRETER LA ROUE");
         }
     } else if (ht->modal_mode == MODAL_CAPSULE_3) {
         static const s16 k_card_icon_x[3] = { 39, 136, 233 };
@@ -340,7 +392,7 @@ void ui_render_hunt_modal(void) {
             fix_hud_puts(tx, 19u, HUD_PAL_WHITE, "PASSER LV.");
             fix_hud_put_tile((u8)(tx + 10u), 19u, HUD_PAL_GOLD, (u8)((u8)'0' + next_lv));
         }
-        fix_hud_puts_centered(25u, HUD_PAL_GOLD, hunt_xp_get_title(ht->cap_choices[ht->cap_sel]));
-        fix_hud_puts_centered(26u, HUD_PAL_WHITE, hunt_xp_get_desc(ht->cap_choices[ht->cap_sel]));
+        wipe_and_center_row(25u, HUD_PAL_GOLD,  hunt_xp_get_title(ht->cap_choices[ht->cap_sel]));
+        wipe_and_center_row(26u, HUD_PAL_WHITE, hunt_xp_get_desc(ht->cap_choices[ht->cap_sel]));
     }
 }

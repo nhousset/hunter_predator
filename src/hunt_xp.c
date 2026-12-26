@@ -113,11 +113,13 @@ void hunt_xp_init_run(void) {
     g_hunt.threat_skulls = 1u;
     g_hunt.predator_kills = 0u;
     g_hunt.xp_cur = 0u;
-    g_hunt.xp_next = 90u;
+    g_hunt.xp_next = 84u;
     g_hunt.tier_num = 0u;
     g_hunt.roul_timer = 0u;
     g_hunt.roul_cur_icon = 0u;
     g_hunt.roul_winner = 0u;
+    g_hunt.roul_steps_left = 0u;
+    g_hunt.roul_slide_px = 0u;
     g_hunt.cap_sel = 0u;
     g_modal_prev_dx = 0;
     hunt_xp_reset_map_caches();
@@ -168,11 +170,17 @@ void hunt_xp_on_predator_killed(u8 is_elite, u8 is_boss, s16 wx, s16 wy) {
 }
 
 static void start_roulette_tier_up(void) {
+    u8 start_icon;
     g_hunt.tier_num++;
     if (g_hunt.threat_skulls < 5u) g_hunt.threat_skulls++;
-    g_hunt.xp_next = (u16)(100u + (u16)g_hunt.tier_num * 80u + ((u16)g_hunt.tier_num >> 1) * 40u);
+    g_hunt.xp_next = (u16)(84u + (u16)g_hunt.tier_num * 64u);
     g_hunt.roul_winner = pick_available_upgrade(0xFFu, 0xFFu);
-    g_hunt.roul_cur_icon = (u8)(rng_u8() & 7u);
+    /* 16 crans exacts avant arrêt : (roul_winner + 12 - (16 mod 12)) mod 12 = (roul_winner + 8) mod 12 */
+    start_icon = (u8)(g_hunt.roul_winner + 8u);
+    if (start_icon >= UPG_COUNT) start_icon = (u8)(start_icon - UPG_COUNT);
+    g_hunt.roul_cur_icon = start_icon;
+    g_hunt.roul_steps_left = 16u;
+    g_hunt.roul_slide_px = 0u;
     g_hunt.roul_timer = 0u;
     g_hunt.modal_mode = MODAL_ROULETTE;
     sound_push_overlay_bgm(BGM_ROULETTE);
@@ -204,13 +212,15 @@ static void add_hunt_xp(u16 pts) {
 }
 
 void hunt_xp_grant_dogtag(void) {
-    add_hunt_xp(8u);
+    add_hunt_xp(14u);
 }
 
 void hunt_xp_update_drops(s16 pl_x, s16 pl_y, u8 magnet_held) {
     u8 i;
     u8 mag_lv = g_hunt.levels[UPG_MAGNET];
-    s16 magnet_r = (s16)(88 + (s16)mag_lv * 34);
+    s16 pickup_r = (s16)(28 + (s16)(mag_lv << 2));
+    s16 magnet_r = (mag_lv > 0u) ? (s16)(136 + (s16)(mag_lv - 1u) * 42) : 52;
+    s32 pull_spd = (mag_lv > 0u) ? (s32)(12u + mag_lv) : 7;
     (void)magnet_held;
 
     for (i = 0u; i < MAX_HUNT_DROPS; i++) {
@@ -225,7 +235,7 @@ void hunt_xp_update_drops(s16 pl_x, s16 pl_y, u8 magnet_held) {
         dy = (s16)(pl_y - FP_TO_PX(d->y_fp));
         dist = manhattan16(dx, dy);
 
-        if (dist <= (s16)(18 + (s16)(mag_lv << 1))) {
+        if (dist <= pickup_r) {
             u8 kind = d->kind;
             d->active = 0u;
             sound_play_sfx(SND_SFX_UI_BLIP);
@@ -243,36 +253,30 @@ void hunt_xp_update_drops(s16 pl_x, s16 pl_y, u8 magnet_held) {
         if (d->kind != DROP_CAP_GOLD && dist <= magnet_r) {
             s32 ux, uy;
             math_unit_vec_fp(dx, dy, &ux, &uy);
-            d->x_fp += ux * 10;
-            d->y_fp += uy * 10;
+            d->x_fp += ux * pull_spd;
+            d->y_fp += uy * pull_spd;
         }
     }
 }
 
 void hunt_xp_render_drops(s16 cam_x, s16 cam_y) {
     static const u16 k_spr[7] = {
-        CROM_ID_DOGTAG_SILVER_0, CROM_ID_DOGTAG_BRONZE, CROM_ID_DOGTAG_GOLD,
-        CROM_ID_DOGTAG_GOLD,     CROM_ID_DOGTAG_GOLD,
+        CROM_ID_DOGTAG_SILVER_0, CROM_ID_TROPHY_CORE, CROM_ID_TROPHY_MASK,
+        CROM_ID_TROPHY_BLADES,   CROM_ID_TROPHY_SKULL,
         CROM_ID_LOOT_CAP_GOLD,   CROM_ID_LOOT_CAP_MED
     };
-    const player_t *pl = player_get();
     u8 i;
 
     for (i = 0u; i < MAX_HUNT_DROPS; i++) {
         const hunt_drop_t *d = &g_drops[i];
         u8 k;
-        s16 wx, wy, dx, dy;
-        u16 spr;
+        s16 wx, wy, ox;
         if (d->active == 0u) continue;
         k = (d->kind < 7u) ? d->kind : 0u;
         wx = FP_TO_PX(d->x_fp);
         wy = FP_TO_PX(d->y_fp);
-        dx = (s16)(pl->px - wx); if (dx < 0) dx = (s16)-dx;
-        dy = (s16)(pl->py - wy); if (dy < 0) dy = (s16)-dy;
-        spr = (d->kind <= TROPHY_SKULL && (dx + dy) < 72)
-              ? CROM_ID_DOGTAG_MAGNET
-              : ((d->kind == TROPHY_SHARD && (d->ttl & 8u) != 0u) ? CROM_ID_DOGTAG_SILVER_1 : k_spr[k]);
-        render_sort_add(spr, (s16)(wx - cam_x - 8), (s16)(wy - cam_y - 8),
+        ox = (k >= TROPHY_MASK && k <= TROPHY_SKULL) ? 16 : 8;
+        render_sort_add(k_spr[k], (s16)(wx - cam_x - ox), (s16)(wy - cam_y - ox),
                         (s16)(wy - cam_y + ((d->kind >= DROP_CAP_GOLD) ? 18 : 6)), 0u, 0u);
     }
 }
@@ -284,24 +288,38 @@ u8 hunt_xp_is_modal_active(void) {
 u8 hunt_xp_update_modal(const arcade_input_t *in) {
     if (g_hunt.modal_mode == MODAL_ROULETTE) {
         g_hunt.roul_timer++;
-        if (g_hunt.roul_timer < 72u) {
-            u8 step_mask = (g_hunt.roul_timer < 36u) ? 1u : ((g_hunt.roul_timer < 56u) ? 3u : 7u);
-            if ((g_hunt.roul_timer & step_mask) == 0u) {
+        if (g_hunt.roul_steps_left > 0u) {
+            u8 st = g_hunt.roul_steps_left;
+            u8 spd = (st >= 11u) ? 12u : ((st >= 7u) ? 8u : ((st >= 4u) ? 5u : ((st >= 2u) ? 3u : 2u)));
+            g_hunt.roul_slide_px = (u8)(g_hunt.roul_slide_px + spd);
+            if (g_hunt.roul_slide_px >= 48u) {
+                g_hunt.roul_slide_px = (u8)(g_hunt.roul_slide_px - 48u);
                 g_hunt.roul_cur_icon++;
                 if (g_hunt.roul_cur_icon >= UPG_COUNT) g_hunt.roul_cur_icon = 0u;
-                sound_play_sfx(SND_SFX_UI_BLIP);
+                g_hunt.roul_steps_left--;
+                if (g_hunt.roul_steps_left == 0u) {
+                    g_hunt.roul_cur_icon = g_hunt.roul_winner;
+                    g_hunt.roul_slide_px = 0u;
+                    g_hunt.roul_timer = 1u;
+                    apply_upgrade_grant(g_hunt.roul_winner);
+                    sound_play_sfx(SND_SFX_SHOT_HEAVY);
+                } else {
+                    sound_play_sfx(SND_SFX_UI_BLIP);
+                }
+            } else if (g_hunt.roul_timer > 18u &&
+                       (((in->pressed & INPUT_BTN_ROLL) != 0u) || ((in->sys_pressed & SYS_BTN_START) != 0u))) {
+                g_hunt.roul_steps_left = 0u;
+                g_hunt.roul_slide_px = 0u;
+                g_hunt.roul_cur_icon = g_hunt.roul_winner;
+                g_hunt.roul_timer = 1u;
+                apply_upgrade_grant(g_hunt.roul_winner);
+                sound_play_sfx(SND_SFX_SHOT_HEAVY);
             }
-            if (g_hunt.roul_timer > 14u && ((in->pressed & INPUT_BTN_ROLL) != 0u)) {
-                g_hunt.roul_timer = 72u;
-            }
-        }
-        if (g_hunt.roul_timer == 72u) {
-            g_hunt.roul_cur_icon = g_hunt.roul_winner;
-            apply_upgrade_grant(g_hunt.roul_winner);
-            sound_play_sfx(SND_SFX_SHOT_HEAVY);
-        } else if (g_hunt.roul_timer > 84u) {
-            if ((in->pressed & INPUT_BTN_ROLL) != 0u ||
-                (in->sys_pressed & SYS_BTN_START) != 0u || g_hunt.roul_timer >= 132u) {
+        } else {
+            /* Bonus remporté affiché clairement (icône + nom + niveau) avant reprise propre */
+            if ((g_hunt.roul_timer > 18u &&
+                 (((in->pressed & INPUT_BTN_ROLL) != 0u) || ((in->sys_pressed & SYS_BTN_START) != 0u))) ||
+                g_hunt.roul_timer >= 180u) {
                 g_hunt.modal_mode = MODAL_NONE;
                 sound_pop_overlay_bgm();
                 return 1u;

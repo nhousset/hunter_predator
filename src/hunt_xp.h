@@ -50,9 +50,11 @@ typedef struct {
     u8  tier_num;
     u8  gold_spawned;       /* Strictement <= 6 par carte */
     u8  modal_mode;         /* MODAL_NONE, MODAL_ROULETTE, MODAL_CAPSULE_3 */
-    u8  roul_timer;
+    u16 roul_timer;
     u8  roul_cur_icon;
     u8  roul_winner;
+    u8  roul_steps_left;
+    u8  roul_slide_px;
     u8  cap_choices[3];
     u8  cap_sel;
 } hunt_state_t;

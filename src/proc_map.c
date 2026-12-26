@@ -210,30 +210,25 @@ void proc_map_generate(u16 seed_mix) {
         for (x = 0u; x < WORLD_MAP_COLS; x++)
             g_world_map[y][x] = (((x + y) & 3u) == 0u) ? MT_CLIFF_MOS : MT_CLIFF_MID;
 
-    /* 4. Carve 64px-aligned canyon junctions & braided corridors (width 8 tiles = 128 px) */
+    /* 4. Carve wide 160px corridors (10 tiles) & open junctions free of bottlenecks */
     for (r = 0u; r < MB_ROWS; r++) {
         for (c = 0u; c < MB_COLS; c++) {
             s16 cx = (s16)(((u16)c << 4) + 8u), cy = (s16)(((u16)r << 4) + 8u);
             u8 e = g_mb_edges[r][c];
             if (c == 8u) continue;
-            carve_floor_rect((s16)(cx - 4), (s16)(cy - 4), (s16)(cx + 3), (s16)(cy + 3), (u8)(c >= 10u && r <= 2u));
-            if ((e & EDGE_E) != 0u && c != 7u) carve_floor_rect(cx, (s16)(cy - 4), (s16)(cx + 15), (s16)(cy + 3), 0u);
-            if ((e & EDGE_S) != 0u)            carve_floor_rect((s16)(cx - 4), cy, (s16)(cx + 3), (s16)(cy + 15), 0u);
+            carve_floor_rect((s16)(cx - 5), (s16)(cy - 5), (s16)(cx + 4), (s16)(cy + 4), (u8)(c >= 10u && r <= 2u));
+            if ((e & EDGE_E) != 0u && c != 7u) carve_floor_rect(cx, (s16)(cy - 5), (s16)(cx + 15), (s16)(cy + 4), 0u);
+            if ((e & EDGE_S) != 0u)            carve_floor_rect((s16)(cx - 5), cy, (s16)(cx + 4), (s16)(cy + 15), 0u);
         }
     }
 
-    /* 5. Carve 5 Large 64px-Aligned Open Arenas (24x24 tiles = 384x384 px) + ONLY 3 Organic Mud Puddles! */
+    /* 5. Carve 5 Large 64px-Aligned Open Arenas (24x24 tiles = 384x384 px) + 3 Organic Mud Puddles */
     for (a = 0u; a < ARENA_COUNT; a++) {
         s16 tx0 = (s16)(((u16)ar_c[a] << 4) + 4u);
         s16 ty0 = (s16)(((u16)ar_r[a] << 4) + 4u);
-        u8 is_crater = (u8)(a == 3u);
-        carve_floor_rect(tx0, ty0, (s16)(tx0 + 23), (s16)(ty0 + 23), is_crater);
-        if (a == 0u || a == 2u || a == 4u) {
-            stamp_patch((s16)(tx0 + 7), (s16)(ty0 + 16), 2, 1, MT_MUD_0, MT_MUD_1);
-        }
-        if (a == 1u || a == 2u) {
-            stamp_patch((s16)(tx0 + 16), (s16)(ty0 + 9), 2, 1, MT_WATER_0, MT_WATER_1);
-        }
+        carve_floor_rect(tx0, ty0, (s16)(tx0 + 23), (s16)(ty0 + 23), (u8)(a == 3u));
+        if (a == 0u || a == 2u || a == 4u) stamp_patch((s16)(tx0 + 6), (s16)(ty0 + 17), 2, 1, MT_MUD_0, MT_MUD_1);
+        if (a == 1u || a == 2u)            stamp_patch((s16)(tx0 + 17), (s16)(ty0 + 7), 2, 1, MT_WATER_0, MT_WATER_1);
     }
 
     /* 6. Carve Central 64px-Aligned Abyssal Crevasse across map height (tx = 128..135 => wx = 2048..2175) */
@@ -247,8 +242,8 @@ void proc_map_generate(u16 seed_mix) {
     {
         s16 by_t = (s16)(((u16)bridge_r << 4) + 8u);
         u8 br_mt = (g_dinfo.bridge_is_trunk != 0u) ? MT_BR_TRUNK : MT_BR_SUSP;
-        carve_floor_rect(116, (s16)(by_t - 4), 127, (s16)(by_t + 3), 0u);
-        carve_floor_rect(136, (s16)(by_t - 4), 151, (s16)(by_t + 3), 0u);
+        carve_floor_rect(116, (s16)(by_t - 5), 127, (s16)(by_t + 4), 0u);
+        carve_floor_rect(136, (s16)(by_t - 5), 151, (s16)(by_t + 4), 0u);
         for (y = (u16)(by_t - 2); y <= (u16)(by_t + 1); y++) {
             for (x = 128u; x <= 135u; x++) g_world_map[y][x] = br_mt;
         }
@@ -273,7 +268,6 @@ void proc_map_generate(u16 seed_mix) {
     g_dinfo.boss_y    = g_dinfo.arena_cy[3];
     g_dinfo.heli_lz_x = g_dinfo.arena_cx[4];
     g_dinfo.heli_lz_y = g_dinfo.arena_cy[4];
-
     video_invalidate_bg_cache();
 }
 
@@ -325,31 +319,12 @@ u8 map_sample_foot_terrain(s16 center_x, s16 foot_y) {
 
 void proc_map_render_landmarks(s16 cam_x, s16 cam_y) {
     u16 br_spr = (g_dinfo.bridge_is_trunk != 0u) ? CROM_ID_BRIDGE_TRUNK_OV : CROM_ID_BRIDGE_SUSP_OV;
-    s16 bx0, by0, bx1, by1, bx, by, gx, gy;
+    s16 bx0 = (s16)(cam_x & ~63), by0 = (s16)(cam_y & ~63);
+    s16 bx1 = (s16)(cam_x + SCREEN_W), by1 = (s16)(cam_y + SCREEN_H);
+    s16 bx, by;
     u8 a;
 
-    /* 1. Repères plats discrets non-bloquants O(1) (touffes #25361E & cailloux #2C3325 détourés index 0) */
-    gx = (s16)((cam_x - 32) & ~63);
-    gy = (s16)((cam_y - 32) & ~63);
-    for (by = gy; by <= (s16)(cam_y + SCREEN_H + 32); by = (s16)(by + 64)) {
-        for (bx = gx; bx <= (s16)(cam_x + SCREEN_W + 32); bx = (s16)(bx + 64)) {
-            u16 h = (u16)((((u16)bx >> 6) * 37u) ^ (((u16)by >> 6) * 53u));
-            if (bx >= 64 && by >= 64 && (h & 7u) < 3u) {
-                s16 mx = (s16)(bx + (s16)((h >> 3) & 31u) + 8);
-                s16 my = (s16)(by + (s16)((h >> 8) & 31u) + 8);
-                if (map_get_attr_px(mx, my) == TILE_GROUND) {
-                    u16 gspr = ((h & 1u) != 0u) ? CROM_ID_GROUND_PEBBLE_16 : CROM_ID_GROUND_TUFT_32;
-                    (void)video_draw_asset(gspr, (s16)(mx - cam_x - 8), (s16)(my - cam_y - 8), 0u);
-                }
-            }
-        }
-    }
-
-    /* 2. Coherent 64x64 Vegetated Mountain Massifs & Continuous 64x64 Abyssal Ravine */
-    bx0 = (s16)(cam_x & ~63);
-    by0 = (s16)(cam_y & ~63);
-    bx1 = (s16)(cam_x + SCREEN_W);
-    by1 = (s16)(cam_y + SCREEN_H);
+    /* 1. Dalles 64x64 de Sol de Jungle Texturé (terre battue, herbes rases, ombres de lisière) + Murs */
     for (by = by0; by <= by1; by = (s16)(by + 64)) {
         for (bx = bx0; bx <= bx1; bx = (s16)(bx + 64)) {
             u8 attr = map_get_attr_px((s16)(bx + 32), (s16)(by + 32));
@@ -363,27 +338,50 @@ void proc_map_render_landmarks(s16 cam_x, s16 cam_y) {
                 u16 spr = (below != TILE_SOLID && below != TILE_RAVINE) ? CROM_ID_CLIFF_TOP_64 :
                           ((((u16)(bx ^ by) >> 6) & 1u) ? CROM_ID_CLIFF_VINE_64 : CROM_ID_CLIFF_BLOCK_64);
                 (void)video_draw_asset(spr, sx, sy, 0u);
+            } else {
+                u8 near_wall = (u8)(map_get_attr_px((s16)(bx - 16), (s16)(by + 32)) == TILE_SOLID ||
+                                    map_get_attr_px((s16)(bx + 80), (s16)(by + 32)) == TILE_SOLID ||
+                                    map_get_attr_px((s16)(bx + 32), (s16)(by - 16)) == TILE_SOLID ||
+                                    map_get_attr_px((s16)(bx + 32), (s16)(by + 80)) == TILE_SOLID);
+                u16 h = (u16)((((u16)bx >> 6) * 19u) ^ (((u16)by >> 6) * 37u));
+                u16 fspr = (near_wall != 0u) ? CROM_ID_FLOOR_VERGE_0 :
+                           (((h & 3u) == 0u) ? CROM_ID_FLOOR_GRASS_0 :
+                            (((h & 1u) != 0u) ? CROM_ID_FLOOR_DIRT_1 : CROM_ID_FLOOR_DIRT_0));
+                (void)video_draw_asset(fspr, sx, sy, 0u);
             }
         }
     }
 
-    /* 3. Rare Organic 48x32 Mud Puddles (3 total) & Water Pools (2 total) + Arena Landmarks */
+    /* 2. Touffes d'herbe rase & petits cailloux discrets non-bloquants */
+    for (by = by0; by <= by1; by = (s16)(by + 64)) {
+        for (bx = bx0; bx <= bx1; bx = (s16)(bx + 64)) {
+            u16 h = (u16)((((u16)bx >> 6) * 37u) ^ (((u16)by >> 6) * 53u));
+            if (bx >= 64 && by >= 64 && (h & 3u) == 0u) {
+                s16 mx = (s16)(bx + (s16)((h >> 3) & 31u) + 12);
+                s16 my = (s16)(by + (s16)((h >> 8) & 31u) + 12);
+                if (map_get_attr_px(mx, my) == TILE_GROUND) {
+                    u16 gspr = ((h & 4u) != 0u) ? CROM_ID_GROUND_PEBBLE_16 : CROM_ID_GROUND_TUFT_32;
+                    (void)video_draw_asset(gspr, (s16)(mx - cam_x - 8), (s16)(my - cam_y - 8), 0u);
+                }
+            }
+        }
+    }
+
+    /* 3. Flaques de boue organiques, mares d'eau & vestiges en coin périphérique d'arène */
     for (a = 0u; a < ARENA_COUNT; a++) {
         u16 prop = (a == 3u) ? CROM_ID_RUIN_MAYAN_0 : ((a == 1u) ? CROM_ID_RUIN_MAYAN_1 : CROM_ID_PROP_HOLLOW_LOG);
         if (a == 0u || a == 2u || a == 4u) {
             (void)video_draw_asset(CROM_ID_MUD_PATCH_32,
-                (s16)(g_dinfo.arena_cx[a] - 72 - cam_x - 24),
-                (s16)(g_dinfo.arena_cy[a] + 72 - cam_y - 16), 0u);
+                (s16)(g_dinfo.arena_cx[a] - 96 - cam_x - 24), (s16)(g_dinfo.arena_cy[a] + 96 - cam_y - 16), 0u);
         }
         if (a == 1u || a == 2u) {
             (void)video_draw_asset(CROM_ID_WATER_PATCH_32,
-                (s16)(g_dinfo.arena_cx[a] + 72 - cam_x - 24),
-                (s16)(g_dinfo.arena_cy[a] - 40 - cam_y - 16), 0u);
+                (s16)(g_dinfo.arena_cx[a] + 96 - cam_x - 24), (s16)(g_dinfo.arena_cy[a] - 80 - cam_y - 16), 0u);
         }
-        (void)video_draw_asset(prop, (s16)(g_dinfo.arena_cx[a] - cam_x - 156), (s16)(g_dinfo.arena_cy[a] - cam_y - 140), 0u);
+        (void)video_draw_asset(prop, (s16)(g_dinfo.arena_cx[a] - cam_x - 180), (s16)(g_dinfo.arena_cy[a] - cam_y - 172), 0u);
     }
 
-    /* 4. HD 96x64 Mandatory Bridge spanning over the continuous Ravine & Rock Spires */
+    /* 4. Pont obligatoire 96x64 au-dessus de la crevasse & pitons rocheux */
     (void)video_draw_asset(br_spr, (s16)(g_dinfo.bridge_x - cam_x - 48), (s16)(g_dinfo.bridge_y - cam_y - 32), 0u);
     (void)video_draw_asset(CROM_ID_RAVINE_SPIRE, (s16)(g_dinfo.bridge_x - cam_x - 16), (s16)(g_dinfo.bridge_y - cam_y - 112), 0u);
     (void)video_draw_asset(CROM_ID_RAVINE_SPIRE, (s16)(g_dinfo.bridge_x - cam_x - 12), (s16)(g_dinfo.bridge_y - cam_y + 72), 0u);

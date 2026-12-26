@@ -127,6 +127,7 @@ $(NORM_DIR)/manifest_sprites.json: tools/normalize_ai_sheet.py \
 		--debug-strip $(BUILD_DIR)/debug_sprite_scale_strip.png
 
 $(SCREENS_STAMP): tools/build_screens_audio.py \
+                  tools/build_jungle_decor.py \
                   tools/build_adpcma_sfx.py \
                   tools/asset_utils.py \
                   $(NORM_DIR)/manifest_sprites.json \

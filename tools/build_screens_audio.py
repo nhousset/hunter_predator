@@ -10,6 +10,7 @@ from PIL import Image, ImageEnhance
 
 from asset_utils import matte_magenta_clean, resolve_raw_asset
 from build_adpcma_sfx import build_vrom_and_inc
+from build_jungle_decor import build_jungle_floor_tiles, patch_weapon_medallions
 
 
 def to_safe_rgba(rgb_im: Image.Image) -> Image.Image:
@@ -163,7 +164,7 @@ def make_seamless_canopy_64(clf: Image.Image, plm: Image.Image, variant: int) ->
     fol_res = np.array(Image.fromarray(fol_rgb, "RGB").resize((64, 64), Image.Resampling.LANCZOS), dtype=np.int16)
     fol_m = np.array(Image.fromarray((fol_fg.astype(np.uint8)) * 255, "L").resize((64, 64), Image.Resampling.BOX), dtype=np.uint8) >= 128
     fol[fol_m] = fol_res[fol_m]
-    arr = np.clip((src_a * 4 + fol * 6) // 18 + np.array([6, 13, 5], dtype=np.int16), 12, 68).astype(np.uint8)
+    arr = np.clip((src_a * 3 + fol * 8) // 14 + np.array([8, 22, 7], dtype=np.int16), 16, 98).astype(np.uint8)
     blend = arr.copy().astype(np.int16)
     for b in range(8):
         w = (b + 1) / 9.0
@@ -173,7 +174,7 @@ def make_seamless_canopy_64(clf: Image.Image, plm: Image.Image, variant: int) ->
         w = (b + 1) / 9.0
         blend[b, :] = np.round(blend[b, :] * w + blend[63 - b, :] * (1.0 - w)).astype(np.int16)
         blend[63 - b, :] = np.round(blend[63 - b, :] * w + blend[b, :] * (1.0 - w)).astype(np.int16)
-    return to_safe_rgba(Image.fromarray(np.clip(blend, 10, 76).astype(np.uint8), "RGB"))
+    return to_safe_rgba(Image.fromarray(np.clip(blend, 14, 104).astype(np.uint8), "RGB"))
 
 
 def make_organic_puddle(is_water: bool) -> Image.Image:
@@ -228,38 +229,39 @@ def build_biomes_and_traps(assets_dir: str, norm_dir: str) -> List[Dict[str, obj
         w = (b + 1) / 8.0
         s_rgb[:, b] = np.round(s_base[:, b] * w + s_base[:, 63 - b] * (1.0 - w)).astype(np.int16)
         s_rgb[:, 63 - b] = np.round(s_base[:, 63 - b] * w + s_base[:, b] * (1.0 - w)).astype(np.int16)
-    s_rgba = np.zeros((64, 64, 4), dtype=np.uint8)
-    s_rgba[:, :, 0], s_rgba[:, :, 2] = 255, 255
+    jb_verge = np.array(Image.open(resolve_raw_asset(assets_dir, "hd_jungle_biomes")).convert("RGB").crop((536, 312, 668, 420)).resize((64, 64), Image.Resampling.BILINEAR), dtype=np.int16)
+    verge_u8 = np.clip(((jb_verge - jb_verge.mean(axis=(0, 1), keepdims=True)) * 0.45 + np.array([66, 78, 41])).round(), 30, 122).astype(np.uint8)
     s_u8 = np.clip(s_rgb, 0, 254).astype(np.uint8)
-    s_rgba[s_fg, :3], s_rgba[s_fg, 3] = s_u8[s_fg], 255
+    comp_top = verge_u8.copy()
+    comp_top[s_fg] = s_u8[s_fg]
 
     abyss = np.full((64, 64, 3), [4, 5, 7], dtype=np.uint8)
     out.append(save_asset(canopy_0, norm_dir, "cliff_block_64", "mpal_biomes", multi_pal=True, opaque=True))
-    out.append(save_asset(Image.fromarray(s_rgba, "RGBA"), norm_dir, "cliff_top_64", "mpal_biomes", multi_pal=True, opaque=False))
+    out.append(save_asset(to_safe_rgba(Image.fromarray(comp_top, "RGB")), norm_dir, "cliff_top_64", "mpal_biomes", multi_pal=True, opaque=True))
     out.append(save_asset(canopy_1, norm_dir, "cliff_vine_64", "mpal_biomes", multi_pal=True, opaque=True))
     out.append(save_asset(to_safe_rgba(Image.fromarray(abyss, "RGB")), norm_dir, "rav_abyss_64", "mpal_biomes", multi_pal=True, opaque=True))
 
-    for rname, box, abyss_right in (("rav_left_64", (432, 316, 114, 184), True), ("rav_right_64", (576, 316, 114, 184), False)):
-        r_sub = np.array(clf.crop((box[0], box[1], box[0] + box[2], box[1] + box[3])).resize((64, 64), Image.Resampling.LANCZOS), dtype=np.int16)
+    for rname, box, abyss_right in (("rav_left_64", (436, 326, 106, 166), True), ("rav_right_64", (580, 326, 106, 166), False)):
+        raw_r, _ = matte_magenta_clean(np.array(clf.crop((box[0], box[1], box[0] + box[2], box[1] + box[3])), dtype=np.uint8), preserve_dither_holes=False)
+        r_sub = np.array(Image.fromarray(raw_r, "RGB").resize((64, 64), Image.Resampling.BILINEAR), dtype=np.int16)
         rb = r_sub.copy()
         for b in range(6):
             w = (b + 1) / 7.0
             r_sub[b, :] = np.round(rb[b, :] * w + rb[63 - b, :] * (1.0 - w)).astype(np.int16)
             r_sub[63 - b, :] = np.round(rb[63 - b, :] * w + rb[b, :] * (1.0 - w)).astype(np.int16)
-        r_rgba = np.zeros((64, 64, 4), dtype=np.uint8)
-        r_rgba[:, :, 0], r_rgba[:, :, 2] = 255, 255
         r_u8 = np.clip(r_sub, 0, 254).astype(np.uint8)
+        mag_leak = (r_u8[:, :, 0].astype(np.int16) - r_u8[:, :, 1].astype(np.int16) > 55) & (r_u8[:, :, 2].astype(np.int16) - r_u8[:, :, 1].astype(np.int16) > 45)
+        r_u8[mag_leak] = verge_u8[mag_leak]
         yy, xx = np.mgrid[0:64, 0:64]
         chk = ((xx + yy) & 1) == 0
-        fg_r = ((xx >= 3) | ((xx >= 1) & chk)) if abyss_right else ((xx <= 60) | ((xx <= 62) & chk))
+        fg_r = ((xx >= 4) | ((xx >= 2) & chk)) if abyss_right else ((xx <= 59) | ((xx <= 61) & chk))
         if abyss_right:
-            fg_r[0, 0] = fg_r[63, 0] = False
             r_u8[:, 46:64] = [4, 5, 7]
         else:
-            fg_r[0, 63] = fg_r[63, 63] = False
             r_u8[:, 0:18] = [4, 5, 7]
-        r_rgba[fg_r, :3], r_rgba[fg_r, 3] = r_u8[fg_r], 255
-        out.append(save_asset(Image.fromarray(r_rgba, "RGBA"), norm_dir, rname, "mpal_biomes", multi_pal=True, opaque=False))
+        comp_rav = verge_u8.copy()
+        comp_rav[fg_r] = r_u8[fg_r]
+        out.append(save_asset(to_safe_rgba(Image.fromarray(comp_rav, "RGB")), norm_dir, rname, "mpal_biomes", multi_pal=True, opaque=True))
 
     # Discreet 16x16 dark grass tufts (#25361E) & dark pebbles (#2C3325), 100% index 0 outside!
     t_rgba, pb_rgba, sh_rgba = np.zeros((16, 16, 4), dtype=np.uint8), np.zeros((16, 16, 4), dtype=np.uint8), np.zeros((16, 32, 4), dtype=np.uint8)
@@ -363,7 +365,9 @@ def build_screen_manifest(assets_dir: str, norm_dir: str, base_manifest: str, ou
     vig_nuke = resize_crisp(Image.open(resolve_raw_asset(assets_dir, "end_screen")).convert("RGB").crop((44, 146, 548, 356)), 256, 112, contrast=1.10)
     for key, im in (("ui_cut_cigar", vig_cigar), ("ui_cut_arm", vig_arm), ("ui_cut_nuke", vig_nuke)):
         manifest.extend(save_multi_slices(im, norm_dir, key, [64, 64, 64, 64]))
+    patch_weapon_medallions(assets_dir, norm_dir)
     manifest.extend(build_biomes_and_traps(assets_dir, norm_dir))
+    manifest.extend(build_jungle_floor_tiles(assets_dir, norm_dir))
 
     verify_transparent_sprites(manifest)
     with open(out_manifest, "w", encoding="utf-8") as f:

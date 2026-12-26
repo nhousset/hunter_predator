@@ -114,7 +114,7 @@ static void load_all_palettes_vblank(void) {
     for (c = 2u; c < 16u; c++) MMAP_PALBANK1[(14u << 4) + c] = 0x7FFFu;
     /* Slot 34 = Teinte semi-claire acier d'invincibilité (4f normal / 4f teinte, zéro stroboscope 30 Hz) */
     for (c = 0u; c < 16u; c++) MMAP_PALBANK1[(PAL_INVULN_TINT << 4) + c] = k_invuln_pal[c];
-    MMAP_PALBANK1[0x0FFFu] = 0xE121u; /* Fond uni #1A2615 sous-bois profond */
+    MMAP_PALBANK1[0x0FFFu] = 0x6542u; /* Sol terre battue de jungle #564B2C */
 }
 
 /* Boucle déroulée en u16 avec REG_VRAMMOD = 1 (12 cycles / mot sur MC68000 @ 12 MHz) */
@@ -185,7 +185,7 @@ static void update_palettes_vblank(void) {
         u16 p, c;
         for (p = 0u; p < CROM_PALETTE_COUNT; p++) {
             u16 slot = g_crom_palettes[p].slot;
-            if (slot >= 96u) {
+            if (slot >= 96u || slot == 79u) {
                 u16 base = (u16)(slot << 4);
                 for (c = 1u; c < 16u; c++) {
                     u16 w = g_crom_palettes[p].colors[c];
@@ -203,7 +203,7 @@ static void update_palettes_vblank(void) {
         }
         MMAP_PALBANK1[0x0FFFu] = (g_thermal_flash == PAL_MODE_WHITEOUT) ? 0x7FFFu :
                                  ((g_thermal_flash == PAL_MODE_THERMAL) ? 0x0316u :
-                                  ((g_thermal_flash == PAL_MODE_NIGHTFALL) ? 0x8112u : 0xE121u));
+                                  ((g_thermal_flash == PAL_MODE_NIGHTFALL) ? 0x8221u : 0x6542u));
         g_prev_thermal_flash = g_thermal_flash;
     }
 }

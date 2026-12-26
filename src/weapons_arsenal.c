@@ -34,7 +34,7 @@ typedef struct {
 typedef struct {
     s32 x_fp, y_fp;
     u16 ttl;
-    u8  active;
+    u8  is_gold, active;
 } loot_item_t;
 
 static mortar_strike_t g_mortars[MAX_MORTAR_STRIKES];
@@ -52,16 +52,35 @@ void arsenal_fx_init(void) {
     g_mortar_cd = 20u; g_orb_angle = 0u; g_orb_hit_tick = 0u; g_active_loot_count = 0u;
 }
 
-void weapons_drop_dog_tag(s16 wx, s16 wy, s8 offset_x) {
-    u8 i;
+void weapons_drop_dog_tag_ex(s16 wx, s16 wy, u8 is_gold) {
+    u8 i, oldest_idx = 0u;
+    u16 oldest_ttl = 0xFFFFu;
     for (i = 0u; i < MAX_LOOT_ITEMS; i++) {
         if (g_loot_items[i].active == 0u) {
-            g_loot_items[i].x_fp = PX_TO_FP(wx + (s16)offset_x);
+            g_loot_items[i].x_fp = PX_TO_FP(wx);
             g_loot_items[i].y_fp = PX_TO_FP(wy);
-            g_loot_items[i].ttl = 1800u; g_loot_items[i].active = 1u;
+            g_loot_items[i].ttl = 1800u;
+            g_loot_items[i].is_gold = is_gold;
+            g_loot_items[i].active = 1u;
             return;
         }
+        if (g_loot_items[i].ttl < oldest_ttl) {
+            oldest_ttl = g_loot_items[i].ttl;
+            oldest_idx = i;
+        }
     }
+    /* Pool plein : crédite la plus ancienne plaque sans perte d'XP et place la nouvelle au point de mort ! */
+    player_add_dog_tag();
+    if (g_loot_items[oldest_idx].is_gold != 0u) player_add_dog_tag();
+    g_loot_items[oldest_idx].x_fp = PX_TO_FP(wx);
+    g_loot_items[oldest_idx].y_fp = PX_TO_FP(wy);
+    g_loot_items[oldest_idx].ttl = 1800u;
+    g_loot_items[oldest_idx].is_gold = is_gold;
+    g_loot_items[oldest_idx].active = 1u;
+}
+
+void weapons_drop_dog_tag(s16 wx, s16 wy, s8 offset_x) {
+    weapons_drop_dog_tag_ex((s16)(wx + (s16)offset_x), wy, 0u);
 }
 
 u8 weapons_get_active_loot(void) { return g_active_loot_count; }
@@ -144,19 +163,33 @@ static void launch_mortar_salvo(const player_t *pl, u8 lv, s8 primary_t) {
 static void update_dog_tags_magnet(const player_t *pl) {
     u8 i, live = 0u, mag_lv = hunt_xp_get_level(UPG_MAGNET);
     s16 pickup_r = (s16)(MAGNET_RADIUS_PICKUP + (s16)(mag_lv << 2));
-    s16 magnet_r = (s16)(MAGNET_RADIUS_BASE + (s16)(mag_lv * 34));
+    s16 magnet_r = (mag_lv > 0u)
+                   ? (s16)(MAGNET_RADIUS_UNLOCKED + (s16)(mag_lv - 1u) * 42)
+                   : MAGNET_RADIUS_COMFORT;
+    s32 pull_spd = (mag_lv > 0u) ? (s32)(12u + mag_lv) : 7;
+
     for (i = 0u; i < MAX_LOOT_ITEMS; i++) {
         loot_item_t *it = &g_loot_items[i];
         s16 dx, dy, dist_m;
         if (it->active == 0u) continue;
         if (it->ttl == 0u) { it->active = 0u; continue; }
         it->ttl--;
-        dx = (s16)(pl->px - FP_TO_PX(it->x_fp)); dy = (s16)(pl->py - FP_TO_PX(it->y_fp));
+        dx = (s16)(pl->px - FP_TO_PX(it->x_fp));
+        dy = (s16)(pl->py - FP_TO_PX(it->y_fp));
         dist_m = manhattan16(dx, dy);
-        if (dist_m <= pickup_r) { it->active = 0u; player_add_dog_tag(); continue; }
+        if (dist_m <= pickup_r) {
+            u8 gold = it->is_gold;
+            it->active = 0u;
+            sound_play_sfx(SND_SFX_UI_BLIP);
+            player_add_dog_tag();
+            if (gold != 0u) player_add_dog_tag();
+            continue;
+        }
         if (dist_m <= magnet_r) {
-            s32 ux, uy; math_unit_vec_fp(dx, dy, &ux, &uy);
-            it->x_fp += ux * 10; it->y_fp += uy * 10;
+            s32 ux, uy;
+            math_unit_vec_fp(dx, dy, &ux, &uy);
+            it->x_fp += ux * pull_spd;
+            it->y_fp += uy * pull_spd;
         }
         live++;
     }
@@ -258,15 +291,29 @@ void arsenal_fx_render_ground(s16 cam_x, s16 cam_y) {
 }
 
 void arsenal_fx_render_sorted(s16 cam_x, s16 cam_y) {
-    static const u8 k_step32[6] = { 32u, 32u, 16u, 11u, 8u, 6u };
+    static const s8 k_bounce16[16] = { 0, -4, -7, -9, -10, -10, -9, -7, -4, -1, 0, -2, -3, -2, -1, 0 };
+    static const u8 k_step32[6]    = { 32u, 32u, 16u, 11u, 8u, 6u };
     const player_t *pl = player_get();
+    u8 mag_lv = hunt_xp_get_level(UPG_MAGNET);
+    s16 mag_vis_r = (mag_lv > 0u) ? (s16)(MAGNET_RADIUS_UNLOCKED + (s16)(mag_lv - 1u) * 42) : 0;
     u8 lv_kniv = weapons_get_rack_level(4u);
     u8 i, k, n = (lv_kniv > 5u) ? 5u : lv_kniv;
 
     for (i = 0u; i < MAX_LOOT_ITEMS; i++) {
         if (g_loot_items[i].active != 0u) {
-            s16 lx = FP_TO_PX(g_loot_items[i].x_fp), ly = FP_TO_PX(g_loot_items[i].y_fp);
-            render_sort_add(CROM_ID_FX_DOGTAG, (s16)(lx - cam_x - 8), (s16)(ly - cam_y - 8),
+            const loot_item_t *it = &g_loot_items[i];
+            s16 lx = FP_TO_PX(it->x_fp), ly = FP_TO_PX(it->y_fp);
+            u16 age = (it->ttl <= 1800u) ? (u16)(1800u - it->ttl) : 16u;
+            s16 bob = (age < 16u) ? (s16)k_bounce16[age] : (s16)(-((it->ttl >> 3) & 1u));
+            u16 spr;
+            if (mag_vis_r > 0 && manhattan16((s16)(pl->px - lx), (s16)(pl->py - ly)) <= mag_vis_r) {
+                spr = ((it->ttl & 4u) != 0u) ? CROM_ID_DOGTAG_MAGNET : CROM_ID_DOGTAG_SILVER_1;
+            } else if (((it->ttl + i) & 7u) < 2u) {
+                spr = CROM_ID_DOGTAG_SILVER_1; /* Scintillement métallique bien repérable ! */
+            } else {
+                spr = (it->is_gold != 0u) ? CROM_ID_DOGTAG_GOLD : CROM_ID_DOGTAG_SILVER_0;
+            }
+            render_sort_add(spr, (s16)(lx - cam_x - 8), (s16)(ly - cam_y - 8 + bob),
                             (s16)(ly - cam_y + 6), 0u, 0u);
         }
     }

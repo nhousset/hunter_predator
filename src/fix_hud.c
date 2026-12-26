@@ -348,9 +348,7 @@ void fix_hud_render_tactical_sprites(const player_t *pl) {
 
     /* Rack des 6 Armes Cumulées sous la barre de PV en haut à gauche (sx=4..84, sy=24) */
     for (i = 0u; i < 6u; i++) {
-        u8 lv = weapons_get_rack_level(i);
-        u8 pal_ov = (lv > 0u) ? 0u : PAL_INVULN_TINT;
-        (void)video_draw_hud_asset(k_rack_icons[i], (s16)(4 + ((s16)i << 4)), 24, pal_ov, 0u);
+        (void)video_draw_hud_asset(k_rack_icons[i], (s16)(4 + ((s16)i << 4)), 24, 0u, 0u);
     }
 
     hostages_render_radar(252, 158);

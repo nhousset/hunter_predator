@@ -119,8 +119,7 @@ u8 villagers_hit_point(s16 wx, s16 wy, s16 rad, u8 dmg) {
                 v->hp = (u8)(v->hp - dmg);
             } else {
                 v->active = 0u;
-                hunt_xp_spawn_trophy(TROPHY_SHARD, vx, vy);
-                weapons_drop_dog_tag(vx, vy, 6);
+                weapons_drop_dog_tag_ex(vx, vy, 0u);
                 sound_play_sfx(SND_SFX_UI_BLIP);
             }
             return 1u;

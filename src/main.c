@@ -180,7 +180,7 @@ int main(void) {
                         sq = squad_get();
                         camera_get_render_px(&rcam_x, &rcam_y);
 
-                        if (hunt_xp_get()->modal_mode != MODAL_CAPSULE_3) {
+                        if (modal == 0u) {
                             video_set_thermal_flash(
                                 director_get_bg_pal_mode((u8)(sq->thermal_flash_timer > 0u)));
                             video_scroll_bg(rcam_x, rcam_y);

@@ -63,16 +63,14 @@ void enemy_apply_damage_ex(u8 idx, u8 dmg, u8 is_reveal, u8 is_trap) {
             destructibles_spawn_explosion(ex, (s16)(ey - 10));
         }
 
-        /* Drop Predator Hunt Trophies (+50/+100/+120) or Minor Shard + Dog-Tag + C4/Grenades (~12% / 38%)! */
+        /* Chaque ennemi abattu lâche systématiquement une Plaque Militaire à sa position exacte de mort (ex, ey) ! */
+        weapons_drop_dog_tag_ex(ex, ey, is_pred);
         if (is_pred != 0u) {
-            hunt_xp_on_predator_killed(e->is_elite, 0u, ex, ey);
-            weapons_drop_dog_tag(ex, ey, 8);
-            timed_bombs_try_drop(ex, (s16)(ey + 6), (e->is_elite != 0u) ? 255u : 96u, 1u);
+            hunt_xp_on_predator_killed(e->is_elite, 0u, (s16)(ex + 12), (s16)(ey - 4));
+            timed_bombs_try_drop(ex, (s16)(ey + 8), (e->is_elite != 0u) ? 255u : 96u, 1u);
             if (e->is_elite != 0u) player_add_dog_tags_bulk(12u);
         } else {
-            hunt_xp_spawn_trophy(TROPHY_SHARD, ex, ey);
-            weapons_drop_dog_tag(ex, ey, -5);
-            timed_bombs_try_drop(ex, (s16)(ey + 4), 31u, (u8)(idx & 1u));
+            timed_bombs_try_drop(ex, (s16)(ey + 6), 31u, (u8)(idx & 1u));
         }
 
         e->active = 0u;

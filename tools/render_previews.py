@@ -167,7 +167,7 @@ class Lspc2Canvas:
 
         for i in range(6):
             lv = rack_levels[i] if i < len(rack_levels) else 0
-            self.draw_asset(rack_names[i], 4 + i * 16, 24, pal_override=(0 if lv > 0 else 34))
+            self.draw_asset(rack_names[i], 4 + i * 16, 24)
             self.put_fix(1 + i * 2, 5, (1 if lv >= 5 else 3) if lv > 0 else 5, ord(str(lv)) if lv > 0 else ord("-"))
 
         self.puts(17, 0, 0, timer_str, on_black=True); self.puts(23, 0, 3, "B2", on_black=True)
@@ -258,56 +258,65 @@ def render_all_previews(hw: NeoCdHardwareBanks, out_dir: Path) -> Dict[str, Dict
     c.puts_center(26, 4, "[START] REPRENDRE   [B] GRILLE 12 BONUS")
     stats["preview_pause_map_upgrades.png"] = c.save(out_dir / "preview_pause_map_upgrades.png", "PauseMapUpgrades")
 
-    # 3. Clean Gameplay Floor, Seamless Cliffs, Hostage Bridge & 6-Weapon Rack
-    c = Lspc2Canvas(hw, backdrop_ng=0xE121)
+    # 3. Textured Jungle Arena Floor, Palm-Delimited Border Walls, Hostage Bridge & Clear Combat Center
+    c = Lspc2Canvas(hw, backdrop_ng=0x6542)
     for x in (0, 64, 128):
-        c.draw_asset("cliff_block_64", x, 0); c.draw_asset("cliff_top_64", x, 32)
-    for y in (32, 96, 160):
+        c.draw_asset("cliff_top_64", x, 16)
+        c.draw_asset("floor_verge_0", x, 80)
+        c.draw_asset("floor_dirt_0" if x != 64 else "floor_grass_0", x, 144)
+        c.draw_asset("floor_dirt_1", x, 208)
+    for y in (16, 80, 144, 208):
         c.draw_asset("rav_left_64", 192, y); c.draw_asset("rav_right_64", 256, y)
-    c.draw_asset("ground_tuft_32", 24, 152); c.draw_asset("ground_pebble_16", 146, 86)
-    c.draw_asset("mud_patch_32", 104, 156); c.draw_asset("bridge_susp_ov", 208, 98); c.draw_asset("barricade_locked", 196, 98)
-    c.draw_asset("fx_shadow_oval", 120, 145); c.draw_asset("fx_shadow_oval", 160, 183)
-    c.draw_asset("palm_intact_0", 16, 72); c.draw_asset("hostage_tied_0", 46, 98); c.draw_asset("cage_intact", 46, 98)
-    c.draw_asset("prop_crate_0", 88, 108); c.draw_asset("d8_dutch_se_1", 112, 108); c.draw_asset("fx_tracer_2", 158, 132)
-    c.draw_asset("d8_nonla_e_2", 152, 146, hflip=True); c.draw_asset("fx_dogtag", 92, 144)
+    for px_palm, pvar in ((8, 0), (56, 2), (104, 1), (152, 3)):
+        c.draw_asset(f"palm_intact_{pvar}", px_palm, 8)
+    c.draw_asset("ground_tuft_32", 44, 162); c.draw_asset("ground_pebble_16", 148, 126)
+    c.draw_asset("mud_patch_32", 24, 174); c.draw_asset("bridge_susp_ov", 208, 98); c.draw_asset("barricade_locked", 196, 98)
+    c.draw_asset("prop_crate_0", 16, 86); c.draw_asset("hostage_tied_0", 48, 86); c.draw_asset("cage_intact", 48, 86)
+    c.draw_asset("fx_shadow_oval", 112, 145); c.draw_asset("fx_shadow_oval", 156, 177)
+    c.draw_asset("d8_dutch_se_1", 104, 108); c.draw_asset("fx_tracer_2", 148, 132)
+    c.draw_asset("d8_nonla_e_2", 148, 140, hflip=True); c.draw_asset("fx_laser_dot", 132, 124)
+    c.draw_asset("dogtag_silver_0", 88, 136); c.draw_asset("dogtag_silver_1", 136, 162); c.draw_asset("dogtag_gold", 164, 118)
     c.draw_asset("radar_frame", 252, 158); c.draw_asset("radar_pip_br_red", 281, 177); c.draw_asset("radar_ping_0", 274, 178)
     c.draw_clean_hud("dutch_port", "07:45", 2, 55, 2, 5, "0094200", "0024", [1, 2, 0, 1, 0, 0])
     c.puts(14, 3, 2, "   OTAGES 2/5 !       ")
     stats["preview_clean_gameplay_radar.png"] = c.save(out_dir / "preview_clean_gameplay_radar.png", "CleanGameplayRadar")
 
-    # 4. Bullet-Heaven & Survivor Horde Bombs Showcase (~30 staggered enemies, C4 ready + mega-blast, 6-weapon arsenal)
+    # 4. Open Textured Jungle Arena Horde, Border Palms, Bouncing Dog-Tags & 6-Weapon Arsenal (<95/scanline)
     horde = [
-        ("d8_nonla_s_1",    6,  38, False), ("viet_reg_0",     52,  34, False), ("d8_pred_s_2",   108,  30, False),
-        ("d8_nonla_sw" if False else "d8_nonla_se_1", 164, 32, True), ("viet_reg_1", 216, 34, True), ("d8_pred_se_1", 266, 36, True),
-        ("d8_nonla_e_1",   -4,  66, False), ("hound_1",        34,  74, False), ("d8_nonla_se_2", 240,  64, True),
-        ("viet_rpg",      274,  70, True),  ("d8_nonla_e_3",    2,  96, False), ("villager_1",     36, 102, False),
-        ("d8_pred_e_2",   232,  94, True),  ("d8_nonla_e_4",  272,  98, True),  ("d8_nonla_e_0",   -2, 126, False),
-        ("viet_reg_0",     34, 130, False), ("hound_2",       218, 134, True),  ("d8_nonla_se_3", 264, 124, True),
-        ("d8_pred_e_4",    12, 152, False), ("d8_nonla_ne_1" if False else "d8_nonla_n_1", 52, 156, False),
-        ("villager_2",    194, 152, True),  ("viet_gren",     230, 150, True),  ("d8_nonla_n_2",   22, 174, False),
-        ("d8_nonla_e_2",   66, 176, False), ("hound_0",       108, 182, False), ("d8_pred_n_1",   150, 172, False),
-        ("d8_nonla_n_0",  190, 174, True),  ("viet_reg_1",    224, 176, True),  ("d8_nonla_e_5",   88,  56, False),
-        ("d8_pred_se_3",  196,  54, True),
+        ("d8_nonla_s_1",   38,  48, False), ("viet_reg_0",     84,  44, False), ("d8_pred_s_2",   132,  42, False),
+        ("d8_nonla_se_1", 184,  44, True),  ("viet_reg_1",    230,  46, True),  ("d8_nonla_e_1",   34,  78, False),
+        ("hound_1",        68,  84, False), ("d8_nonla_se_2", 224,  74, True),  ("viet_rpg",      252,  80, True),
+        ("d8_nonla_e_3",   36, 108, False), ("d8_pred_e_2",   220, 104, True),  ("d8_nonla_e_4",  254, 108, True),
+        ("d8_nonla_e_0",   34, 138, False), ("hound_2",       212, 138, True),  ("d8_nonla_se_3", 248, 134, True),
+        ("d8_pred_e_4",    42, 162, False), ("villager_2",    194, 158, True),  ("viet_gren",     228, 156, True),
+        ("d8_nonla_n_2",   56, 178, False), ("hound_0",       112, 182, False), ("d8_pred_n_1",   156, 174, False),
+        ("d8_nonla_n_0",  196, 176, True),
     ]
-    c = Lspc2Canvas(hw, backdrop_ng=0xE121)
-    c.draw_asset("ground_tuft_32", 96, 160); c.draw_asset("ground_pebble_16", 176, 84)
-    c.draw_asset("mud_patch_32", 124, 148); c.draw_asset("wpn_mortar_ret", 240, 108)
-    for _, ex, ey, _ in horde[:16]:
+    c = Lspc2Canvas(hw, backdrop_ng=0x6542)
+    floor_grid = (("floor_verge_0", "floor_dirt_0", "floor_grass_0", "floor_dirt_1", "floor_verge_0"),
+                  ("floor_verge_0", "floor_grass_0", "floor_dirt_0", "floor_dirt_0", "floor_verge_0"),
+                  ("floor_verge_0", "floor_dirt_1", "floor_dirt_0", "floor_grass_0", "floor_verge_0"),
+                  ("floor_verge_0", "floor_verge_0", "floor_dirt_1", "floor_dirt_0", "floor_verge_0"))
+    for ry, row_t in enumerate(floor_grid):
+        for cx_i, tname in enumerate(row_t):
+            c.draw_asset(tname, cx_i * 64, ry * 64)
+    for py_b, pvar in ((28, 0), (84, 2), (140, 1)):
+        c.draw_asset(f"palm_intact_{pvar}", -12, py_b)
+        c.draw_asset(f"palm_intact_{(pvar + 1) & 3}", 284, py_b, hflip=True)
+    c.draw_asset("prop_crate_0", 24, 34); c.draw_asset("wpn_mortar_ret", 232, 108)
+    for _, ex, ey, _ in horde[:14]:
         c.draw_asset("fx_shadow_oval", ex + 8, ey + 37)
     c.draw_asset("fx_shadow_oval", 142, 135)
     for ename, ex, ey, hf in sorted(horde, key=lambda it: it[2]):
         c.draw_asset(ename, ex, ey, hflip=hf)
-    c.draw_asset("c4_loot_pack", 82, 138); c.draw_asset("c4_loot_gren", 198, 144)
-    c.draw_asset("c4_armed_4", 66, 98)  # Bombe C4 rouge vive prête à exploser !
+    c.draw_asset("c4_loot_pack", 88, 142); c.draw_asset("c4_armed_4", 74, 100)
     c.draw_asset("d8_dutch_e_3", 134, 98)
-    c.draw_asset("wpn_slash_l", 84, 96); c.draw_asset("wpn_slash_r", 168, 98)
-    c.draw_asset("orb_knife_0", 154, 78); c.draw_asset("orb_knife_1", 118, 128); c.draw_asset("orb_knife_0", 176, 128)
-    c.draw_asset("fx_tracer_2", 192, 108); c.draw_asset("fx_tracer_1", 212, 102); c.draw_asset("fx_tracer_1", 212, 116)
-    c.draw_asset("wpn_fireball_fan", 176, 68); c.draw_asset("wpn_fireball_orb", 212, 64); c.draw_asset("wpn_fireball_orb", 210, 80)
-    c.draw_asset("wpn_plasma_bolt", 104, 72); c.draw_asset("wpn_plasma_spark", 2, 78); c.draw_asset("wpn_plasma_bolt", 34, 62)
-    c.draw_asset("wpn_mortar_shell", 246, 74)
-    c.draw_asset("c4_expl_1", 210, 38)  # Méga-explosion C4 tactique avec onde de choc !
-    c.draw_asset("dogtag_magnet", 118, 112); c.draw_asset("fx_dogtag", 216, 86); c.draw_asset("dogtag_gold", 238, 84)
+    c.draw_asset("wpn_slash_l", 86, 96); c.draw_asset("wpn_slash_r", 168, 98)
+    c.draw_asset("orb_knife_0", 154, 78); c.draw_asset("orb_knife_1", 118, 128)
+    c.draw_asset("fx_tracer_2", 192, 108); c.draw_asset("wpn_fireball_orb", 206, 74)
+    c.draw_asset("wpn_plasma_bolt", 104, 72); c.draw_asset("fx_laser_dot", 96, 122); c.draw_asset("fx_fireball", 174, 136)
+    c.draw_asset("c4_expl_1", 204, 40)
+    c.draw_asset("dogtag_magnet", 118, 112); c.draw_asset("dogtag_silver_0", 82, 72); c.draw_asset("dogtag_silver_1", 184, 120); c.draw_asset("dogtag_gold", 234, 88)
     c.draw_asset("radar_frame", 252, 158); c.draw_asset("radar_pip_br_grn", 281, 177); c.draw_asset("radar_ping_0", 276, 180)
     c.draw_clean_hud("dutch_port", "04:12", 5, 88, 5, 5, "0468500", "0142", [4, 5, 3, 4, 3, 2])
     c.puts(14, 3, 3, "  BOMBE C4 AMORCÉE !  ")
@@ -318,26 +327,31 @@ def render_all_previews(hw: NeoCdHardwareBanks, out_dir: Path) -> Dict[str, Dict
     c = Lspc2Canvas(hw, backdrop_ng=0x8000)
     for idx in range(5):
         c.draw_asset(f"ui_controls_{idx}", idx * 64, 0)
-    # Left Box (X=60): Commando running NE + tracers + clipped inner-wall spark + tilted stick (htp_joy_2)
-    c.draw_asset("fx_shadow_oval", 60 - 16, 128 - 9)
-    c.draw_asset("d8_dutch_ne_2", 60 - 24, 128 - 46)
-    c.draw_asset("fx_tracer_1", 74 - 8, 104 - 8)
-    c.draw_asset("fx_tracer_2", 84 - 8, 96 - 8)
-    c.draw_asset("spark_0", 92 - 8, 89 - 8)
-    c.draw_asset("htp_joy_2", 60 - 24, 158 - 22)
-    # Center Box (X=162): Commando mid 6-frame Tactical Roll dodging red bullet + slammed Button A with sparks
-    c.draw_asset("fx_shadow_oval", 164 - 16, 128 - 9)
-    c.draw_asset("d8_dutch_roll_2", 164 - 24, 128 - 46)
-    c.draw_asset("fx_fireball", 160 - 8, 106 - 8)
-    c.draw_asset("htp_btn_a_2", 144 - 16, 158 - 16)
-    c.draw_asset("htp_btn_b_0", 180 - 16, 158 - 16)
-    # Right Box (X=263): Commando + glowing red armed C4 bomb with sparks + countdown badge + bottom START pressed
-    c.draw_asset("fx_shadow_oval", 244 - 16, 128 - 9)
-    c.draw_asset("d8_dutch_e_3", 244 - 24, 128 - 46)
-    c.draw_asset("c4_armed_4", 278 - 16, 124 - 18)
-    c.draw_asset("htp_badge_1", 263 - 24, 158 - 16)
+    c.draw_asset("fx_shadow_oval", 44, 119); c.draw_asset("d8_dutch_ne_2", 36, 82)
+    c.draw_asset("fx_tracer_1", 66, 96); c.draw_asset("fx_tracer_2", 76, 88); c.draw_asset("spark_0", 84, 81); c.draw_asset("htp_joy_2", 36, 136)
+    c.draw_asset("fx_shadow_oval", 148, 119); c.draw_asset("d8_dutch_roll_2", 140, 82); c.draw_asset("fx_fireball", 152, 98)
+    c.draw_asset("htp_btn_a_2", 128, 142); c.draw_asset("htp_btn_b_0", 164, 142)
+    c.draw_asset("fx_shadow_oval", 228, 119); c.draw_asset("d8_dutch_e_3", 220, 82); c.draw_asset("c4_armed_4", 262, 106); c.draw_asset("htp_badge_1", 239, 142)
     c.draw_asset("htp_btn_start_1", 132, 197)
     stats["preview_howto_animated.png"] = c.save(out_dir / "preview_howto_animated.png", "HowToAnimated")
+
+    # 6. Repaired Animated 5-Medallion Bonus Wheel ("ROULETTE PALIER PREDATOR !") — Zero FIX Black Occlusion!
+    c = Lspc2Canvas(hw, backdrop_ng=0x8000)
+    for idx in range(5):
+        c.draw_asset(f"ui_hq_{idx}", idx * 64, 0)
+    c.draw_asset("dutch_port", 24, 15)
+    c.puts(34, 4, 3, "0142"); c.puts(10, 2, 3, "ROULETTE PALIER"); c.puts(10, 4, 2, "MENACE :")
+    for sk in range(5):
+        c.put_fix(19 + sk, 4, 2 if sk < 3 else 5, 0x0E)
+    c.puts_center(8, 3, "ROULETTE PALIER PREDATOR !")
+    for uid, cx_m, is_center in ((10, 48, False), (1, 104, False), (11, 160, True), (7, 216, False), (8, 272, False)):
+        c.draw_asset(f"upg_icon_{uid}" if is_center else f"upg_sm_{uid}", cx_m - (24 if is_center else 16), 88 if is_center else 96)
+    c.draw_asset("roul_frame_3", 128, 80); c.draw_asset("hud_arr_s_green", 152, 68)
+    c.puts_center(19, 1, "AIMANT PERMANENT")
+    c.puts_center(20, 3, "AIMANT LARGE & XP CHASSE +25%")
+    c.puts(7, 22, 1, "BONUS REMPORTE : NIVEAU "); c.puts(31, 22, 3, "2"); c.puts(32, 22, 0, "/5")
+    c.puts_center(25, 1, "[A / B / START] REPRENDRE COMBAT")
+    stats["preview_roulette_predator.png"] = c.save(out_dir / "preview_roulette_predator.png", "RoulettePredator")
 
     (out_dir / "preview_stats.json").write_text(json.dumps(stats, indent=2), encoding="utf-8")
     return stats
