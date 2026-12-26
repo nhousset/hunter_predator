@@ -64,7 +64,7 @@ void traps_trigger_impact(u8 hitstop_f, u8 shake_f) {
 void destructibles_init(void) {
     const dungeon_info_t *di = proc_map_get_info();
     static const s16 ar_offs[3][2] = {
-        { -134, -124 }, {  134, -124 }, {  130,  124 }
+        { -292, -236 }, {  292, -236 }, {  284,  232 }
     };
     u8 a, k, idx = 0u, gold_cnt = 0u;
 
@@ -330,9 +330,8 @@ void destructibles_render(s16 cam_x, s16 cam_y) {
     static const u16 k_intact_id[5] = {
         CROM_ID_PROP_CRATE_0, CROM_ID_PROP_CHEST_0, CROM_ID_PROP_JEEP_0, CROM_ID_PROP_HELI_0, CROM_ID_PROP_HUT_0
     };
-    static const s16 k_ox[5]     = { -16, -16, -24, -32, -32 };
-    static const s16 k_oy[5]     = { -16, -16, -24, -24, -24 };
-    static const s16 k_foot_y[5] = {  13,  13,  20,  20,  20 };
+    static const s16 k_ox[5] = { -16, -16, -24, -32, -32 };
+    static const s16 k_oy[5] = { -16, -16, -24, -24, -24 };
     u8 i;
 
     for (i = 0u; i < MAX_DESTRUCT_PROPS; i++) {
@@ -340,10 +339,9 @@ void destructibles_render(s16 cam_x, s16 cam_y) {
         u8 pal;
         if (p->destroyed != 0u) continue;
         pal = (p->flash > 0u) ? PAL_HIT_FLASH_WHITE : 0u;
-        render_sort_add(k_intact_id[p->kind],
-                        (s16)(p->wx - cam_x + k_ox[p->kind]),
-                        (s16)(p->wy - cam_y + k_oy[p->kind]),
-                        (s16)(p->wy - cam_y + k_foot_y[p->kind]), pal, 0u);
+        (void)video_draw_asset(k_intact_id[p->kind],
+                               (s16)(p->wx - cam_x + k_ox[p->kind]),
+                               (s16)(p->wy - cam_y + k_oy[p->kind]), pal);
     }
 
     for (i = 0u; i < MAX_TRAPS; i++) {
@@ -353,20 +351,20 @@ void destructibles_render(s16 cam_x, s16 cam_y) {
             if (tr->kind == TRAP_DEADFALL_LOG) {
                 u16 lspr = (tr->anim_timer > 28u) ? CROM_ID_TRAP_LOG_1 :
                            ((tr->anim_timer > 12u) ? CROM_ID_TRAP_LOG_2 : CROM_ID_TRAP_LOG_3);
-                render_sort_add(lspr, (s16)(zx - 32), (s16)(zy - 16), (s16)(zy + 12), 0u, 0u);
+                (void)video_draw_asset(lspr, (s16)(zx - 32), (s16)(zy - 16), 0u);
             }
             continue;
         }
         if (tr->cooldown > 0u) continue;
         if (tr->kind == TRAP_BARREL) {
-            render_sort_add(CROM_ID_TRAP_BARREL, (s16)(zx - 8), (s16)(zy - 8), (s16)(zy + 8), 0u, 0u);
+            (void)video_draw_asset(CROM_ID_TRAP_BARREL, (s16)(zx - 8), (s16)(zy - 8), 0u);
         } else if (tr->kind == TRAP_PUNJI_PIT) {
             s16 lx = (s16)(tr->trig_x - cam_x), ly = (s16)(tr->trig_y - cam_y);
-            render_sort_add(CROM_ID_TRAP_LEVER, (s16)(lx - 8), (s16)(ly - 8), (s16)(ly + 8), 0u, 0u);
+            (void)video_draw_asset(CROM_ID_TRAP_LEVER, (s16)(lx - 8), (s16)(ly - 8), 0u);
         } else {
             s16 lx = (s16)(tr->trig_x - cam_x), ly = (s16)(tr->trig_y - cam_y);
-            render_sort_add(CROM_ID_TRAP_LOG_0, (s16)(zx - 32), (s16)(zy - 22), (s16)(zy + 8), 0u, 0u);
-            render_sort_add(CROM_ID_TRAP_LEVER, (s16)(lx - 8), (s16)(ly - 8), (s16)(ly + 8), 0u, 0u);
+            (void)video_draw_asset(CROM_ID_TRAP_LOG_0, (s16)(zx - 32), (s16)(zy - 22), 0u);
+            (void)video_draw_asset(CROM_ID_TRAP_LEVER, (s16)(lx - 8), (s16)(ly - 8), 0u);
         }
     }
 }
@@ -378,12 +376,13 @@ void destructibles_render_fx(s16 cam_x, s16 cam_y) {
             u8 tk = g_expls[i].tick;
             u8 f = (tk >= 15u) ? 5u : ((tk >= 12u) ? 4u : ((tk >= 9u) ? 3u : ((tk >= 6u) ? 2u : ((tk >= 3u) ? 1u : 0u))));
             if (tk >= 2u && tk < 8u) {
+                s16 so = (tk < 5u) ? 16 : 24;
                 (void)video_draw_asset((tk < 5u) ? CROM_ID_SHOCKWAVE_0 : CROM_ID_SHOCKWAVE_1,
-                                       (s16)(g_expls[i].wx - cam_x - 16), (s16)(g_expls[i].wy - cam_y - 16), 0u);
+                                       (s16)(g_expls[i].wx - cam_x - so), (s16)(g_expls[i].wy - cam_y - so), 0u);
             }
             (void)video_draw_asset((u16)(CROM_ID_FX_EXPL_0 + f),
-                                   (s16)(g_expls[i].wx - cam_x - 24),
-                                   (s16)(g_expls[i].wy - cam_y - 24), 0u);
+                                   (s16)(g_expls[i].wx - cam_x - 16),
+                                   (s16)(g_expls[i].wy - cam_y - 16), 0u);
         }
     }
 }

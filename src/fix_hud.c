@@ -180,9 +180,9 @@ void fix_hud_init_gameplay(void) {
     fix_hud_fill_rect(0u, 26u, FIX_COLS, 2u, HUD_PAL_WHITE, HUD_GLYPH_BLACK_BG);
     hud_puts_on_black(5u, 1u, HUD_PAL_STEEL, "PV");
     hud_puts_on_black(16u, 1u, HUD_PAL_GOLD, "PAL");
-    hud_puts_on_black(28u, 0u, HUD_PAL_STEEL, "SCR");
-    fix_hud_put_tile(28u, 1u, HUD_PAL_RED, HUD_GLYPH_SKULL);
-    fix_hud_put_tile(33u, 1u, HUD_PAL_GOLD, HUD_GLYPH_DOGTAG);
+    hud_puts_on_black(21u, 0u, HUD_PAL_STEEL, "SCR");
+    fix_hud_put_tile(27u, 1u, HUD_PAL_RED, HUD_GLYPH_SKULL);
+    hud_puts_on_black(31u, 1u, HUD_PAL_GOLD, "PLQ:");
     hud_puts_on_black(28u, 2u, HUD_PAL_STEEL, "BONUS");
     hud_puts_on_black(1u, 26u, HUD_PAL_STEEL, "THM");
     hud_puts_on_black(25u, 26u, HUD_PAL_GOLD, "[A/B]ROULADE");
@@ -217,9 +217,6 @@ static void render_center_alert(const player_t *pl, const squad_state_t *sq,
     } else if (locking != 0u) {
         u8 lpal = ((g_hud_blink & (urgent != 0u ? 2u : 4u)) != 0u) ? HUD_PAL_RED : HUD_PAL_GOLD;
         fix_hud_puts(14u, 3u, lpal, (urgent != 0u) ? " ESQUIVE [A/B] VITE ! " : " VISÉE LASER ENNEMIE! ");
-    } else if (pl->under_palm != 0u && pl->is_moving == 0u) {
-        fix_hud_puts(14u, 3u, HUD_PAL_GREEN,
-                     (pl->cover_charge >= 20u) ? " COUVERT: EMBUSC. PRÊT" : "   COUVERT PALMIER    ");
     } else if (pl->is_muddy != 0u) {
         fix_hud_puts(14u, 3u, HUD_PAL_GREEN, "     COUVERT BOUE     ");
     } else if (pl->ambush_boost_timer > 0u) {
@@ -247,8 +244,9 @@ void fix_hud_update_gameplay(const player_t *pl, const video_stats_t *st, u8 fps
     u8 tpal = (dir->phase == DIR_PHASE_CHOPPER)
               ? (((g_hud_blink & 4u) != 0u) ? HUD_PAL_RED : HUD_PAL_GOLD)
               : ((dir->rem_min == 0u) ? HUD_PAL_RED : HUD_PAL_WHITE);
+    u8 fpal = (fps >= 58u) ? HUD_PAL_GREEN : ((fps >= 45u) ? HUD_PAL_GOLD : HUD_PAL_RED);
+    u16 pk = (ht->predator_kills > 99u) ? 99u : ht->predator_kills;
 
-    (void)fps;
     g_hud_blink++;
 
     /* 1. Haut-Gauche : Nom Héros + PV + OTAGES + Niveaux FIX (1..5) sous le Rack de 6 Armes */
@@ -271,11 +269,11 @@ void fix_hud_update_gameplay(const player_t *pl, const video_stats_t *st, u8 fps
     }
 
     /* 2. Haut-Centre : Chrono MM:SS + Boucle, Jauge Palier Predator & 1..5 Crânes Menace */
-    fix_hud_put_u16(17u, 0u, tpal, dir->rem_min, 2u);
-    fix_hud_put_tile(19u, 0u, tpal, (u8)':');
-    fix_hud_put_u16(20u, 0u, tpal, dir->rem_sec, 2u);
-    hud_puts_on_black(23u, 0u, HUD_PAL_GOLD, "B");
-    fix_hud_put_u16(24u, 0u, HUD_PAL_GOLD, rm->current_loop, 1u);
+    fix_hud_put_u16(12u, 0u, tpal, dir->rem_min, 2u);
+    fix_hud_put_tile(14u, 0u, tpal, (u8)':');
+    fix_hud_put_u16(15u, 0u, tpal, dir->rem_sec, 2u);
+    hud_puts_on_black(18u, 0u, HUD_PAL_GOLD, "B");
+    fix_hud_put_u16(19u, 0u, HUD_PAL_GOLD, rm->current_loop, 1u);
 
     fix_hud_draw_bar(19u, 1u, 7u, HUD_PAL_GOLD, hunt_xp_get_gauge_pct());
     for (i = 0u; i < 5u; i++) {
@@ -283,10 +281,14 @@ void fix_hud_update_gameplay(const player_t *pl, const video_stats_t *st, u8 fps
         fix_hud_put_tile((u8)(19u + i), 2u, active_sk ? HUD_PAL_RED : HUD_PAL_DIM, HUD_GLYPH_SKULL);
     }
 
-    /* 3. Haut-Droite : Score 7 Chiffres, Kills Predator, Plaques & Compteur Bonus */
-    fix_hud_put_u32_7(32u, 0u, HUD_PAL_GOLD, pl->score);
-    fix_hud_put_u16(29u, 1u, HUD_PAL_WHITE, ht->predator_kills, 3u);
+    /* 3. Haut-Droite : Score 7 Chiffres + FPS:60 (VRAM Y=2, X=33..38), Kills + PLQ:0000 & Bonus */
+    fix_hud_put_u32_7(24u, 0u, HUD_PAL_GOLD, pl->score);
+    hud_puts_on_black(33u, 0u, fpal, "FPS:");
+    fix_hud_put_u16(37u, 0u, fpal, (u16)fps, 2u);
+
+    fix_hud_put_u16(28u, 1u, HUD_PAL_WHITE, pk, 2u);
     fix_hud_put_u16(35u, 1u, HUD_PAL_GOLD, pl->dog_tags, 4u);
+
     fix_hud_put_u16(34u, 2u, HUD_PAL_GOLD, ht->active_upg_count, 2u);
     hud_puts_on_black(36u, 2u, HUD_PAL_STEEL, "/12");
 

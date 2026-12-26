@@ -11,7 +11,6 @@
 #include "math_rng.h"
 #include "crom_assets.h"
 #include "video.h"
-#include "render_sort.h"
 
 #define MAX_HUNT_DROPS      24u
 #define MAX_GOLD_PER_MAP    6u
@@ -276,8 +275,7 @@ void hunt_xp_render_drops(s16 cam_x, s16 cam_y) {
         wx = FP_TO_PX(d->x_fp);
         wy = FP_TO_PX(d->y_fp);
         ox = (k >= TROPHY_MASK && k <= TROPHY_SKULL) ? 16 : 8;
-        render_sort_add(k_spr[k], (s16)(wx - cam_x - ox), (s16)(wy - cam_y - ox),
-                        (s16)(wy - cam_y + ((d->kind >= DROP_CAP_GOLD) ? 18 : 6)), 0u, 0u);
+        (void)video_draw_asset(k_spr[k], (s16)(wx - cam_x - ox), (s16)(wy - cam_y - ox), 0u);
     }
 }
 

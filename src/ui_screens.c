@@ -253,11 +253,11 @@ u8 ui_screens_update_and_render(const arcade_input_t *in) {
                 u8 ph = (u8)((g_sel_idle_step + col) & 3u);
                 spr = player_get_hero_run_asset(hero, k_idle_oct[ph], (u8)((ph & 1u) << 1), 0u, &hf);
             }
-            (void)video_draw_asset(CROM_ID_FX_SHADOW_OVAL, (s16)(cx - 16), 149, 0u);
-            (void)video_draw_asset_ex(spr, (s16)(cx - 24), 112, pal_ov, hf);
+            (void)video_draw_asset(CROM_ID_FX_SHADOW_OVAL, (s16)(cx - 8), 150, 0u);
+            (void)video_draw_asset_ex(spr, (s16)(cx - 16), 128, pal_ov, hf);
             if (col == g_diff_sel && g_sel_confirm_timer == 0u && (g_scr_timer & 7u) < 3u) {
-                s16 spk_dx = (hf != 0u) ? -22 : 10;
-                (void)video_draw_asset(CROM_ID_SPARK_0, (s16)(cx + spk_dx), 125, 0u);
+                s16 spk_dx = (hf != 0u) ? -17 : 5;
+                (void)video_draw_asset(CROM_ID_SPARK_0, (s16)(cx + spk_dx), 134, 0u);
             }
         }
 
@@ -321,9 +321,11 @@ u8 ui_screens_update_and_render(const arcade_input_t *in) {
         fix_hud_puts_centered(18u, HUD_PAL_GREEN, "DUTCH ALLUME SON CIGARE À L'AUBE !");
         fix_hud_puts(5u, 20u, HUD_PAL_WHITE, "SCORE ACTUEL    :");
         fix_hud_put_u32_7(24u, 20u, HUD_PAL_GOLD, pl->score);
-        fix_hud_puts(5u, 22u, HUD_PAL_STEEL, "AMÉLIORATIONS   :");
-        fix_hud_put_u16(24u, 22u, HUD_PAL_GREEN, hunt_xp_get()->active_upg_count, 2u);
-        fix_hud_puts(26u, 22u, HUD_PAL_WHITE, "/12 CONSERVÉES");
+        fix_hud_puts(5u, 21u, HUD_PAL_GOLD,  "PLAQUES (PLQ)   :");
+        fix_hud_put_u16(24u, 21u, HUD_PAL_GOLD, pl->dog_tags, 4u);
+        fix_hud_puts(5u, 23u, HUD_PAL_STEEL, "AMÉLIORATIONS   :");
+        fix_hud_put_u16(24u, 23u, HUD_PAL_GREEN, hunt_xp_get()->active_upg_count, 2u);
+        fix_hud_puts(26u, 23u, HUD_PAL_WHITE, "/12 CONSERVÉES");
         fix_hud_puts_centered(25u, HUD_PAL_GREEN, "[A/START] BOUCLE +1   [B] CLASSEMENT");
         if (g_scr_timer > 20u) {
             if ((in->pressed & INPUT_BTN_B) != 0u) {
@@ -344,7 +346,7 @@ u8 ui_screens_update_and_render(const arcade_input_t *in) {
         fix_hud_puts_centered(19u, HUD_PAL_RED, "LE RIRE DU PRÉDATEUR RÉSONNE...");
         fix_hud_puts(7u, 21u, HUD_PAL_WHITE, "SCORE FINAL     :");
         fix_hud_put_u32_7(25u, 21u, HUD_PAL_GOLD, pl->score);
-        fix_hud_puts(7u, 23u, HUD_PAL_GREEN, "PLAQUES SAUVÉES :");
+        fix_hud_puts(7u, 23u, HUD_PAL_GOLD,  "PLAQUES (PLQ)   :");
         fix_hud_put_u16(25u, 23u, HUD_PAL_GOLD, pl->dog_tags, 4u);
         fix_hud_puts_centered(26u, HUD_PAL_GOLD, "[A / START] CONTINUER");
         if ((g_scr_timer > 20u && start_or_ab != 0u) || g_scr_timer >= 420u) {

@@ -1,5 +1,5 @@
 /*
- * main.c — Boucle Principale 60 Hz (Donjon 4096x2048, Palmiers, Pause 07_pause, Roulette 08_roulette)
+ * main.c — Boucle Principale 60.0 Hz (Grandes Clairières 3072x2048, Murs Palmiers Fixes, Sang Gore & FPS:60)
  * HUNTER PREDATOR — SNK Neo Geo CD / CDZ (4:3 Horizontal 320x224, 100% Français)
  */
 
@@ -13,7 +13,6 @@
 #include "ui_screens.h"
 #include "ui_pause_upg.h"
 #include "proc_map.h"
-#include "palm_grid.h"
 #include "destructibles.h"
 #include "hunt_xp.h"
 #include "heli_extract.h"
@@ -25,8 +24,8 @@
 #include "enemies.h"
 #include "hostages.h"
 #include "villagers.h"
+#include "gore_fx.h"
 #include "camera.h"
-#include "render_sort.h"
 
 /* Official SNK Neo Geo CD Software DIP tables (JP / US / EU) in French (4:3 320x224) */
 typedef struct __attribute__((packed)) {
@@ -58,8 +57,8 @@ static void start_fresh_deployment(void) {
     ui_pause_init();
     proc_map_generate((u16)(video_get_stats()->vblank_frames ^ 0xA53Cu));
     di = proc_map_get_info();
-    palm_grid_generate();
     destructibles_init();
+    gore_fx_init();
     squad_init();
     hostages_init(squad_get()->active_idx);
     villagers_init();
@@ -77,8 +76,8 @@ static void start_endless_next_loop(void) {
     ui_pause_init();
     proc_map_generate((u16)(video_get_stats()->vblank_frames ^ 0x5CA3u));
     di = proc_map_get_info();
-    palm_grid_generate();
     destructibles_init();
+    gore_fx_init();
     squad_prepare_next_loop();
     hostages_init(squad_get()->active_idx);
     villagers_init();
@@ -92,8 +91,7 @@ static void start_endless_next_loop(void) {
 
 int main(void) {
     u8  fps_display = 60u;
-    u8  sec_tick = 0u;
-    u32 last_vb_sample;
+    u16 logic_frames = 0u;
 
     bios_user_mode = 1u;
     rng_seed(0x5A3Cu);
@@ -106,7 +104,7 @@ int main(void) {
     ui_pause_init();
     ui_screens_init();
 
-    last_vb_sample = video_get_stats()->vblank_frames;
+    g_vbl_ticks = 0u;
 
     for (;;) {
         const arcade_input_t *in;
@@ -153,20 +151,19 @@ int main(void) {
                         ui_pause_open();
                         (void)ui_pause_update_and_render(in);
                     } else {
-                    s16 rcam_x, rcam_y;
-                    u8 modal = (scr == SCR_GAMEPLAY) ? hunt_xp_is_modal_active() : 0u;
-                    if (scr == SCR_GAMEPLAY && (in->sys_pressed & SYS_BTN_SELECT) != 0u) {
-                        fix_hud_toggle_perf();
-                    }
+                        s16 rcam_x, rcam_y;
+                        u8 modal = (scr == SCR_GAMEPLAY) ? hunt_xp_is_modal_active() : 0u;
+                        if (scr == SCR_GAMEPLAY && (in->sys_pressed & SYS_BTN_SELECT) != 0u) {
+                            fix_hud_toggle_perf();
+                        }
 
-                    if (modal != 0u) {
-                        (void)hunt_xp_update_modal(in);
-                        modal = hunt_xp_is_modal_active();
-                    }
+                        if (modal != 0u) {
+                            (void)hunt_xp_update_modal(in);
+                            modal = hunt_xp_is_modal_active();
+                        }
 
                         if (modal == 0u && just_unpaused == 0u && traps_consume_hitstop() == 0u) {
                             player_update(act_in);
-                            palm_grid_update();
                             destructibles_update();
                             hostages_update();
                             villagers_update();
@@ -174,6 +171,7 @@ int main(void) {
                             enemies_update();
                             weapons_update();
                             timed_bombs_update();
+                            gore_fx_update();
                         }
 
                         pl = player_get();
@@ -185,36 +183,39 @@ int main(void) {
                                 director_get_bg_pal_mode((u8)(sq->thermal_flash_timer > 0u)));
                             video_scroll_bg(rcam_x, rcam_y);
 
-                            /* 1. Couche Sol / Relief + Ombres Ovales 18x7 px ancrées aux bottes */
-                            proc_map_render_landmarks(rcam_x, rcam_y);
+                            /* Couche 1 : Détails sol espacés 128 px & Mares de sang (SOUS les Plaques !) */
+                            proc_map_render_ground(rcam_x, rcam_y);
+                            gore_fx_render_puddles(rcam_x, rcam_y);
                             destructibles_render_ground(rcam_x, rcam_y);
-                            weapons_render_ground(rcam_x, rcam_y);
                             heli_extract_render_ground(rcam_x, rcam_y);
+
+                            /* Couche 2 : Plaques Militaires 1x1, Ombres Ovales 1x1 & Bombes C4 1x1 */
+                            weapons_render_ground(rcam_x, rcam_y);
+                            weapons_render(rcam_x, rcam_y);
                             enemies_render_shadows(rcam_x, rcam_y);
                             player_render_shadow(rcam_x, rcam_y);
+                            timed_bombs_render(rcam_x, rcam_y);
 
-                            /* 2. Couche 3D Triée en O(N) par y_feet (zéro clip de superposition !) */
-                            render_sort_begin();
+                            /* Couche 3 : Cadavres 90f, Ennemis compacts 2x2, Villageois & Otages SOS */
                             destructibles_render(rcam_x, rcam_y);
                             hostages_render(rcam_x, rcam_y);
                             villagers_render(rcam_x, rcam_y);
-                            weapons_render(rcam_x, rcam_y);
-                            timed_bombs_render(rcam_x, rcam_y);
                             enemies_render(rcam_x, rcam_y);
-                            player_render(rcam_x, rcam_y);
-                            palm_grid_render(rcam_x, rcam_y, pl->px, pl->py);
-                            director_render(rcam_x, rcam_y);
-                            render_sort_flush();
 
-                            /* 3. Couche Aérienne & FX (tirs, lasers, méga-explosions C4, Huey UH-1) */
+                            /* Couche 4 : Boss Elder 3x3, Joueur 2x2 & Murs Palmiers Fixes Indestructibles */
+                            director_render(rcam_x, rcam_y);
+                            player_render(rcam_x, rcam_y);
+                            proc_map_render_walls(rcam_x, rcam_y);
+
+                            /* Couche 5 : Gerbes & Geysers de Sang, Projectiles, Explosions & Huey UH-1 */
+                            gore_fx_render_bursts(rcam_x, rcam_y);
                             weapons_render_fx(rcam_x, rcam_y);
                             enemies_render_fx(rcam_x, rcam_y);
                             destructibles_render_fx(rcam_x, rcam_y);
                             timed_bombs_render_fx(rcam_x, rcam_y);
                             heli_extract_render(rcam_x, rcam_y);
-                        }
 
-                        if (modal == 0u) {
+                            /* Couche 6 : HUD Tactique (Slots réservés >= 300) */
                             fix_hud_render_tactical_sprites(pl);
                             fix_hud_update_gameplay(pl, video_get_stats(), fps_display);
                         }
@@ -229,17 +230,14 @@ int main(void) {
         }
 
         sound_update_frame();
+        logic_frames++;
         video_present();
 
-        sec_tick++;
-        if (sec_tick >= 60u) {
-            u32 cur_vb = video_get_stats()->vblank_frames;
-            u32 delta_vb = cur_vb - last_vb_sample;
-            last_vb_sample = cur_vb;
-            if (delta_vb <= 60u)      fps_display = 60u;
-            else if (delta_vb < 120u) fps_display = (u8)(120u - (u8)delta_vb);
-            else                      fps_display = 1u;
-            sec_tick = 0u;
+        /* Mesure matérielle exacte des FPS réels sur 60 ticks VBlank (0 float, 0 division /) */
+        if (g_vbl_ticks >= 60u) {
+            fps_display = (logic_frames > 60u) ? 60u : (u8)logic_frames;
+            logic_frames = 0u;
+            g_vbl_ticks = (u16)(g_vbl_ticks - 60u);
         }
     }
 

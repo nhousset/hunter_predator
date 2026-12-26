@@ -64,6 +64,8 @@ u8   video_draw_hud_asset(u16 asset_id, s16 sx, s16 sy, u8 pal_override, u8 hfli
 #define PAL_MODE_NIGHTFALL  2u
 #define PAL_MODE_WHITEOUT   3u
 
+extern volatile u16 g_vbl_ticks;
+
 void video_set_pal_highlight(u8 slot, u8 active);
 void video_set_master_fade(u8 level_0_16);
 void video_set_slot_fade(u8 slot, u8 level_0_16);

@@ -8,13 +8,11 @@
 #include "director.h"
 #include "player.h"
 #include "squad.h"
-#include "palm_grid.h"
 #include "destructibles.h"
 #include "hunt_xp.h"
 #include "math_rng.h"
 #include "sound.h"
 #include "video.h"
-#include "render_sort.h"
 #include "crom_assets.h"
 
 #define MAX_MORTAR_STRIKES  4u
@@ -111,18 +109,17 @@ u8 weapons_get_rack_level(u8 slot_0_5) {
 }
 
 static void cleave_machete_side(s16 px, s16 py, s8 dir_x, u8 dmg) {
-    s16 cx = (s16)(px + (s16)dir_x * 32);
-    s16 cy = (s16)(py - 12);
+    s16 cx = (s16)(px + (s16)dir_x * 28);
+    s16 cy = (s16)(py - 10);
     u8 i;
-    palm_grid_blast_aoe(cx, py, 26);
     destructibles_blast_aoe(cx, py, 30, dmg);
-    (void)director_damage_boss_aoe(cx, py, 46, dmg, PRED_DECLOAK_FRAMES);
+    (void)director_damage_boss_aoe(cx, py, 42, dmg, PRED_DECLOAK_FRAMES);
     for (i = 0u; i < MAX_ENEMIES; i++) {
         enemy_slot_t *e = &g_enemy_pool[i];
-        if (e->active == 0u) continue;
-        if (iabs16((s16)(FP_TO_PX(e->x_fp) - cx)) <= 36 &&
-            iabs16((s16)((FP_TO_PX(e->y_fp) - 12) - cy)) <= 26) {
-            enemy_apply_damage_ex(i, dmg, 1u, 0u);
+        if (e->active == 0u || e->state == ENEMY_DYING_BLEED) continue;
+        if (iabs16((s16)(FP_TO_PX(e->x_fp) - cx)) <= 34 &&
+            iabs16((s16)((FP_TO_PX(e->y_fp) - 10) - cy)) <= 24) {
+            enemy_apply_damage_ex(i, dmg, 1u, 0u, 1u, (u8)(dir_x < 0));
         }
     }
 }
@@ -139,7 +136,7 @@ static void launch_mortar_salvo(const player_t *pl, u8 lv, s8 primary_t) {
         while (ei >= MAX_ENEMIES) ei = (u8)(ei - MAX_ENEMIES);
         if (spawned == 0u && primary_t >= 0 && enemies_get_pos((u8)primary_t, &tx, &ty)) {
             /* Cible prioritaire en premier */
-        } else if (g_enemy_pool[ei].active != 0u) {
+        } else if (g_enemy_pool[ei].active != 0u && g_enemy_pool[ei].state != ENEMY_DYING_BLEED) {
             tx = FP_TO_PX(g_enemy_pool[ei].x_fp);
             ty = FP_TO_PX(g_enemy_pool[ei].y_fp);
             if (manhattan16((s16)(tx - pl->px), (s16)(ty - pl->py)) > 230) continue;
@@ -148,7 +145,7 @@ static void launch_mortar_salvo(const player_t *pl, u8 lv, s8 primary_t) {
         }
         for (s = 0u; s < MAX_MORTAR_STRIKES; s++) {
             if (g_mortars[s].active == 0u) {
-                g_mortars[s].sx = pl->px; g_mortars[s].sy = (s16)(pl->py - 14);
+                g_mortars[s].sx = pl->px; g_mortars[s].sy = (s16)(pl->py - 12);
                 g_mortars[s].tx = tx;     g_mortars[s].ty = ty;
                 g_mortars[s].tick = 0u;   g_mortars[s].dmg = dmg;
                 g_mortars[s].active = 1u;
@@ -205,7 +202,6 @@ void arsenal_fx_update(s8 primary_target) {
     u8 lv_mort = weapons_get_rack_level(5u);
     u8 i;
 
-    /* 1. Taillade Machette Auto (36 -> 16 frames, Droite puis Gauche, Double G+D dès LV.3 !) */
     if (g_slash_timer > 0u) g_slash_timer--;
     if (lv_mach > 0u) {
         if (g_slash_cd > 0u) g_slash_cd--;
@@ -226,7 +222,6 @@ void arsenal_fx_update(s8 primary_target) {
         }
     }
 
-    /* 2. Couteaux Orbitaux (1 à 5 lames rotatives rapides en cercle permanent) */
     g_orb_angle = (u8)((g_orb_angle + 1u) & 31u);
     if (lv_kniv > 0u) {
         static const u8 k_step32[6] = { 32u, 32u, 16u, 11u, 8u, 6u };
@@ -237,15 +232,14 @@ void arsenal_fx_update(s8 primary_target) {
             g_orb_hit_tick = 0u;
             for (k = 0u; k < n; k++) {
                 u8 ang = (u8)((g_orb_angle + (u8)(k * k_step32[n])) & 31u);
-                s16 ox = (s16)(pl->px + ((g_cos32[ang] * 38) >> 8));
-                s16 oy = (s16)(pl->py + ((g_sin32[ang] * 38) >> 8) - 10);
+                s16 ox = (s16)(pl->px + ((g_cos32[ang] * 32) >> 8));
+                s16 oy = (s16)(pl->py + ((g_sin32[ang] * 32) >> 8) - 10);
                 u8 dummy = 0xFFu;
-                (void)enemies_hit_point_ex(ox, oy, 15u, dmg, 1u, &dummy);
+                (void)enemies_hit_point_ex(ox, oy, 14u, dmg, 1u, (u8)(ang >= 16u), &dummy);
             }
         }
     }
 
-    /* 3. Mortier Auto Ciblé (48 -> 24 frames, 1..4 réticules rouges + obus en cloche + explosion) */
     if (lv_mort > 0u) {
         if (g_mortar_cd > 0u) g_mortar_cd--;
         else {
@@ -259,9 +253,8 @@ void arsenal_fx_update(s8 primary_target) {
         if (m->active == 0u) continue;
         m->tick++;
         if (m->tick == MORTAR_FLIGHT_F) {
-            palm_grid_blast_aoe(m->tx, m->ty, 38);
             destructibles_blast_aoe(m->tx, m->ty, 48, m->dmg);
-            enemies_aoe_blast(m->tx, m->ty, 54, m->dmg, PRED_DECLOAK_FRAMES);
+            enemies_aoe_blast_gore(m->tx, m->ty, 54, m->dmg, PRED_DECLOAK_FRAMES, 1u);
             traps_trigger_impact(0u, 4u);
             sound_play_sfx(SND_SFX_LOG_EXPLODE);
         } else if (m->tick >= (u8)(MORTAR_FLIGHT_F + 10u)) {
@@ -279,8 +272,14 @@ void arsenal_fx_update(s8 primary_target) {
     update_dog_tags_magnet(pl);
 }
 
+/* Couche 2 : Plaques Militaires 1x1 (PAR-DESSUS les mares de sang !) + Réticules de Mortier */
 void arsenal_fx_render_ground(s16 cam_x, s16 cam_y) {
+    static const s8 k_bounce16[16] = { 0, -4, -7, -9, -10, -10, -9, -7, -4, -1, 0, -2, -3, -2, -1, 0 };
+    const player_t *pl = player_get();
+    u8 mag_lv = hunt_xp_get_level(UPG_MAGNET);
+    s16 mag_vis_r = (mag_lv > 0u) ? (s16)(MAGNET_RADIUS_UNLOCKED + (s16)(mag_lv - 1u) * 42) : 0;
     u8 i;
+
     for (i = 0u; i < MAX_MORTAR_STRIKES; i++) {
         const mortar_strike_t *m = &g_mortars[i];
         if (m->active != 0u && m->tick < MORTAR_FLIGHT_F && ((m->tick & 2u) == 0u)) {
@@ -288,16 +287,6 @@ void arsenal_fx_render_ground(s16 cam_x, s16 cam_y) {
                                    (s16)(m->tx - cam_x - 16), (s16)(m->ty - cam_y - 16), 0u);
         }
     }
-}
-
-void arsenal_fx_render_sorted(s16 cam_x, s16 cam_y) {
-    static const s8 k_bounce16[16] = { 0, -4, -7, -9, -10, -10, -9, -7, -4, -1, 0, -2, -3, -2, -1, 0 };
-    static const u8 k_step32[6]    = { 32u, 32u, 16u, 11u, 8u, 6u };
-    const player_t *pl = player_get();
-    u8 mag_lv = hunt_xp_get_level(UPG_MAGNET);
-    s16 mag_vis_r = (mag_lv > 0u) ? (s16)(MAGNET_RADIUS_UNLOCKED + (s16)(mag_lv - 1u) * 42) : 0;
-    u8 lv_kniv = weapons_get_rack_level(4u);
-    u8 i, k, n = (lv_kniv > 5u) ? 5u : lv_kniv;
 
     for (i = 0u; i < MAX_LOOT_ITEMS; i++) {
         if (g_loot_items[i].active != 0u) {
@@ -309,36 +298,40 @@ void arsenal_fx_render_sorted(s16 cam_x, s16 cam_y) {
             if (mag_vis_r > 0 && manhattan16((s16)(pl->px - lx), (s16)(pl->py - ly)) <= mag_vis_r) {
                 spr = ((it->ttl & 4u) != 0u) ? CROM_ID_DOGTAG_MAGNET : CROM_ID_DOGTAG_SILVER_1;
             } else if (((it->ttl + i) & 7u) < 2u) {
-                spr = CROM_ID_DOGTAG_SILVER_1; /* Scintillement métallique bien repérable ! */
+                spr = CROM_ID_DOGTAG_SILVER_1;
             } else {
                 spr = (it->is_gold != 0u) ? CROM_ID_DOGTAG_GOLD : CROM_ID_DOGTAG_SILVER_0;
             }
-            render_sort_add(spr, (s16)(lx - cam_x - 8), (s16)(ly - cam_y - 8 + bob),
-                            (s16)(ly - cam_y + 6), 0u, 0u);
+            (void)video_draw_asset(spr, (s16)(lx - cam_x - 8), (s16)(ly - cam_y - 8 + bob), 0u);
         }
-    }
-
-    for (k = 0u; k < n; k++) {
-        u8 ang = (u8)((g_orb_angle + (u8)(k * k_step32[n])) & 31u);
-        s16 ox = (s16)(pl->px + ((g_cos32[ang] * 38) >> 8));
-        s16 oy = (s16)(pl->py + ((g_sin32[ang] * 38) >> 8) - 10);
-        u16 spr = ((ang & 4u) != 0u) ? CROM_ID_ORB_KNIFE_1 : CROM_ID_ORB_KNIFE_0;
-        render_sort_add(spr, (s16)(ox - cam_x - 8), (s16)(oy - cam_y - 8),
-                        (s16)(oy - cam_y + 8), 0u, (u8)(ang >= 16u));
     }
 }
 
+void arsenal_fx_render_sorted(s16 cam_x, s16 cam_y) {
+    (void)cam_x; (void)cam_y;
+}
+
 void arsenal_fx_render_air(s16 cam_x, s16 cam_y) {
+    static const u8 k_step32[6] = { 32u, 32u, 16u, 11u, 8u, 6u };
     const player_t *pl = player_get();
-    u8 i;
+    u8 lv_kniv = weapons_get_rack_level(4u);
+    u8 i, k, n = (lv_kniv > 5u) ? 5u : lv_kniv;
+
+    for (k = 0u; k < n; k++) {
+        u8 ang = (u8)((g_orb_angle + (u8)(k * k_step32[n])) & 31u);
+        s16 ox = (s16)(pl->px + ((g_cos32[ang] * 32) >> 8));
+        s16 oy = (s16)(pl->py + ((g_sin32[ang] * 32) >> 8) - 10);
+        u16 spr = ((ang & 4u) != 0u) ? CROM_ID_ORB_KNIFE_1 : CROM_ID_ORB_KNIFE_0;
+        (void)video_draw_asset_ex(spr, (s16)(ox - cam_x - 8), (s16)(oy - cam_y - 8), 0u, (u8)(ang >= 16u));
+    }
 
     if (g_slash_timer > 0u) {
-        s16 py_s = (s16)(pl->py - cam_y - 30);
+        s16 py_s = (s16)(pl->py - cam_y - 24);
         if ((g_slash_mask & 1u) != 0u) {
-            (void)video_draw_asset(CROM_ID_WPN_SLASH_R, (s16)(pl->px - cam_x + 6), py_s, 0u);
+            (void)video_draw_asset(CROM_ID_WPN_SLASH_R, (s16)(pl->px - cam_x + 4), py_s, 0u);
         }
         if ((g_slash_mask & 2u) != 0u) {
-            (void)video_draw_asset(CROM_ID_WPN_SLASH_L, (s16)(pl->px - cam_x - 54), py_s, 0u);
+            (void)video_draw_asset(CROM_ID_WPN_SLASH_L, (s16)(pl->px - cam_x - 52), py_s, 0u);
         }
     }
 

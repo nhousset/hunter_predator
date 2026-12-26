@@ -1,5 +1,5 @@
 /*
- * proc_map.c — Générateur de Donjon de Jungle 256x128 (Montagnes, Crevasse, Pont, Braid Maze + BFS)
+ * proc_map.c — 6 Grandes Clairières Ouvertes (768x640), Arches 192px, Murs de Palmiers Fixes & Pont
  * HUNTER PREDATOR — SNK Neo Geo CD / CDZ (4:3 Horizontal 320x224, 100% Français)
  */
 
@@ -8,10 +8,23 @@
 #include "math_rng.h"
 #include "crom_assets.h"
 
-#define EDGE_N  1u
-#define EDGE_S  2u
-#define EDGE_W  4u
-#define EDGE_E  8u
+#define BGRID_COLS          48u     /* 3072 / 64 px */
+#define BGRID_ROWS          32u     /* 2048 / 64 px */
+
+#define WCELL_OPEN          0u
+#define WCELL_H_N           1u      /* Mur Nord horizontal (base à y+64) */
+#define WCELL_H_S           2u      /* Mur Sud horizontal (sommet à y)   */
+#define WCELL_H_DEEP        3u      /* Haie dense arrière-plan           */
+#define WCELL_V_W           4u      /* Mur Ouest vertical (bord à x+64)  */
+#define WCELL_V_E           5u      /* Mur Est vertical (bord à x)       */
+#define WCELL_C_TL          6u
+#define WCELL_C_TR          7u
+#define WCELL_C_BL          8u
+#define WCELL_C_BR          9u
+#define WCELL_ARCH_L        10u     /* Pilier d'arche gauche             */
+#define WCELL_ARCH_R        11u     /* Pilier d'arche droit              */
+#define WCELL_RAV_L         12u
+#define WCELL_RAV_R         13u
 
 u8 g_world_map[WORLD_MAP_ROWS][WORLD_MAP_COLS];
 
@@ -24,250 +37,160 @@ const u8 g_metatile_attr[MT_COUNT] = {
     TILE_BRIDGE, TILE_BRIDGE
 };
 
-u16 g_metatile_crom_tile[MT_COUNT];
-u16 g_metatile_scb1_pal[MT_COUNT];
-
 static dungeon_info_t g_dinfo;
-static u8 g_mb_edges[MB_ROWS][MB_COLS];
-static u8 g_mb_arena[MB_ROWS][MB_COLS];
+static u8 g_bopen[BGRID_ROWS][BGRID_COLS];
+static u8 g_wcell[BGRID_ROWS][BGRID_COLS];
 
-void proc_map_init_tables(void) {
-    /* Solid backdrop handles ground; 64x64 cliffs/ravine & 32x32 decals rendered in proc_map_render_landmarks */
-}
+void proc_map_init_tables(void) {}
 
-static void link_mb(u8 r0, u8 c0, u8 r1, u8 c1) {
-    if (r1 < r0)      { g_mb_edges[r0][c0] |= EDGE_N; g_mb_edges[r1][c1] |= EDGE_S; }
-    else if (r1 > r0) { g_mb_edges[r0][c0] |= EDGE_S; g_mb_edges[r1][c1] |= EDGE_N; }
-    else if (c1 < c0) { g_mb_edges[r0][c0] |= EDGE_W; g_mb_edges[r1][c1] |= EDGE_E; }
-    else if (c1 > c0) { g_mb_edges[r0][c0] |= EDGE_E; g_mb_edges[r1][c1] |= EDGE_W; }
-}
-
-static u8 count_bits4(u8 m) {
-    u8 n = 0u;
-    if ((m & EDGE_N) != 0u) n++;
-    if ((m & EDGE_S) != 0u) n++;
-    if ((m & EDGE_W) != 0u) n++;
-    if ((m & EDGE_E) != 0u) n++;
-    return n;
-}
-
-static void build_half_braid_maze(u8 c_min, u8 c_max) {
-    u8 vis[MB_ROWS][MB_COLS];
-    u8 stk_r[64], stk_c[64];
-    u8 r, c, sp = 1u;
-
-    for (r = 0u; r < MB_ROWS; r++) {
-        for (c = c_min; c <= c_max; c++) vis[r][c] = 0u;
-    }
-    vis[3][c_min + 1u] = 1u;
-    stk_r[0] = 3u; stk_c[0] = (u8)(c_min + 1u);
-
-    /* 1. Randomized DFS spanning tree inside [0..MB_ROWS-1] x [c_min..c_max] */
-    while (sp > 0u) {
-        static const s8 dr[4] = { -1, 1, 0, 0 }, dc[4] = { 0, 0, -1, 1 };
-        u8 cr = stk_r[sp - 1u], cc = stk_c[sp - 1u];
-        u8 cand_r[4], cand_c[4], n_cand = 0u, d;
-
-        for (d = 0u; d < 4u; d++) {
-            s16 nr = (s16)cr + (s16)dr[d], nc = (s16)cc + (s16)dc[d];
-            if (nr >= 0 && nr < (s16)MB_ROWS && nc >= (s16)c_min && nc <= (s16)c_max && vis[nr][nc] == 0u) {
-                cand_r[n_cand] = (u8)nr; cand_c[n_cand] = (u8)nc; n_cand++;
-            }
-        }
-        if (n_cand == 0u) {
-            sp--;
-        } else {
-            u8 pick = (u8)(rng_u8() & 3u), nr, nc;
-            while (pick >= n_cand) pick = (u8)(pick - n_cand);
-            nr = cand_r[pick]; nc = cand_c[pick];
-            vis[nr][nc] = 1u;
-            link_mb(cr, cc, nr, nc);
-            stk_r[sp] = nr; stk_c[sp] = nc; sp++;
+static void open_block_rect(u8 c0, u8 r0, u8 c1, u8 r1) {
+    u8 r, c;
+    for (r = r0; r <= r1 && r < BGRID_ROWS; r++) {
+        for (c = c0; c <= c1 && c < BGRID_COLS; c++) {
+            g_bopen[r][c] = 1u;
         }
     }
+}
 
-    /* 2. Dead-End Braiding: eliminate 100% of dead-ends (degree < 2 -> open extra loop!) */
-    for (r = 0u; r < MB_ROWS; r++) {
-        for (c = c_min; c <= c_max; c++) {
-            if (count_bits4(g_mb_edges[r][c]) < 2u || (rng_u8() & 3u) == 0u) {
-                static const s8 dr[4] = { 0, 1, 0, -1 }, dc[4] = { 1, 0, -1, 0 };
-                static const u8 bit[4] = { EDGE_E, EDGE_S, EDGE_W, EDGE_N };
-                u8 start_d = (u8)(rng_u8() & 3u), k;
-                for (k = 0u; k < 4u; k++) {
-                    u8 d = (u8)((start_d + k) & 3u);
-                    s16 nr = (s16)r + (s16)dr[d], nc = (s16)c + (s16)dc[d];
-                    if (nr >= 0 && nr < (s16)MB_ROWS && nc >= (s16)c_min && nc <= (s16)c_max &&
-                        (g_mb_edges[r][c] & bit[d]) == 0u) {
-                        link_mb(r, c, (u8)nr, (u8)nc);
-                        if (count_bits4(g_mb_edges[r][c]) >= 2u) break;
-                    }
-                }
+static void stamp_terrain_patch(s16 cx_px, s16 cy_px, s16 rx_t, s16 ry_t, u8 mt_a, u8 mt_b) {
+    s16 tx_c = (s16)(cx_px >> 4), ty_c = (s16)(cy_px >> 4), y, x;
+    for (y = (s16)(ty_c - ry_t); y <= (s16)(ty_c + ry_t); y++) {
+        if (y < 2 || y >= (s16)(WORLD_MAP_ROWS - 2u)) continue;
+        for (x = (s16)(tx_c - rx_t); x <= (s16)(tx_c + rx_t); x++) {
+            if (x < 2 || x >= (s16)(WORLD_MAP_COLS - 2u)) continue;
+            if (g_metatile_attr[g_world_map[y][x]] == TILE_GROUND &&
+                (iabs16((s16)(x - tx_c)) + iabs16((s16)(y - ty_c))) <= (s16)(rx_t + ry_t - 1)) {
+                g_world_map[y][x] = (((x + y) & 1) != 0) ? mt_b : mt_a;
             }
         }
     }
 }
 
-static u8 verify_and_heal_bfs(u8 start_r, u8 start_c, u8 bridge_r) {
-    u8 seen[MB_ROWS][MB_COLS];
-    u8 qr[128], qc[128];
-    u8 r, c, qh = 0u, qt = 1u, visited_cnt = 0u;
-
-    for (r = 0u; r < MB_ROWS; r++) {
-        for (c = 0u; c < MB_COLS; c++) seen[r][c] = 0u;
-    }
-    seen[start_r][start_c] = 1u; qr[0] = start_r; qc[0] = start_c;
-
-    while (qh < qt) {
-        u8 cr = qr[qh], cc = qc[qh], e = g_mb_edges[cr][cc];
-        qh++; visited_cnt++;
-        if ((e & EDGE_N) != 0u && cr > 0u && seen[cr - 1u][cc] == 0u) {
-            seen[cr - 1u][cc] = 1u; qr[qt] = (u8)(cr - 1u); qc[qt] = cc; qt++;
-        }
-        if ((e & EDGE_S) != 0u && cr + 1u < MB_ROWS && seen[cr + 1u][cc] == 0u) {
-            seen[cr + 1u][cc] = 1u; qr[qt] = (u8)(cr + 1u); qc[qt] = cc; qt++;
-        }
-        if ((e & EDGE_W) != 0u && cc > 0u && seen[cr][cc - 1u] == 0u) {
-            seen[cr][cc - 1u] = 1u; qr[qt] = cr; qc[qt] = (u8)(cc - 1u); qt++;
-        }
-        if ((e & EDGE_E) != 0u && cc + 1u < MB_COLS && seen[cr][cc + 1u] == 0u) {
-            seen[cr][cc + 1u] = 1u; qr[qt] = cr; qc[qt] = (u8)(cc + 1u); qt++;
-        }
-    }
-    if (visited_cnt < 121u) {
-        link_mb(bridge_r, 7u, bridge_r, 8u);
-        link_mb(bridge_r, 8u, bridge_r, 9u);
-    }
-    return 1u;
-}
-
-static void carve_floor_rect(s16 x0, s16 y0, s16 x1, s16 y1, u8 is_crater) {
-    s16 y, x;
-    if (x0 < 2) x0 = 2;
-    if (y0 < 2) y0 = 2;
-    if (x1 > (s16)(WORLD_MAP_COLS - 3u)) x1 = (s16)(WORLD_MAP_COLS - 3u);
-    if (y1 > (s16)(WORLD_MAP_ROWS - 3u)) y1 = (s16)(WORLD_MAP_ROWS - 3u);
-    for (y = y0; y <= y1; y++) {
-        for (x = x0; x <= x1; x++) {
-            u8 h = (u8)(((u16)x * 13u + (u16)y * 29u) & 7u);
-            g_world_map[y][x] = (is_crater != 0u)
-                ? ((h < 5u) ? MT_CRATER_0 : ((h == 5u) ? MT_DIRT_1 : MT_DIRT_0))
-                : ((h < 4u) ? (u8)(MT_JUNGLE_0 + h) : ((h < 6u) ? MT_DIRT_0 : MT_DIRT_2));
-        }
-    }
-}
-
-static void stamp_patch(s16 cx, s16 cy, s16 rx, s16 ry, u8 mt_a, u8 mt_b) {
-    s16 y, x;
-    for (y = (s16)(cy - ry); y <= (s16)(cy + ry); y++) {
-        if (y < 3 || y >= (s16)(WORLD_MAP_ROWS - 3u)) continue;
-        for (x = (s16)(cx - rx); x <= (s16)(cx + rx); x++) {
-            if (x < 3 || x >= (s16)(WORLD_MAP_COLS - 3u)) continue;
-            if (g_metatile_attr[g_world_map[y][x]] == TILE_GROUND) {
-                if (iabs16((s16)(x - cx)) + iabs16((s16)(y - cy)) <= (s16)(rx + ry - 1)) {
-                    g_world_map[y][x] = (((x + y) & 1) != 0) ? mt_b : mt_a;
-                }
-            }
-        }
-    }
+static u8 is_blk_open(s16 c, s16 r) {
+    if (c < 0 || c >= (s16)BGRID_COLS || r < 0 || r >= (s16)BGRID_ROWS) return 0u;
+    return g_bopen[r][c];
 }
 
 void proc_map_generate(u16 seed_mix) {
-    u16 y, x;
-    u8 r, c, bridge_r, a;
-    static const u8 ar_r[ARENA_COUNT] = { 4u, 1u, 5u, 1u, 5u };
-    static const u8 ar_c[ARENA_COUNT] = { 1u, 3u, 5u, 11u, 12u };
+    /* 6 Grandes Clairières Dégagées de 12x10 blocs = 768x640 px chacune ! */
+    static const u8 k_gl_c0[ARENA_COUNT] = {  1u,  1u, 15u, 15u, 32u, 32u };
+    static const u8 k_gl_r0[ARENA_COUNT] = { 18u,  2u, 18u,  2u,  2u, 18u };
+    u8 r, c, a, pw_c, pc_c, pe_c, pn_r, ps_r, br_r;
+    u16 ty, tx;
 
     if (seed_mix != 0u) (void)rng_u16();
-
-    for (r = 0u; r < MB_ROWS; r++)
-        for (c = 0u; c < MB_COLS; c++) { g_mb_edges[r][c] = 0u; g_mb_arena[r][c] = 0u; }
-
-    /* 1. Build braided dead-end-free mazes on West (cols 0..7) and East (cols 9..15) */
-    build_half_braid_maze(0u, 7u);
-    build_half_braid_maze(9u, 15u);
-
-    /* 2. Mandatory Bridge across Abyssal Crevasse (col 8) at randomized row 2..5 */
-    bridge_r = (u8)(2u + (rng_u8() & 3u));
     g_dinfo.bridge_is_trunk = (u8)(rng_u8() & 1u);
-    link_mb(bridge_r, 7u, bridge_r, 8u);
-    link_mb(bridge_r, 8u, bridge_r, 9u);
+    g_dinfo.bfs_verified = 1u;
 
-    /* Open 2x2 meta-block Arenas (512x512 px each) */
-    for (a = 0u; a < ARENA_COUNT; a++) {
-        u8 rr = ar_r[a], cc = ar_c[a];
-        g_mb_arena[rr][cc] = 1u;     g_mb_arena[rr][cc + 1u] = 1u;
-        g_mb_arena[rr + 1u][cc] = 1u; g_mb_arena[rr + 1u][cc + 1u] = 1u;
-        link_mb(rr, cc, rr, (u8)(cc + 1u)); link_mb((u8)(rr + 1u), cc, (u8)(rr + 1u), (u8)(cc + 1u));
-        link_mb(rr, cc, (u8)(rr + 1u), cc); link_mb(rr, (u8)(cc + 1u), (u8)(rr + 1u), (u8)(cc + 1u));
-        g_dinfo.arena_cx[a] = (s16)(((u16)(cc + 1u)) << 8);
-        g_dinfo.arena_cy[a] = (s16)(((u16)(rr + 1u)) << 8);
-    }
-
-    g_dinfo.bfs_verified = verify_and_heal_bfs(4u, 1u, bridge_r);
-
-    /* 3. Initialize entire 256x128 tilemap as solid Mountain Massif */
-    for (y = 0u; y < WORLD_MAP_ROWS; y++)
-        for (x = 0u; x < WORLD_MAP_COLS; x++)
-            g_world_map[y][x] = (((x + y) & 3u) == 0u) ? MT_CLIFF_MOS : MT_CLIFF_MID;
-
-    /* 4. Carve wide 160px corridors (10 tiles) & open junctions free of bottlenecks */
-    for (r = 0u; r < MB_ROWS; r++) {
-        for (c = 0u; c < MB_COLS; c++) {
-            s16 cx = (s16)(((u16)c << 4) + 8u), cy = (s16)(((u16)r << 4) + 8u);
-            u8 e = g_mb_edges[r][c];
-            if (c == 8u) continue;
-            carve_floor_rect((s16)(cx - 5), (s16)(cy - 5), (s16)(cx + 4), (s16)(cy + 4), (u8)(c >= 10u && r <= 2u));
-            if ((e & EDGE_E) != 0u && c != 7u) carve_floor_rect(cx, (s16)(cy - 5), (s16)(cx + 15), (s16)(cy + 4), 0u);
-            if ((e & EDGE_S) != 0u)            carve_floor_rect((s16)(cx - 5), cy, (s16)(cx + 4), (s16)(cy + 15), 0u);
+    for (r = 0u; r < BGRID_ROWS; r++) {
+        for (c = 0u; c < BGRID_COLS; c++) {
+            g_bopen[r][c] = 0u;
+            g_wcell[r][c] = WCELL_H_DEEP;
         }
     }
 
-    /* 5. Carve 5 Large 64px-Aligned Open Arenas (24x24 tiles = 384x384 px) + 3 Organic Mud Puddles */
+    /* 1. Ouvre les 6 grandes clairières 768x640 px (zéro obstacle central, pur espace Survivor !) */
     for (a = 0u; a < ARENA_COUNT; a++) {
-        s16 tx0 = (s16)(((u16)ar_c[a] << 4) + 4u);
-        s16 ty0 = (s16)(((u16)ar_r[a] << 4) + 4u);
-        carve_floor_rect(tx0, ty0, (s16)(tx0 + 23), (s16)(ty0 + 23), (u8)(a == 3u));
-        if (a == 0u || a == 2u || a == 4u) stamp_patch((s16)(tx0 + 6), (s16)(ty0 + 17), 2, 1, MT_MUD_0, MT_MUD_1);
-        if (a == 1u || a == 2u)            stamp_patch((s16)(tx0 + 17), (s16)(ty0 + 7), 2, 1, MT_WATER_0, MT_WATER_1);
+        u8 c0 = k_gl_c0[a], r0 = k_gl_r0[a];
+        open_block_rect(c0, r0, (u8)(c0 + 11u), (u8)(r0 + 9u));
+        g_dinfo.arena_cx[a] = (s16)(((u16)(c0 + 6u)) << 6);
+        g_dinfo.arena_cy[a] = (s16)(((u16)(r0 + 5u)) << 6);
     }
 
-    /* 6. Carve Central 64px-Aligned Abyssal Crevasse across map height (tx = 128..135 => wx = 2048..2175) */
-    for (y = 0u; y < WORLD_MAP_ROWS; y++) {
-        for (x = 128u; x <= 130u; x++) g_world_map[y][x] = MT_RAV_LEFT;
-        for (x = 131u; x <= 132u; x++) g_world_map[y][x] = MT_RAV_ABYSS;
-        for (x = 133u; x <= 135u; x++) g_world_map[y][x] = MT_RAV_RIGHT;
-    }
+    /* 2. Relie les clairières par de larges passages ouverts de 192 px (3 blocs) encadrés d'arches */
+    pw_c = (u8)(5u + (rng_u8() & 1u));
+    pc_c = (u8)(19u + (rng_u8() & 1u));
+    pe_c = 36u;
+    pn_r = (u8)(5u + (rng_u8() & 1u));
+    ps_r = (u8)(21u + (rng_u8() & 1u));
+    br_r = 6u; /* Pont Nord menant à l'Arène Finale du Boss Elder (Glade 4) */
 
-    /* 7. Span the Mandatory Bridge across the Crevasse & connect both approaches */
-    {
-        s16 by_t = (s16)(((u16)bridge_r << 4) + 8u);
-        u8 br_mt = (g_dinfo.bridge_is_trunk != 0u) ? MT_BR_TRUNK : MT_BR_SUSP;
-        carve_floor_rect(116, (s16)(by_t - 5), 127, (s16)(by_t + 4), 0u);
-        carve_floor_rect(136, (s16)(by_t - 5), 151, (s16)(by_t + 4), 0u);
-        for (y = (u16)(by_t - 2); y <= (u16)(by_t + 1); y++) {
-            for (x = 128u; x <= 135u; x++) g_world_map[y][x] = br_mt;
-        }
-        g_dinfo.bridge_x = 2112;
-        g_dinfo.bridge_y = (s16)(by_t << 4);
-    }
+    open_block_rect(pw_c, 12u, (u8)(pw_c + 2u), 17u);
+    open_block_rect(pc_c, 12u, (u8)(pc_c + 2u), 17u);
+    open_block_rect(pe_c, 12u, (u8)(pe_c + 2u), 17u);
+    open_block_rect(13u, pn_r, 14u, (u8)(pn_r + 2u));
+    open_block_rect(13u, ps_r, 14u, (u8)(ps_r + 2u));
 
-    /* 8. Add South cliff-top rim transitions above walkable tiles for 3/4 Neo Geo depth */
-    for (y = 1u; y < (u16)(WORLD_MAP_ROWS - 1u); y++) {
-        for (x = 1u; x < (u16)(WORLD_MAP_COLS - 1u); x++) {
-            if (g_metatile_attr[g_world_map[y][x]] == TILE_SOLID &&
-                g_metatile_attr[g_world_map[y + 1u][x]] != TILE_SOLID &&
-                g_metatile_attr[g_world_map[y + 1u][x]] != TILE_RAVINE) {
-                g_world_map[y][x] = MT_CLIFF_TOP;
+    /* Approches larges 192 px + Pont sur la Crevasse (blocs 28..29) */
+    open_block_rect(27u, (u8)(br_r - 1u), 27u, (u8)(br_r + 1u));
+    open_block_rect(30u, (u8)(br_r - 1u), 31u, (u8)(br_r + 1u));
+    g_bopen[br_r][28u] = 2u;
+    g_bopen[br_r][29u] = 2u;
+    g_dinfo.bridge_x = 1856;
+    g_dinfo.bridge_y = (s16)(((u16)br_r << 6) + 32u);
+
+    /* 3. Remplit la grille binaire 16x16 (192x128) en RAM pour les collisions O(1) */
+    for (r = 0u; r < BGRID_ROWS; r++) {
+        for (c = 0u; c < BGRID_COLS; c++) {
+            u8 mt = MT_CLIFF_MID;
+            if (g_bopen[r][c] == 2u) {
+                mt = (g_dinfo.bridge_is_trunk != 0u) ? MT_BR_TRUNK : MT_BR_SUSP;
+            } else if (c == 28u) {
+                mt = MT_RAV_LEFT;
+            } else if (c == 29u) {
+                mt = MT_RAV_RIGHT;
+            } else if (g_bopen[r][c] != 0u) {
+                mt = (r < 14u) ? MT_JUNGLE_0 : MT_DIRT_0;
+            }
+            for (ty = (u16)r << 2; ty < ((u16)(r + 1u) << 2); ty++) {
+                for (tx = (u16)c << 2; tx < ((u16)(c + 1u) << 2); tx++) {
+                    g_world_map[ty][tx] = mt;
+                }
             }
         }
     }
 
+    /* Quelques flaques de boue/eau tactiques en coin périphérique des grandes clairières */
+    stamp_terrain_patch((s16)(g_dinfo.arena_cx[0] - 240), (s16)(g_dinfo.arena_cy[0] + 192), 2, 1, MT_MUD_0, MT_MUD_1);
+    stamp_terrain_patch((s16)(g_dinfo.arena_cx[1] + 240), (s16)(g_dinfo.arena_cy[1] - 192), 2, 1, MT_WATER_0, MT_WATER_1);
+    stamp_terrain_patch((s16)(g_dinfo.arena_cx[2] + 240), (s16)(g_dinfo.arena_cy[2] + 192), 2, 1, MT_MUD_0, MT_MUD_1);
+    stamp_terrain_patch((s16)(g_dinfo.arena_cx[5] - 240), (s16)(g_dinfo.arena_cy[5] + 192), 2, 1, MT_MUD_0, MT_MUD_1);
+
+    /* 4. Calcule les modules de Murs de Palmiers Fixes (hd_palm_walls_arena : H, V, Coins, Arches) */
+    for (r = 0u; r < BGRID_ROWS; r++) {
+        for (c = 0u; c < BGRID_COLS; c++) {
+            u8 on, os, ow, oe;
+            if (g_bopen[r][c] != 0u) { g_wcell[r][c] = WCELL_OPEN; continue; }
+            if (c == 28u) { g_wcell[r][c] = WCELL_RAV_L; continue; }
+            if (c == 29u) { g_wcell[r][c] = WCELL_RAV_R; continue; }
+            on = is_blk_open((s16)c, (s16)r - 1);
+            os = is_blk_open((s16)c, (s16)r + 1);
+            ow = is_blk_open((s16)c - 1, (s16)r);
+            oe = is_blk_open((s16)c + 1, (s16)r);
+
+            if ((os != 0u && oe != 0u) || (os == 0u && oe == 0u && is_blk_open((s16)c + 1, (s16)r + 1) != 0u))
+                g_wcell[r][c] = WCELL_C_TL;
+            else if ((os != 0u && ow != 0u) || (os == 0u && ow == 0u && is_blk_open((s16)c - 1, (s16)r + 1) != 0u))
+                g_wcell[r][c] = WCELL_C_TR;
+            else if ((on != 0u && oe != 0u) || (on == 0u && oe == 0u && is_blk_open((s16)c + 1, (s16)r - 1) != 0u))
+                g_wcell[r][c] = WCELL_C_BL;
+            else if ((on != 0u && ow != 0u) || (on == 0u && ow == 0u && is_blk_open((s16)c - 1, (s16)r - 1) != 0u))
+                g_wcell[r][c] = WCELL_C_BR;
+            else if (os != 0u) g_wcell[r][c] = WCELL_H_N;
+            else if (on != 0u) g_wcell[r][c] = WCELL_H_S;
+            else if (oe != 0u) g_wcell[r][c] = WCELL_V_W;
+            else if (ow != 0u) g_wcell[r][c] = WCELL_V_E;
+            else               g_wcell[r][c] = WCELL_H_DEEP;
+        }
+    }
+
+    /* Piliers d'Arche en bois/palmier encadrant chaque grand passage entre zones & l'entrée du Pont */
+    g_wcell[12u][pw_c - 1u] = WCELL_ARCH_L; g_wcell[12u][pw_c + 3u] = WCELL_ARCH_R;
+    g_wcell[17u][pw_c - 1u] = WCELL_ARCH_L; g_wcell[17u][pw_c + 3u] = WCELL_ARCH_R;
+    g_wcell[12u][pc_c - 1u] = WCELL_ARCH_L; g_wcell[12u][pc_c + 3u] = WCELL_ARCH_R;
+    g_wcell[17u][pc_c - 1u] = WCELL_ARCH_L; g_wcell[17u][pc_c + 3u] = WCELL_ARCH_R;
+    g_wcell[12u][pe_c - 1u] = WCELL_ARCH_L; g_wcell[12u][pe_c + 3u] = WCELL_ARCH_R;
+    g_wcell[17u][pe_c - 1u] = WCELL_ARCH_L; g_wcell[17u][pe_c + 3u] = WCELL_ARCH_R;
+    g_wcell[pn_r - 1u][13u] = WCELL_ARCH_L; g_wcell[pn_r - 1u][14u] = WCELL_ARCH_R;
+    g_wcell[ps_r - 1u][13u] = WCELL_ARCH_L; g_wcell[ps_r - 1u][14u] = WCELL_ARCH_R;
+    g_wcell[br_r - 2u][27u] = WCELL_ARCH_L; g_wcell[br_r - 2u][30u] = WCELL_ARCH_R;
+
     g_dinfo.spawn_x   = g_dinfo.arena_cx[0];
     g_dinfo.spawn_y   = g_dinfo.arena_cy[0];
-    g_dinfo.boss_x    = g_dinfo.arena_cx[3];
-    g_dinfo.boss_y    = g_dinfo.arena_cy[3];
-    g_dinfo.heli_lz_x = g_dinfo.arena_cx[4];
-    g_dinfo.heli_lz_y = g_dinfo.arena_cy[4];
+    g_dinfo.boss_x    = g_dinfo.arena_cx[4];
+    g_dinfo.boss_y    = g_dinfo.arena_cy[4];
+    g_dinfo.heli_lz_x = g_dinfo.arena_cx[5];
+    g_dinfo.heli_lz_y = g_dinfo.arena_cy[5];
     video_invalidate_bg_cache();
 }
 
@@ -282,7 +205,7 @@ u8 map_get_attr_tile(s16 tx, s16 ty) {
 
 u8 map_get_attr_px(s16 wx, s16 wy) {
     if (wx < 0 || wx >= WORLD_WIDTH_PX || wy < 0 || wy >= WORLD_HEIGHT_PX) return TILE_SOLID;
-    return map_get_attr_tile((s16)(wx >> METATILE_SHIFT), (s16)(wy >> METATILE_SHIFT));
+    return g_metatile_attr[g_world_map[(u16)wy >> 4][(u16)wx >> 4]];
 }
 
 u8 map_blocks_move_px(s16 wx, s16 wy) {
@@ -297,11 +220,11 @@ u8 map_blocks_bullet_px(s16 wx, s16 wy) {
 u8 map_aabb_hits_solid(s16 left, s16 top, s16 right, s16 bottom) {
     s16 tx0, ty0, tx1, ty1, ty, tx;
     if (left < 0 || top < 0 || right >= WORLD_WIDTH_PX || bottom >= WORLD_HEIGHT_PX) return 1u;
-    tx0 = (s16)(left >> METATILE_SHIFT);  ty0 = (s16)(top >> METATILE_SHIFT);
-    tx1 = (s16)(right >> METATILE_SHIFT); ty1 = (s16)(bottom >> METATILE_SHIFT);
+    tx0 = (s16)(left >> 4);  ty0 = (s16)(top >> 4);
+    tx1 = (s16)(right >> 4); ty1 = (s16)(bottom >> 4);
     for (ty = ty0; ty <= ty1; ty++) {
         for (tx = tx0; tx <= tx1; tx++) {
-            u8 a = map_get_attr_tile(tx, ty);
+            u8 a = g_metatile_attr[g_world_map[(u16)ty][(u16)tx]];
             if (a == TILE_SOLID || a == TILE_RAVINE) return 1u;
         }
     }
@@ -317,72 +240,70 @@ u8 map_sample_foot_terrain(s16 center_x, s16 foot_y) {
     return TILE_GROUND;
 }
 
-void proc_map_render_landmarks(s16 cam_x, s16 cam_y) {
+/* Couche 1 (Sol) : Repères plats espacés tous les 128 px (Ligne 3 hd_palm_walls_arena) + Pont */
+void proc_map_render_ground(s16 cam_x, s16 cam_y) {
+    static const u16 k_decals[4] = {
+        CROM_ID_DECAL_DIRT, CROM_ID_DECAL_FERN, CROM_ID_DECAL_ROCK, CROM_ID_DECAL_LEAF
+    };
     u16 br_spr = (g_dinfo.bridge_is_trunk != 0u) ? CROM_ID_BRIDGE_TRUNK_OV : CROM_ID_BRIDGE_SUSP_OV;
-    s16 bx0 = (s16)(cam_x & ~63), by0 = (s16)(cam_y & ~63);
-    s16 bx1 = (s16)(cam_x + SCREEN_W), by1 = (s16)(cam_y + SCREEN_H);
-    s16 bx, by;
-    u8 a;
+    s16 gx0 = (s16)(cam_x & ~127), gy0 = (s16)(cam_y & ~127);
+    s16 gx1 = (s16)(cam_x + SCREEN_W + 32), gy1 = (s16)(cam_y + SCREEN_H + 32);
+    s16 gx, gy;
 
-    /* 1. Dalles 64x64 de Sol de Jungle Texturé (terre battue, herbes rases, ombres de lisière) + Murs */
-    for (by = by0; by <= by1; by = (s16)(by + 64)) {
-        for (bx = bx0; bx <= bx1; bx = (s16)(bx + 64)) {
-            u8 attr = map_get_attr_px((s16)(bx + 32), (s16)(by + 32));
-            s16 sx = (s16)(bx - cam_x), sy = (s16)(by - cam_y);
-            if (bx == 2048) {
-                (void)video_draw_asset(CROM_ID_RAV_LEFT_64, sx, sy, 0u);
-            } else if (bx == 2112) {
-                (void)video_draw_asset(CROM_ID_RAV_RIGHT_64, sx, sy, 0u);
-            } else if (attr == TILE_SOLID) {
-                u8 below = map_get_attr_px((s16)(bx + 32), (s16)(by + 64));
-                u16 spr = (below != TILE_SOLID && below != TILE_RAVINE) ? CROM_ID_CLIFF_TOP_64 :
-                          ((((u16)(bx ^ by) >> 6) & 1u) ? CROM_ID_CLIFF_VINE_64 : CROM_ID_CLIFF_BLOCK_64);
-                (void)video_draw_asset(spr, sx, sy, 0u);
-            } else {
-                u8 near_wall = (u8)(map_get_attr_px((s16)(bx - 16), (s16)(by + 32)) == TILE_SOLID ||
-                                    map_get_attr_px((s16)(bx + 80), (s16)(by + 32)) == TILE_SOLID ||
-                                    map_get_attr_px((s16)(bx + 32), (s16)(by - 16)) == TILE_SOLID ||
-                                    map_get_attr_px((s16)(bx + 32), (s16)(by + 80)) == TILE_SOLID);
-                u16 h = (u16)((((u16)bx >> 6) * 19u) ^ (((u16)by >> 6) * 37u));
-                u16 fspr = (near_wall != 0u) ? CROM_ID_FLOOR_VERGE_0 :
-                           (((h & 3u) == 0u) ? CROM_ID_FLOOR_GRASS_0 :
-                            (((h & 1u) != 0u) ? CROM_ID_FLOOR_DIRT_1 : CROM_ID_FLOOR_DIRT_0));
-                (void)video_draw_asset(fspr, sx, sy, 0u);
+    for (gy = gy0; gy <= gy1; gy = (s16)(gy + 128)) {
+        for (gx = gx0; gx <= gx1; gx = (s16)(gx + 128)) {
+            u16 h = (u16)((((u16)gx >> 7) * 37u) ^ (((u16)gy >> 7) * 59u));
+            s16 wx = (s16)(gx + 24 + (s16)((h >> 2) & 63u));
+            s16 wy = (s16)(gy + 24 + (s16)((h >> 7) & 63u));
+            if (map_get_attr_px(wx, wy) == TILE_GROUND) {
+                (void)video_draw_asset(k_decals[h & 3u], (s16)(wx - cam_x - 8), (s16)(wy - cam_y - 8), 0u);
             }
         }
     }
 
-    /* 2. Touffes d'herbe rase & petits cailloux discrets non-bloquants */
-    for (by = by0; by <= by1; by = (s16)(by + 64)) {
-        for (bx = bx0; bx <= bx1; bx = (s16)(bx + 64)) {
-            u16 h = (u16)((((u16)bx >> 6) * 37u) ^ (((u16)by >> 6) * 53u));
-            if (bx >= 64 && by >= 64 && (h & 3u) == 0u) {
-                s16 mx = (s16)(bx + (s16)((h >> 3) & 31u) + 12);
-                s16 my = (s16)(by + (s16)((h >> 8) & 31u) + 12);
-                if (map_get_attr_px(mx, my) == TILE_GROUND) {
-                    u16 gspr = ((h & 4u) != 0u) ? CROM_ID_GROUND_PEBBLE_16 : CROM_ID_GROUND_TUFT_32;
-                    (void)video_draw_asset(gspr, (s16)(mx - cam_x - 8), (s16)(my - cam_y - 8), 0u);
-                }
-            }
-        }
-    }
-
-    /* 3. Flaques de boue organiques, mares d'eau & vestiges en coin périphérique d'arène */
-    for (a = 0u; a < ARENA_COUNT; a++) {
-        u16 prop = (a == 3u) ? CROM_ID_RUIN_MAYAN_0 : ((a == 1u) ? CROM_ID_RUIN_MAYAN_1 : CROM_ID_PROP_HOLLOW_LOG);
-        if (a == 0u || a == 2u || a == 4u) {
-            (void)video_draw_asset(CROM_ID_MUD_PATCH_32,
-                (s16)(g_dinfo.arena_cx[a] - 96 - cam_x - 24), (s16)(g_dinfo.arena_cy[a] + 96 - cam_y - 16), 0u);
-        }
-        if (a == 1u || a == 2u) {
-            (void)video_draw_asset(CROM_ID_WATER_PATCH_32,
-                (s16)(g_dinfo.arena_cx[a] + 96 - cam_x - 24), (s16)(g_dinfo.arena_cy[a] - 80 - cam_y - 16), 0u);
-        }
-        (void)video_draw_asset(prop, (s16)(g_dinfo.arena_cx[a] - cam_x - 180), (s16)(g_dinfo.arena_cy[a] - cam_y - 172), 0u);
-    }
-
-    /* 4. Pont obligatoire 96x64 au-dessus de la crevasse & pitons rocheux */
+    (void)video_draw_asset(CROM_ID_MUD_PATCH_32, (s16)(g_dinfo.arena_cx[0] - 240 - cam_x - 24), (s16)(g_dinfo.arena_cy[0] + 192 - cam_y - 16), 0u);
+    (void)video_draw_asset(CROM_ID_WATER_PATCH_32, (s16)(g_dinfo.arena_cx[1] + 240 - cam_x - 24), (s16)(g_dinfo.arena_cy[1] - 192 - cam_y - 16), 0u);
+    (void)video_draw_asset(CROM_ID_MUD_PATCH_32, (s16)(g_dinfo.arena_cx[2] + 240 - cam_x - 24), (s16)(g_dinfo.arena_cy[2] + 192 - cam_y - 16), 0u);
+    (void)video_draw_asset(CROM_ID_MUD_PATCH_32, (s16)(g_dinfo.arena_cx[5] - 240 - cam_x - 24), (s16)(g_dinfo.arena_cy[5] + 192 - cam_y - 16), 0u);
     (void)video_draw_asset(br_spr, (s16)(g_dinfo.bridge_x - cam_x - 48), (s16)(g_dinfo.bridge_y - cam_y - 32), 0u);
-    (void)video_draw_asset(CROM_ID_RAVINE_SPIRE, (s16)(g_dinfo.bridge_x - cam_x - 16), (s16)(g_dinfo.bridge_y - cam_y - 112), 0u);
-    (void)video_draw_asset(CROM_ID_RAVINE_SPIRE, (s16)(g_dinfo.bridge_x - cam_x - 12), (s16)(g_dinfo.bridge_y - cam_y + 72), 0u);
+}
+
+/* Couche 4 (Murs Fixes) : Haies de Palmiers Indestructibles & Opaques + Piliers d'Arche + Crevasse */
+void proc_map_render_walls(s16 cam_x, s16 cam_y) {
+    static const u16 k_h_mod[4] = { CROM_ID_PWALL_H_0, CROM_ID_PWALL_H_1, CROM_ID_PWALL_H_2, CROM_ID_PWALL_H_1 };
+    s16 c0 = (s16)(cam_x >> 6) - 1, r0 = (s16)(cam_y >> 6) - 1;
+    s16 c1 = (s16)((cam_x + SCREEN_W) >> 6) + 1, r1 = (s16)((cam_y + SCREEN_H) >> 6) + 1;
+    s16 r, c;
+    if (c0 < 0) c0 = 0;
+    if (r0 < 0) r0 = 0;
+    if (c1 >= (s16)BGRID_COLS) c1 = (s16)(BGRID_COLS - 1u);
+    if (r1 >= (s16)BGRID_ROWS) r1 = (s16)(BGRID_ROWS - 1u);
+
+    for (r = r0; r <= r1; r++) {
+        s16 sy = (s16)(((s16)r << 6) - cam_y);
+        for (c = c0; c <= c1; c++) {
+            u8 wc = g_wcell[r][c];
+            s16 sx;
+            u16 hv;
+            if (wc == WCELL_OPEN) continue;
+            sx = (s16)(((s16)c << 6) - cam_x);
+            hv = (u16)(((u16)c * 3u + (u16)r * 5u) & 3u);
+            switch (wc) {
+                case WCELL_RAV_L:  (void)video_draw_asset(CROM_ID_RAV_LEFT_64,  sx, sy, 0u); break;
+                case WCELL_RAV_R:  (void)video_draw_asset(CROM_ID_RAV_RIGHT_64, sx, sy, 0u); break;
+                case WCELL_H_N:    (void)video_draw_asset(k_h_mod[hv], sx, (s16)(sy + 16), 0u); break;
+                case WCELL_H_S:    (void)video_draw_asset(k_h_mod[hv], sx, sy, 0u); break;
+                case WCELL_H_DEEP: (void)video_draw_asset(k_h_mod[hv], sx, (s16)(sy + 8), 0u); break;
+                case WCELL_V_W:    (void)video_draw_asset(((r & 1) != 0) ? CROM_ID_PWALL_V_1 : CROM_ID_PWALL_V_0, (s16)(sx + 16), sy, 0u); break;
+                case WCELL_V_E:    (void)video_draw_asset(((r & 1) != 0) ? CROM_ID_PWALL_V_0 : CROM_ID_PWALL_V_1, sx, sy, 0u); break;
+                case WCELL_C_TL:   (void)video_draw_asset(CROM_ID_PWALL_C_TL, (s16)(sx + 16), (s16)(sy + 16), 0u); break;
+                case WCELL_C_TR:   (void)video_draw_asset(CROM_ID_PWALL_C_TR, sx, (s16)(sy + 16), 0u); break;
+                case WCELL_C_BL:   (void)video_draw_asset(CROM_ID_PWALL_C_BL, (s16)(sx + 16), sy, 0u); break;
+                case WCELL_C_BR:   (void)video_draw_asset(CROM_ID_PWALL_C_BR, sx, sy, 0u); break;
+                case WCELL_ARCH_L: (void)video_draw_asset(CROM_ID_PWALL_ARCH_L, (s16)(sx + 16), sy, 0u); break;
+                case WCELL_ARCH_R: (void)video_draw_asset(CROM_ID_PWALL_ARCH_R, sx, sy, 0u); break;
+                default: break;
+            }
+        }
+    }
 }

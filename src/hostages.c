@@ -36,22 +36,18 @@ void hostages_init(u8 hero_idx) {
     }
 
     for (i = 0u; i < g_required; i++) {
-        s16 hx = (s16)(di->spawn_x + 120);
-        s16 hy = di->spawn_y;
-        for (tries = 0u; tries < 60u; tries++) {
-            u16 rx = (u16)(rng_u16() & 2047u);
-            u16 ry = (u16)(rng_u16() & 2047u);
-            s16 cx, cy, dx, dy;
-            if (rx >= 1650u) rx = (u16)(rx - 1650u);
-            if (ry >= 1720u) ry = (u16)(ry - 1720u);
-            cx = (s16)(160 + (s16)rx);
-            cy = (s16)(160 + (s16)ry);
-            dx = (s16)(cx - di->spawn_x);
-            dy = (s16)(cy - di->spawn_y);
-            if (dx < 0) dx = (s16)-dx;
-            if (dy < 0) dy = (s16)-dy;
-            if ((dx + dy) > 160 && cx < (s16)(di->bridge_x - 160) &&
-                map_aabb_hits_solid((s16)(cx - 24), (s16)(cy - 24), (s16)(cx + 24), (s16)(cy + 24)) == 0u) {
+        /* Répartit les cages d'otages dans les 4 grandes clairières Ouest (glade 0..3) */
+        u8 gl = (u8)((i + 1u) & 3u);
+        s16 hx = (s16)(di->arena_cx[gl] + ((i & 1u) != 0u ? 148 : -148));
+        s16 hy = (s16)(di->arena_cy[gl] + ((i & 2u) != 0u ? 112 : -112));
+        for (tries = 0u; tries < 40u; tries++) {
+            s16 ox = (s16)((s16)(rng_u16() & 511u) - 256);
+            s16 oy = (s16)((s16)(rng_u16() & 383u) - 192);
+            s16 cx = (s16)(di->arena_cx[gl] + ox);
+            s16 cy = (s16)(di->arena_cy[gl] + oy);
+            if (manhattan16((s16)(cx - di->spawn_x), (s16)(cy - di->spawn_y)) > 160 &&
+                cx < (s16)(di->bridge_x - 128) &&
+                map_aabb_hits_solid((s16)(cx - 32), (s16)(cy - 32), (s16)(cx + 32), (s16)(cy + 32)) == 0u) {
                 hx = cx; hy = cy;
                 break;
             }
@@ -164,29 +160,32 @@ void hostages_render(s16 cam_x, s16 cam_y) {
     s16 bsx = (s16)(di->bridge_x - cam_x - 56);
     s16 bsy = (s16)(di->bridge_y - cam_y - 32);
 
-    /* Bridge Barricade sorted by its ground contact line (bsy + 56) */
-    render_sort_add((g_rescued < g_required) ? CROM_ID_BARRICADE_LOCKED : CROM_ID_BARRICADE_OPEN,
-                    bsx, bsy, (s16)(di->bridge_y - cam_y + 24), 0u, 0u);
+    /* Barricade Cadenassée Rouge (ou ouverte) du Pont du Boss */
+    (void)video_draw_asset((g_rescued < g_required) ? CROM_ID_BARRICADE_LOCKED : CROM_ID_BARRICADE_OPEN, bsx, bsy, 0u);
 
     for (i = 0u; i < g_required; i++) {
         const hostage_t *h = &g_hostages[i];
         s16 sx = (s16)(h->wx - cam_x);
         s16 sy = (s16)(h->wy - cam_y);
         if (h->state == HOST_STATE_RESCUED) continue;
-        if (sx < -48 || sx > (SCREEN_W + 48) || sy < -64 || sy > (SCREEN_H + 48)) continue;
+        if (sx < -32 || sx > (SCREEN_W + 32) || sy < -48 || sy > (SCREEN_H + 32)) continue;
 
         if (h->state == HOST_STATE_CAGED) {
             u16 tied = ((g_blink_tick & 16u) != 0u) ? CROM_ID_HOSTAGE_TIED_1 : CROM_ID_HOSTAGE_TIED_0;
-            render_sort_add(tied, (s16)(sx - 24), (s16)(sy - 46), sy, 0u, 0u);
-            render_sort_add(CROM_ID_CAGE_INTACT, (s16)(sx - 24), (s16)(sy - 46), sy, 0u, 0u);
+            u16 sos  = ((g_blink_tick & 8u) != 0u)  ? CROM_ID_SOS_BEACON_1   : CROM_ID_SOS_BEACON_0;
+            s16 bob  = ((g_blink_tick & 16u) != 0u) ? -2 : 0;
+            (void)video_draw_asset(tied, (s16)(sx - 16), (s16)(sy - 30), 0u);
+            (void)video_draw_asset(CROM_ID_CAGE_INTACT, (s16)(sx - 16), (s16)(sy - 30), 0u);
+            /* Balise SOS cyan clignotante (16x16 = 1x1 tuile) bien visible de loin sur le sol clair */
+            (void)video_draw_asset(sos, (s16)(sx - 8), (s16)(sy - 45 + bob), 0u);
         } else if (h->state == HOST_STATE_SALUTE) {
             u8 sf = (u8)(h->timer >> 3);
             if (sf > 2u) sf = 2u;
-            render_sort_add(CROM_ID_CAGE_BROKEN, (s16)(sx - 24), (s16)(sy - 46), (s16)(sy - 2), 0u, 0u);
-            render_sort_add((u16)(CROM_ID_HOSTAGE_SALUTE_0 + sf), (s16)(sx - 24), (s16)(sy - 46), sy, 0u, 0u);
+            (void)video_draw_asset(CROM_ID_CAGE_BROKEN, (s16)(sx - 16), (s16)(sy - 30), 0u);
+            (void)video_draw_asset((u16)(CROM_ID_HOSTAGE_SALUTE_0 + sf), (s16)(sx - 16), (s16)(sy - 30), 0u);
         } else if (h->state == HOST_STATE_CLIMB) {
             u16 cl = ((h->timer & 8u) != 0u) ? CROM_ID_HOSTAGE_CLIMB_1 : CROM_ID_HOSTAGE_CLIMB_0;
-            render_sort_add(cl, (s16)(sx - 24), (s16)(sy - 46), (s16)(sy + 18), 0u, 0u);
+            (void)video_draw_asset(cl, (s16)(sx - 16), (s16)(sy - 30), 0u);
         }
     }
 }
@@ -226,38 +225,33 @@ void hostages_render_radar(s16 rx, s16 ry) {
     const player_t *pl = player_get();
     const dungeon_info_t *di = proc_map_get_info();
     u8 i;
-    /* 1. Opaque Dark Radar Frame (64x48 enclosing 56x36 opaque radar screen) */
     (void)video_draw_hud_asset(CROM_ID_RADAR_FRAME, rx, ry, 0u, 0u);
 
-    /* 2. Ravine Bridge Pip (Red while locked, Green/Gold once unlocked) */
     (void)video_draw_hud_asset(
         (g_rescued < g_required) ? CROM_ID_RADAR_PIP_BR_RED : CROM_ID_RADAR_PIP_BR_GRN,
-        (s16)(rx + 5 + ((di->bridge_x * 48) >> 12)),
+        (s16)(rx + 4 + (di->bridge_x >> 6)),
         (s16)(ry + 7 + ((di->bridge_y * 30) >> 11)), 0u, 0u);
 
-    /* 3. East Boss Crater (Red) & Huey LZ (Green) once Bridge is unlocked */
     if (g_rescued >= g_required) {
         (void)video_draw_hud_asset(CROM_ID_RADAR_PIP_BOSS,
-            (s16)(rx + 5 + ((di->boss_x * 48) >> 12)),
+            (s16)(rx + 4 + (di->boss_x >> 6)),
             (s16)(ry + 7 + ((di->boss_y * 30) >> 11)), 0u, 0u);
         (void)video_draw_hud_asset(CROM_ID_RADAR_PIP_LZ,
-            (s16)(rx + 5 + ((di->heli_lz_x * 48) >> 12)),
+            (s16)(rx + 4 + (di->heli_lz_x >> 6)),
             (s16)(ry + 7 + ((di->heli_lz_y * 30) >> 11)), 0u, 0u);
     }
 
-    /* 4. Crisp Cyan Pips for every remaining captive Hostage */
     if ((g_blink_tick & 16u) < 13u) {
         for (i = 0u; i < g_required; i++) {
             if (g_hostages[i].state == HOST_STATE_CAGED) {
-                s16 hx = (s16)(rx + 6 + ((g_hostages[i].wx * 48) >> 12));
+                s16 hx = (s16)(rx + 5 + (g_hostages[i].wx >> 6));
                 s16 hy = (s16)(ry + 7 + ((g_hostages[i].wy * 30) >> 11));
                 (void)video_draw_hud_asset(CROM_ID_RADAR_PING_1, hx, hy, 0u, 0u);
             }
         }
     }
 
-    /* 5. Player bright White Pip on top */
     (void)video_draw_hud_asset(CROM_ID_RADAR_PING_0,
-        (s16)(rx + 6 + ((pl->px * 48) >> 12)),
+        (s16)(rx + 5 + (pl->px >> 6)),
         (s16)(ry + 7 + ((pl->py * 30) >> 11)), 0u, 0u);
 }

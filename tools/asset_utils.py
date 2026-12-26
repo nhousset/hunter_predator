@@ -96,19 +96,25 @@ def matte_magenta_clean(
     preserve_dither_holes: bool = True,
     min_comp_px: int = 8,
     strip_mag_shadow: bool = True,
+    strict_blood_magenta: bool = False,
 ) -> Tuple[np.ndarray, np.ndarray]:
-    """Strip #FF00FF background, JPEG pink fringe, and magenta-blended drop-shadow halos -> index 0."""
+    """Strip #FF00FF background -> index 0 (strict_blood_magenta protects crimson blood R high, B < 90)."""
     h, w, _ = rgb.shape
     arr = rgb.astype(np.int16).copy()
     r, g, b = arr[:, :, 0], arr[:, :, 1], arr[:, :, 2]
 
     mag_excess = np.minimum(r, b) - g
-    pure_mag = ((r >= 180) & (g <= 90) & (b >= 180)) | (
-        (r > 170) & (b > 165) & (g < 98) & (mag_excess > 88) & (np.abs(r - b) < 48)
-    ) | ((r >= 195) & (b >= 135) & (g <= 62) & ((b - g) >= 92))
-    soft_mag = pure_mag | ((r > 148) & (b > 144) & (g < 100) & (mag_excess > 72) & (np.abs(r - b) < 48))
-    if strip_mag_shadow:
-        soft_mag |= (mag_excess >= 44) & (np.abs(r - b) <= 44) & (g < 86)
+    if strict_blood_magenta:
+        # Strict blood-safe rule: flood-fill from borders + R>=180 && G<=70 && B>=170 && (B-G)>=100
+        pure_mag = (r >= 180) & (g <= 70) & (b >= 170) & ((b - g) >= 100)
+        soft_mag = pure_mag | ((r >= 165) & (g <= 76) & (b >= 158) & ((b - g) >= 92))
+    else:
+        pure_mag = ((r >= 180) & (g <= 90) & (b >= 180)) | (
+            (r > 170) & (b > 165) & (g < 98) & (mag_excess > 88) & (np.abs(r - b) < 48)
+        ) | ((r >= 195) & (b >= 135) & (g <= 62) & ((b - g) >= 92))
+        soft_mag = pure_mag | ((r > 148) & (b > 144) & (g < 100) & (mag_excess > 72) & (np.abs(r - b) < 48))
+        if strip_mag_shadow:
+            soft_mag |= (mag_excess >= 44) & (np.abs(r - b) <= 44) & (g < 86)
 
     bg = np.zeros((h, w), dtype=bool)
     q: deque[Tuple[int, int]] = deque()
@@ -130,7 +136,7 @@ def matte_magenta_clean(
         bg |= pure_mag
     fg = ~bg
 
-    # Strip 1px outer JPEG pink fringe
+    # Strip 1px outer pink fringe without touching crimson blood (where B < 90)
     adj_bg = ~fg
     adj_bg = (
         np.pad(adj_bg[1:, :], ((0, 1), (0, 0)), constant_values=True)
@@ -138,26 +144,34 @@ def matte_magenta_clean(
         | np.pad(adj_bg[:, 1:], ((0, 0), (0, 1)), constant_values=True)
         | np.pad(adj_bg[:, :-1], ((0, 0), (1, 0)), constant_values=True)
     )
-    pink_fringe = fg & adj_bg & (((mag_excess > 48) & (np.abs(r - b) < 46)) | ((r >= 175) & (b >= 120) & (g <= 78) & ((b - g) >= 72)))
-    if (~pink_fringe & fg).sum() >= 24:
+    if strict_blood_magenta:
+        pink_fringe = fg & adj_bg & (r >= 160) & (b >= 145) & (g <= 80) & ((b - g) >= 85)
+    else:
+        pink_fringe = fg & adj_bg & (((mag_excess > 48) & (np.abs(r - b) < 46)) | ((r >= 175) & (b >= 120) & (g <= 78) & ((b - g) >= 72)))
+    if (~pink_fringe & fg).sum() >= 16:
         fg[pink_fringe] = False
 
-    # Neutralize purple JPEG edge bleed on dark outlines and hot-pink bleed on warm flashes/casings
-    adj_bg = ~fg
-    dist1 = (
-        np.pad(adj_bg[1:, :], ((0, 1), (0, 0)), constant_values=True)
-        | np.pad(adj_bg[:-1, :], ((1, 0), (0, 0)), constant_values=True)
-        | np.pad(adj_bg[:, 1:], ((0, 0), (0, 1)), constant_values=True)
-        | np.pad(adj_bg[:, :-1], ((0, 0), (1, 0)), constant_values=True)
-    )
-    purple_tint = fg & (((mag_excess >= 36) & (np.abs(r - b) <= 44)) | (dist1 & (mag_excess >= 16) & (np.abs(r - b) <= 48)))
-    if purple_tint.any():
-        sh = np.clip(g[purple_tint] + 8, 12, 120)
-        arr[purple_tint, 0], arr[purple_tint, 1], arr[purple_tint, 2] = sh, sh, sh
-    hot_pink = fg & (r >= 165) & (b >= 105) & (g <= 115) & ((b - g) >= 52)
-    if hot_pink.any():
-        arr[hot_pink, 1] = np.maximum(g[hot_pink], r[hot_pink] // 3)
-        arr[hot_pink, 2] = np.minimum(arr[hot_pink, 1], 48)
+    if not strict_blood_magenta:
+        adj_bg = ~fg
+        dist1 = (
+            np.pad(adj_bg[1:, :], ((0, 1), (0, 0)), constant_values=True)
+            | np.pad(adj_bg[:-1, :], ((1, 0), (0, 0)), constant_values=True)
+            | np.pad(adj_bg[:, 1:], ((0, 0), (0, 1)), constant_values=True)
+            | np.pad(adj_bg[:, :-1], ((0, 0), (1, 0)), constant_values=True)
+        )
+        purple_tint = fg & (((mag_excess >= 36) & (np.abs(r - b) <= 44)) | (dist1 & (mag_excess >= 16) & (np.abs(r - b) <= 48)))
+        if purple_tint.any():
+            sh = np.clip(g[purple_tint] + 8, 12, 120)
+            arr[purple_tint, 0], arr[purple_tint, 1], arr[purple_tint, 2] = sh, sh, sh
+        hot_pink = fg & (r >= 165) & (b >= 105) & (g <= 115) & ((b - g) >= 52)
+        if hot_pink.any():
+            arr[hot_pink, 1] = np.maximum(g[hot_pink], r[hot_pink] // 3)
+            arr[hot_pink, 2] = np.minimum(arr[hot_pink, 1], 48)
+    else:
+        # On blood sprites, neutralize any residual magenta anti-aliasing (B >= 125) into pure crimson!
+        bleed_edge = fg & (r >= 140) & (b >= 125) & ((b - g) >= 65)
+        if bleed_edge.any():
+            arr[bleed_edge, 2] = np.minimum(g[bleed_edge] + 18, 52)
 
     if min_comp_px > 1:
         vis = np.zeros((h, w), dtype=bool)

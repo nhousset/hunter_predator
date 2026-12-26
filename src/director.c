@@ -4,6 +4,7 @@
  */
 
 #include "director.h"
+#include "gore_fx.h"
 #include "player.h"
 #include "squad.h"
 #include "enemies.h"
@@ -17,7 +18,6 @@
 #include "sound.h"
 #include "math_rng.h"
 #include "video.h"
-#include "render_sort.h"
 #include "crom_assets.h"
 
 typedef struct {
@@ -81,6 +81,8 @@ static void apply_boss_damage(u8 dmg, u16 decloak_f, u8 stun_f) {
     s16 bx, by;
     if (g_dir.boss_active == 0u || dmg == 0u) return;
 
+    bx = FP_TO_PX(g_boss.x_fp);
+    by = FP_TO_PX(g_boss.y_fp);
     g_boss.hit_flash = 4u;
     if (decloak_f > g_boss.decloak_timer) g_boss.decloak_timer = decloak_f;
     if (stun_f > g_boss.stun_timer)       g_boss.stun_timer = stun_f;
@@ -88,10 +90,12 @@ static void apply_boss_damage(u8 dmg, u16 decloak_f, u8 stun_f) {
     if (g_dir.boss_hp > dmg) {
         g_dir.boss_hp = (u8)(g_dir.boss_hp - dmg);
         g_dir.boss_hp_pct = calc_boss_hp_pct(g_dir.boss_hp);
+        gore_fx_on_hit(bx, (s16)(by - 6), (u8)(g_boss.facing_x > 0), 1u);
         player_add_score32(rpg_calc_score(40u, 1u, 0u));
         if (g_dir.boss_unmasked == 0u && g_dir.boss_hp <= (ELDER_BOSS_MAX_HP >> 1)) {
             g_dir.boss_unmasked = 1u;
             g_boss.attack_cd = 20u;
+            gore_fx_on_kill(bx, by, 1u, 1u);
             traps_trigger_impact(TRAP_HITSTOP_FRAMES, 12u);
             sound_play_sfx(SND_SFX_PREDATOR_CLICK);
             squad_set_banner(11u, 80u);
@@ -99,14 +103,13 @@ static void apply_boss_damage(u8 dmg, u16 decloak_f, u8 stun_f) {
         return;
     }
 
-    bx = FP_TO_PX(g_boss.x_fp);
-    by = FP_TO_PX(g_boss.y_fp);
     g_dir.boss_hp = 0u;
     g_dir.boss_hp_pct = 0u;
+    gore_fx_on_kill(bx, by, 1u, 1u);
+    gore_fx_on_kill((s16)(bx - 14), (s16)(by + 4), 1u, 1u);
     destructibles_spawn_explosion(bx, by);
-    destructibles_spawn_explosion((s16)(bx - 18), (s16)(by - 14));
-    destructibles_spawn_explosion((s16)(bx + 18), (s16)(by + 10));
-    /* Elder Boss drops the Golden Skull Trophy (+250 XP) + Dog-Tags & triggers Huey Extraction! */
+    destructibles_spawn_explosion((s16)(bx - 16), (s16)(by - 12));
+    destructibles_spawn_explosion((s16)(bx + 16), (s16)(by + 10));
     hunt_xp_on_predator_killed(1u, 1u, bx, by);
     player_add_score32(rpg_calc_score(12000u, squad_get()->combo, 0u));
     squad_add_overdrive(100u);
@@ -144,7 +147,7 @@ static void update_elder_boss(const player_t *pl) {
     math_unit_vec_fp(dx, dy, &ux, &uy);
 
     if (g_dir.boss_unmasked == 0u) {
-        s32 spd = (dist_m > 130) ? 440 : 220;
+        s32 spd = (dist_m > 130) ? 460 : 230;
         vx = (ux * spd) >> 8;
         vy = (uy * spd) >> 8;
         if (pl->in_cover == 0u && g_boss.attack_cd == 0u && dist_m <= 280) {
@@ -162,11 +165,11 @@ static void update_elder_boss(const player_t *pl) {
             vx = g_boss.leap_vx;
             vy = g_boss.leap_vy;
         } else {
-            vx = (ux * 620) >> 8;
-            vy = (uy * 620) >> 8;
+            vx = (ux * 640) >> 8;
+            vy = (uy * 640) >> 8;
             if (g_boss.attack_cd == 0u && dist_m <= 230) {
-                g_boss.leap_vx = (ux * 1220) >> 8;
-                g_boss.leap_vy = (uy * 1220) >> 8;
+                g_boss.leap_vx = (ux * 1240) >> 8;
+                g_boss.leap_vy = (uy * 1240) >> 8;
                 g_boss.leap_timer = 15u;
                 g_boss.attack_cd = 44u;
                 enemies_spawn_enemy_shot(bx, by, dx, dy, 1u);
@@ -177,7 +180,7 @@ static void update_elder_boss(const player_t *pl) {
 
     if (vx != 0 && map_blocks_move_px(FP_TO_PX(g_boss.x_fp + vx), by) == 0u) g_boss.x_fp += vx;
     if (vy != 0 && map_blocks_move_px(FP_TO_PX(g_boss.x_fp), FP_TO_PX(g_boss.y_fp + vy)) == 0u) g_boss.y_fp += vy;
-    if (dist_m <= 28) {
+    if (dist_m <= 24) {
         player_add_soft_push(dx, dy, 160);
         player_try_damage(2u);
     }
@@ -201,7 +204,6 @@ void director_update(u8 chopper_extracted) {
         }
     }
 
-    /* Pause self-destruct countdown once commando has boarded the Huey rope ladder! */
     if (heli_extract_is_player_boarded() == 0u && g_dir.loop_frames > 0u) {
         g_dir.loop_frames--;
         g_dir.fps_tick--;
@@ -233,14 +235,13 @@ void director_update(u8 chopper_extracted) {
         g_dir.phase = DIR_PHASE_MAX_HUNT;
     }
 
-    /* Spawn 64x64 Elder Predator Boss ONLY once Hostage Bridge is unlocked! */
+    /* Spawn 48x48 Elder Predator Boss in North Glade ONLY once Hostage Bridge is unlocked! */
     if (hostages_is_bridge_locked() == 0u && g_dir.phase < DIR_PHASE_BOSS_CRATER &&
         (g_dir.loop_frames <= 5400u ||
-         manhattan16((s16)(pl->px - di->boss_x), (s16)(pl->py - di->boss_y)) <= 300)) {
+         manhattan16((s16)(pl->px - di->boss_x), (s16)(pl->py - di->boss_y)) <= 360)) {
         spawn_elder_predator();
     }
 
-    /* Trigger Final Huey Extraction at 00:20 remaining ONLY if Bridge is unlocked */
     if (hostages_is_bridge_locked() == 0u && g_dir.phase < DIR_PHASE_CHOPPER && g_dir.loop_frames <= 1200u) {
         start_chopper_self_destruct();
     }
@@ -253,15 +254,15 @@ void director_update(u8 chopper_extracted) {
 void director_render(s16 cam_x, s16 cam_y) {
     if (g_dir.boss_active != 0u) {
         s16 y_feet = (s16)(FP_TO_PX(g_boss.y_fp) - cam_y);
-        s16 sx = (s16)(FP_TO_PX(g_boss.x_fp) - cam_x - 32);
-        s16 sy = (s16)(y_feet - 62);
+        s16 sx = (s16)(FP_TO_PX(g_boss.x_fp) - cam_x - 24);
+        s16 sy = (s16)(y_feet - 46);
         u8 pal = (g_boss.hit_flash >= 3u) ? PAL_HIT_FLASH_WHITE : 0u;
         u8 alt = (u8)((g_boss.tick >> 3) & 1u);
         u16 sprite;
 
         if (g_boss.log_pinned_timer > 0u) {
             sprite = CROM_ID_ELDER_CRUSHED;
-            sy = (s16)(sy + 14);
+            sy = (s16)(y_feet - 30);
         } else if (g_dir.boss_unmasked != 0u) {
             sprite = (alt != 0u || g_boss.leap_timer > 0u) ? CROM_ID_ELDER_P2_1 : CROM_ID_ELDER_P2_0;
         } else {
@@ -272,7 +273,7 @@ void director_render(s16 cam_x, s16 cam_y) {
             g_boss.hit_flash == 0u && g_boss.log_pinned_timer == 0u) {
             pal = 36u;
         }
-        render_sort_add(sprite, sx, sy, y_feet, pal, (u8)(g_boss.facing_x < 0));
+        (void)video_draw_asset_ex(sprite, sx, sy, pal, (u8)(g_boss.facing_x < 0));
     }
 }
 

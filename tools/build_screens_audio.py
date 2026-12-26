@@ -10,7 +10,7 @@ from PIL import Image, ImageEnhance
 
 from asset_utils import matte_magenta_clean, resolve_raw_asset
 from build_adpcma_sfx import build_vrom_and_inc
-from build_jungle_decor import build_boot_and_select_screens, build_jungle_floor_tiles, patch_weapon_medallions
+from build_jungle_decor import build_boot_and_select_screens, patch_weapon_medallions
 
 
 def to_safe_rgba(rgb_im: Image.Image) -> Image.Image:
@@ -263,15 +263,15 @@ def build_biomes_and_traps(assets_dir: str, norm_dir: str) -> List[Dict[str, obj
         comp_rav[fg_r] = r_u8[fg_r]
         out.append(save_asset(to_safe_rgba(Image.fromarray(comp_rav, "RGB")), norm_dir, rname, "mpal_biomes", multi_pal=True, opaque=True))
 
-    # Discreet 16x16 dark grass tufts (#25361E) & dark pebbles (#2C3325), 100% index 0 outside!
-    t_rgba, pb_rgba, sh_rgba = np.zeros((16, 16, 4), dtype=np.uint8), np.zeros((16, 16, 4), dtype=np.uint8), np.zeros((16, 32, 4), dtype=np.uint8)
+    # Discreet 16x16 dark grass tufts (#25361E), pebbles (#2C3325) & 16x16 boot oval shadow (1x1 sprite!)
+    t_rgba, pb_rgba, sh_rgba = np.zeros((16, 16, 4), dtype=np.uint8), np.zeros((16, 16, 4), dtype=np.uint8), np.zeros((16, 16, 4), dtype=np.uint8)
     t_rgba[:, :, 0] = t_rgba[:, :, 2] = pb_rgba[:, :, 0] = pb_rgba[:, :, 2] = sh_rgba[:, :, 0] = sh_rgba[:, :, 2] = 255
     for px, py, col in ((6,10,(37,54,30)),(5,9,(37,54,30)),(5,8,(45,66,36)),(8,10,(31,46,25)),(8,9,(37,54,30)),(8,8,(45,66,36)),(8,7,(50,72,40)),(10,10,(37,54,30)),(11,9,(37,54,30)),(11,8,(43,62,34))):
         t_rgba[py, px] = (*col, 255)
     for px, py, col in ((6,9,(44,51,37)),(7,9,(52,60,44)),(6,10,(32,38,27)),(7,10,(38,44,32)),(10,11,(44,51,37)),(11,11,(34,40,29))):
         pb_rgba[py, px] = (*col, 255)
-    syy, sxx = np.mgrid[0:16, 0:32]
-    sh_rgba[((((sxx - 15.5) / 9.0) ** 2 + ((syy - 8.0) / 3.5) ** 2) <= 1.0) & (((sxx + syy) & 1) == 0)] = (10, 15, 8, 255)
+    syy, sxx = np.mgrid[0:16, 0:16]
+    sh_rgba[((((sxx - 7.5) / 6.2) ** 2 + ((syy - 8.0) / 2.6) ** 2) <= 1.0) & (((sxx + syy) & 1) == 0)] = (10, 14, 8, 255)
     out.append(save_asset(Image.fromarray(t_rgba, "RGBA"), norm_dir, "ground_tuft_32", "palm_green", opaque=False))
     out.append(save_asset(Image.fromarray(pb_rgba, "RGBA"), norm_dir, "ground_pebble_16", "palm_green", opaque=False))
     out.append(save_asset(Image.fromarray(sh_rgba, "RGBA"), norm_dir, "fx_shadow_oval", "huey_shadow", opaque=False))
@@ -318,6 +318,20 @@ def build_biomes_and_traps(assets_dir: str, norm_dir: str) -> List[Dict[str, obj
     out.append(save_asset(Image.fromarray(b_rgba, "RGBA"), norm_dir, "trap_barrel", "fx_laser", opaque=False))
     out.append(save_asset(Image.fromarray(l_rgba, "RGBA"), norm_dir, "trap_lever", "roul_gold", opaque=False))
 
+    # Blinking 16x16 cyan SOS beacon badge above unrescued hostage cages (1x1 LSPC2 sprite)
+    for st_i, fg_c, bg_c in ((0, (72, 248, 254), (8, 32, 42)), (1, (242, 254, 254), (16, 86, 110))):
+        sos = np.zeros((16, 16, 4), dtype=np.uint8)
+        sos[:, :, 0], sos[:, :, 2] = 255, 255
+        sos[2:12, 0:16] = (8, 12, 14, 255)
+        sos[3:11, 1:15] = (*bg_c, 255)
+        sos[12, 6:10], sos[13, 7:9] = (8, 12, 14, 255), (*fg_c, 255)
+        for ox, glyph in ((2, (7, 4, 7, 1, 7)), (6, (7, 5, 5, 5, 7)), (10, (7, 4, 7, 1, 7))):
+            for gy, bits in enumerate(glyph):
+                for gx in range(3):
+                    if (bits >> (2 - gx)) & 1:
+                        sos[4 + gy, ox + gx] = (*fg_c, 255)
+        out.append(save_asset(Image.fromarray(sos, "RGBA"), norm_dir, f"sos_beacon_{st_i}", "hud_arr_cool", opaque=False))
+
     out.append(save_asset(make_radar_pip_16((250, 252, 250), 3, 3), norm_dir, "radar_ping_0", "fx_weapons", opaque=False))
     out.append(save_asset(make_radar_pip_16((56, 248, 252), 3, 3, (240, 254, 254)), norm_dir, "radar_ping_1", "hud_arr_cool", opaque=False))
     out.append(save_asset(make_radar_pip_16((248, 42, 36), 4, 4, (252, 212, 64)), norm_dir, "radar_pip_boss", "fx_laser", opaque=False))
@@ -340,23 +354,14 @@ def verify_transparent_sprites(manifest: List[Dict[str, object]]) -> None:
 def build_screen_manifest(assets_dir: str, norm_dir: str, base_manifest: str, out_manifest: str) -> None:
     with open(base_manifest, "r", encoding="utf-8") as f:
         manifest: List[Dict[str, object]] = json.load(f)
-
     manifest.extend(build_boot_and_select_screens(assets_dir, norm_dir))
-
-    for scr_key, raw_name in (
-        ("ui_title_bg", "hd_title_bg_clean"),
-        ("ui_controls", "hd_controls_screen"),
-        ("ui_mission_goal", "hd_mission_goal"),
-    ):
+    for scr_key, raw_name in (("ui_title_bg", "hd_title_bg_clean"), ("ui_controls", "hd_controls_screen"), ("ui_mission_goal", "hd_mission_goal")):
         scr_im = resize_crisp(Image.open(resolve_raw_asset(assets_dir, raw_name)), 320, 224, contrast=1.05)
         manifest.extend(save_multi_slices(scr_im, norm_dir, scr_key, [64, 64, 64, 64, 64]))
-
     manifest.extend(build_howto_controls_sprites(assets_dir, norm_dir))
-
     upg_im, pmap_im, hs_im, dr_im, hq_im = clean_pause_and_ui_screens(assets_dir)
     for key, im in (("ui_pause", upg_im), ("ui_pause_map", pmap_im), ("ui_hiscore", hs_im), ("ui_drop", dr_im), ("ui_hq", hq_im)):
         manifest.extend(save_multi_slices(im, norm_dir, key, [64, 64, 64, 64, 64]))
-
     pc_im = Image.open(resolve_raw_asset(assets_dir, "hd_portraits_cutscenes")).convert("RGB")
     vig_cigar = resize_crisp(pc_im.crop((21, 544, 566, 757)), 256, 112, contrast=1.06)
     vig_arm = resize_crisp(pc_im.crop((586, 544, 1131, 757)), 256, 112, contrast=1.06)
@@ -365,8 +370,6 @@ def build_screen_manifest(assets_dir: str, norm_dir: str, base_manifest: str, ou
         manifest.extend(save_multi_slices(im, norm_dir, key, [64, 64, 64, 64]))
     patch_weapon_medallions(assets_dir, norm_dir)
     manifest.extend(build_biomes_and_traps(assets_dir, norm_dir))
-    manifest.extend(build_jungle_floor_tiles(assets_dir, norm_dir))
-
     verify_transparent_sprites(manifest)
     with open(out_manifest, "w", encoding="utf-8") as f:
         json.dump(manifest, f, indent=2)
@@ -374,16 +377,13 @@ def build_screen_manifest(assets_dir: str, norm_dir: str, base_manifest: str, ou
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Build multi-palette 4:3 screens, biomes & YM2610 PCM.")
-    parser.add_argument("--assets-dir", default="assets_raw")
-    parser.add_argument("--norm-dir", required=True)
-    parser.add_argument("--base-manifest", required=True)
-    parser.add_argument("--out-manifest", required=True)
-    parser.add_argument("--adpcmtool", default="/usr/bin/adpcmtool.py")
-    parser.add_argument("--vrom-out", required=True)
-    parser.add_argument("--inc-out", required=True)
-    parser.add_argument("--vrom-size", type=lambda x: int(x, 0), default=0x080000)
-    args = parser.parse_args()
+    p = argparse.ArgumentParser(description="Build multi-palette 4:3 screens, biomes & YM2610 PCM.")
+    for flag, req, dflt in (("--assets-dir", False, "assets_raw"), ("--norm-dir", True, None), ("--base-manifest", True, None),
+                            ("--out-manifest", True, None), ("--adpcmtool", False, "/usr/bin/adpcmtool.py"),
+                            ("--vrom-out", True, None), ("--inc-out", True, None)):
+        p.add_argument(flag, required=req, default=dflt)
+    p.add_argument("--vrom-size", type=lambda x: int(x, 0), default=0x080000)
+    args = p.parse_args()
     os.makedirs(args.norm_dir, exist_ok=True)
     build_screen_manifest(args.assets_dir, args.norm_dir, args.base_manifest, args.out_manifest)
     build_vrom_and_inc(args.adpcmtool, args.vrom_out, args.inc_out, args.vrom_size)

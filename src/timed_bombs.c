@@ -10,13 +10,11 @@
 #include "squad.h"
 #include "weapons.h"
 #include "proc_map.h"
-#include "palm_grid.h"
 #include "destructibles.h"
 #include "heli_extract.h"
 #include "math_rng.h"
 #include "sound.h"
 #include "video.h"
-#include "render_sort.h"
 #include "crom_assets.h"
 
 typedef struct {
@@ -74,7 +72,7 @@ static void compute_c4_target(const player_t *pl, s16 *out_tx, s16 *out_ty) {
     for (i = 0u; i < MAX_ENEMIES; i++) {
         const enemy_slot_t *e = &g_enemy_pool[i];
         s16 ex, ey, d;
-        if (e->active == 0u) continue;
+        if (e->active == 0u || e->state == ENEMY_DYING_BLEED) continue;
         ex = FP_TO_PX(e->x_fp); ey = FP_TO_PX(e->y_fp);
         d = manhattan16((s16)(ex - pl->px), (s16)(ey - pl->py));
         if (d < best_d) { best_d = d; anchor = i; ax = ex; ay = ey; }
@@ -88,7 +86,7 @@ static void compute_c4_target(const player_t *pl, s16 *out_tx, s16 *out_ty) {
         for (i = 0u; i < MAX_ENEMIES && cnt < 4u; i++) {
             const enemy_slot_t *e = &g_enemy_pool[i];
             s16 ex, ey;
-            if (e->active == 0u) continue;
+            if (e->active == 0u || e->state == ENEMY_DYING_BLEED) continue;
             ex = FP_TO_PX(e->x_fp); ey = FP_TO_PX(e->y_fp);
             if (manhattan16((s16)(ex - ax), (s16)(ey - ay)) <= 56) {
                 sum_x += (s32)ex; sum_y += (s32)ey; cnt++;
@@ -114,7 +112,6 @@ static void launch_armed_c4(const player_t *pl) {
     for (i = 0u; i < MAX_ARMED_BOMBS; i++) {
         if (g_armed[i].active == 0u) {
             armed_bomb_t *b = &g_armed[i];
-            /* Vol balistique court en 8 frames (>> 3 exact sans division !) */
             b->x_fp = PX_TO_FP(pl->px);
             b->y_fp = PX_TO_FP(pl->py);
             b->vx_fp = (s16)((PX_TO_FP(tx) - b->x_fp) >> 3);
@@ -143,11 +140,9 @@ static void detonate_c4_charge(s16 bx, s16 by) {
     squad_trigger_warm_flash(5u);
     sound_play_sfx(SND_SFX_LOG_EXPLODE);
 
-    /* Méga-dégâts rayon 88 px + bris camouflage optique Predator 128 px + pluie de Plaques (0 dégât allié !) */
-    palm_grid_blast_aoe(bx, by, 68);
     destructibles_blast_aoe(bx, by, 76, 26u);
-    enemies_aoe_blast(bx, by, 128, 0u, PRED_DECLOAK_FRAMES);
-    enemies_aoe_blast(bx, by, C4_BLAST_RADIUS_PX, 44u, PRED_DECLOAK_FRAMES);
+    enemies_aoe_blast_gore(bx, by, 128, 0u, PRED_DECLOAK_FRAMES, 0u);
+    enemies_aoe_blast_gore(bx, by, C4_BLAST_RADIUS_PX, 44u, PRED_DECLOAK_FRAMES, 1u);
     enemies_repel_radius(bx, by, 104, 18u);
     for (i = 0u; i < 5u; i++) {
         weapons_drop_dog_tag(bx, (s16)(by + ((i & 1u) != 0u ? 8 : -6)), k_tag_ox[i]);
@@ -235,13 +230,12 @@ void timed_bombs_render(s16 cam_x, s16 cam_y) {
         if (p->ttl < 120u && ((p->ttl & 4u) != 0u)) continue;
         bob = ((p->ttl & 16u) != 0u) ? -2 : 0;
         spr = (p->is_pack != 0u) ? CROM_ID_C4_LOOT_PACK : CROM_ID_C4_LOOT_GREN;
-        render_sort_add(spr, (s16)(p->wx - cam_x - 8), (s16)(p->wy - cam_y - 10 + bob),
-                        (s16)(p->wy - cam_y + 4), 0u, 0u);
+        (void)video_draw_asset(spr, (s16)(p->wx - cam_x - 8), (s16)(p->wy - cam_y - 10 + bob), 0u);
     }
 
     for (i = 0u; i < MAX_ARMED_BOMBS; i++) {
         const armed_bomb_t *b = &g_armed[i];
-        s16 wx, wy, arc_y = 0, ox = -8, oy = -10;
+        s16 wx, wy, arc_y = 0;
         u16 spr;
         if (b->active == 0u) continue;
         wx = FP_TO_PX(b->x_fp);
@@ -250,14 +244,13 @@ void timed_bombs_render(s16 cam_x, s16 cam_y) {
             u8 d = (b->flight > 4u) ? (u8)(b->flight - 4u) : (u8)(4u - b->flight);
             arc_y = (s16)(14 - (s16)(d * d));
         }
-        if (b->timer > 90u)      { spr = CROM_ID_C4_ARMED_0; }
-        else if (b->timer > 60u) { spr = CROM_ID_C4_ARMED_1; }
-        else if (b->timer > 30u) { spr = CROM_ID_C4_ARMED_2; }
-        else if (b->timer > 12u) { spr = CROM_ID_C4_ARMED_3; ox = -16; oy = -18; }
-        else                     { spr = ((b->timer & 2u) != 0u) ? CROM_ID_C4_ARMED_4 : CROM_ID_C4_ARMED_3; ox = -16; oy = -18; }
+        if (b->timer > 90u)      spr = CROM_ID_C4_ARMED_0;
+        else if (b->timer > 60u) spr = CROM_ID_C4_ARMED_1;
+        else if (b->timer > 30u) spr = CROM_ID_C4_ARMED_2;
+        else if (b->timer > 12u) spr = CROM_ID_C4_ARMED_3;
+        else                     spr = ((b->timer & 2u) != 0u) ? CROM_ID_C4_ARMED_4 : CROM_ID_C4_ARMED_3;
 
-        render_sort_add(spr, (s16)(wx - cam_x + ox), (s16)(wy - cam_y + oy - arc_y),
-                        (s16)(wy - cam_y + 6), 0u, 0u);
+        (void)video_draw_asset(spr, (s16)(wx - cam_x - 8), (s16)(wy - cam_y - 10 - arc_y), 0u);
     }
 }
 

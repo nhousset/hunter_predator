@@ -15,15 +15,15 @@ static u8 g_wave_timer;
 static u8 g_wave_side;
 static u8 g_recycle_tick;
 
-/* Vérifie qu'une bande horizontale de 48 px ne dépasse jamais 10 ennemis (< 12 max / scanline LSPC2 !) */
+/* Vérifie qu'une bande horizontale de 32 px ne dépasse jamais 11 ennemis (< 80 sprites/scanline LSPC2 !) */
 static u8 y_band_is_safe(s16 wy) {
     u8 i, same_band = 0u;
     for (i = 0u; i < MAX_ENEMIES; i++) {
         const enemy_slot_t *e = &g_enemy_pool[i];
-        if (e->active == 0u) continue;
-        if (iabs16((s16)(FP_TO_PX(e->y_fp) - wy)) < 24) {
+        if (e->active == 0u || e->state == ENEMY_DYING_BLEED) continue;
+        if (iabs16((s16)(FP_TO_PX(e->y_fp) - wy)) < 18) {
             same_band++;
-            if (same_band >= 10u) return 0u;
+            if (same_band >= 11u) return 0u;
         }
     }
     return 1u;
@@ -33,7 +33,7 @@ static void recycle_stragglers(const player_t *pl) {
     u8 i;
     for (i = 0u; i < MAX_ENEMIES; i++) {
         enemy_slot_t *e = &g_enemy_pool[i];
-        if (e->active == 0u || e->is_elite != 0u) continue;
+        if (e->active == 0u || e->is_elite != 0u || e->state == ENEMY_DYING_BLEED) continue;
         if (iabs16((s16)(FP_TO_PX(e->x_fp) - pl->px)) > 296 ||
             iabs16((s16)(FP_TO_PX(e->y_fp) - pl->py)) > 228) {
             e->active = 0u;
@@ -42,16 +42,16 @@ static void recycle_stragglers(const player_t *pl) {
 }
 
 void spawner_init(s16 start_px, s16 start_py) {
-    static const s16 k_init_off[8][2] = {
-        { -136, -68 }, { -144,  18 }, { -132,  76 }, {  138, -72 },
-        {  148,  12 }, {  136,  78 }, {  -48, -118 }, {   54, 118 }
+    static const s16 k_init_off[10][2] = {
+        { -136, -68 }, { -144,  18 }, { -132,  76 }, {  138, -72 }, { -96, -110 },
+        {  148,  12 }, {  136,  78 }, {  -48, -118 }, {   54, 118 }, {  96,  108 }
     };
     u8 k;
-    g_wave_timer = 18u;
+    g_wave_timer = 16u;
     g_wave_side = 0u;
     g_recycle_tick = 0u;
 
-    for (k = 0u; k < 8u; k++) {
+    for (k = 0u; k < 10u; k++) {
         u8 kind = (k == 3u) ? ENEMY_PREDATOR_SCOUT : ((k == 6u) ? ENEMY_HOUND : ENEMY_GUERRILLA);
         enemy_spawn_at(kind, (s16)(start_px + k_init_off[k][0]), (s16)(start_py + k_init_off[k][1]), 0u);
     }
@@ -60,7 +60,7 @@ void spawner_init(s16 start_px, s16 start_py) {
 static void spawn_platoon(const player_t *pl, u8 avail_slots, u8 elapsed_min, u8 tier, u8 skulls) {
     static const s16 k_v_spread[9] = { -88, -66, -44, -22, 0, 22, 44, 66, 88 };
     static const s16 k_h_spread[9] = { -112, -84, -56, -28, 0, 28, 56, 84, 112 };
-    u8 squad_sz = (u8)(5u + ((elapsed_min + tier) >> 1));
+    u8 squad_sz = (u8)(6u + ((elapsed_min + tier) >> 1));
     u8 side = (u8)((g_wave_side + (rng_u8() & 1u)) & 3u);
     u8 has_pred = (u8)((rng_u8() < (u8)(88u + skulls * 26u + tier * 8u)) ? 1u : 0u);
     u8 k;
@@ -113,12 +113,12 @@ void spawner_tick(const player_t *pl, u8 active_count) {
     u8 loop = rpg_get_run()->current_loop;
     u8 elapsed_min = (dir->rem_min <= 10u) ? (u8)(10u - dir->rem_min) : 0u;
     u8 tier = ht->tier_num, skulls = ht->threat_skulls;
-    u8 target_cap = (u8)(32u + (elapsed_min << 1) + (tier << 1) + ((loop > 1u) ? 6u : 0u));
+    u8 target_cap = (u8)(40u + (elapsed_min << 1) + (tier << 1) + ((loop > 1u) ? 6u : 0u));
     u8 cut = (u8)((elapsed_min >> 1) + (tier >> 1) + ((skulls > 1u) ? (skulls - 1u) : 0u));
-    u8 period = (cut < 10u) ? (u8)(35u - cut) : 25u; /* Cadence soutenue : 25..35 frames */
+    u8 period = (cut < 12u) ? (u8)(32u - cut) : 20u; /* Hordes denses 40..52 ennemis compacts 32x32 */
 
-    if (target_cap > MAX_ENEMIES) target_cap = MAX_ENEMIES;
-    if (dir->phase == DIR_PHASE_BOSS_CRATER && target_cap > 28u) target_cap = 28u;
+    if (target_cap > 52u) target_cap = 52u;
+    if (dir->phase == DIR_PHASE_BOSS_CRATER && target_cap > 34u) target_cap = 34u;
 
     g_recycle_tick++;
     if ((g_recycle_tick & 15u) == 0u) {

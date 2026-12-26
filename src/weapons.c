@@ -5,11 +5,9 @@
 
 #include "weapons.h"
 #include "player.h"
-#include "render_sort.h"
 #include "squad.h"
 #include "enemies.h"
 #include "proc_map.h"
-#include "palm_grid.h"
 #include "destructibles.h"
 #include "hostages.h"
 #include "villagers.h"
@@ -188,9 +186,8 @@ void weapons_init(void) {
 static void detonate_fireball_aoe(const bullet_t *b, s16 bx, s16 by) {
     s16 rad = (b->kind == BKIND_GRENADE_ARC) ? 54 : 36;
     destructibles_spawn_explosion(bx, by);
-    palm_grid_blast_aoe(bx, by, (s16)(rad - 10));
     destructibles_blast_aoe(bx, by, rad, b->dmg);
-    enemies_aoe_blast(bx, by, rad, b->dmg, PRED_DECLOAK_FRAMES);
+    enemies_aoe_blast_gore(bx, by, rad, b->dmg, PRED_DECLOAK_FRAMES, 1u);
 }
 
 static u8 step_plasma_ricochet(bullet_t *b, s16 cam_x, s16 cam_y) {
@@ -248,10 +245,6 @@ static void update_bullets(const player_t *pl) {
             if (hostages_damage_at(bx, by, b->dmg) != 0u && b->kind != BKIND_PLASMA_BOUNCE) {
                 b->active = 0u; continue;
             }
-            if (palm_grid_hit_bullet(bx, by, 1u) != 0u && b->kind != BKIND_PLASMA_BOUNCE) {
-                if (b->pierce <= 1u) { if (is_aoe != 0u) detonate_fireball_aoe(b, bx, by); b->active = 0u; continue; }
-                b->pierce--;
-            }
             if (destructibles_hit_bullet(bx, by, b->dmg) != 0u && b->kind != BKIND_PLASMA_BOUNCE) {
                 if (is_aoe != 0u) detonate_fireball_aoe(b, bx, by);
                 b->active = 0u; continue;
@@ -262,7 +255,7 @@ static void update_bullets(const player_t *pl) {
         reveal = (u8)(b->kind == BKIND_PLASMA_BOUNCE || b->kind == BKIND_FIREBALL_ORB ||
                       b->kind == BKIND_FLARE || rpg_roll_ap_reveal() != 0u);
         (void)villagers_hit_point(bx, by, rad, b->dmg);
-        if (enemies_hit_point_ex(bx, by, rad, b->dmg, reveal, &b->last_hit_enemy) != 0u) {
+        if (enemies_hit_point_ex(bx, by, rad, b->dmg, reveal, (u8)(b->vx_fp < 0), &b->last_hit_enemy) != 0u) {
             if (b->pierce <= 1u) {
                 if (is_aoe != 0u) detonate_fireball_aoe(b, bx, by);
                 b->active = 0u; continue;
@@ -308,7 +301,6 @@ void weapons_update(void) {
         }
     }
 
-    /* 1. Tir Fusil Auto ultra-nerveux (5 -> 3 frames, 100 % continu !) */
     if (g_rifle_cd > 0u) g_rifle_cd--;
     else {
         u8 cd = k_rifle_cds[(lv_salvo <= 5u) ? lv_salvo : 5u];
@@ -318,7 +310,6 @@ void weapons_update(void) {
         g_rifle_cd = cd;
     }
 
-    /* 2. Salve Boules de Feu (40 -> 20 frames) */
     if (lv_fire > 0u) {
         if (g_fire_cd > 0u) g_fire_cd--;
         else {
@@ -327,7 +318,6 @@ void weapons_update(void) {
         }
     }
 
-    /* 3. Laser Plasma Ricochet (38 -> 18 frames, 11 px/frame, 2..6 rebonds) */
     if (lv_plasma > 0u) {
         if (g_plasma_cd > 0u) g_plasma_cd--;
         else {
@@ -336,7 +326,6 @@ void weapons_update(void) {
         }
     }
 
-    /* 4. Taillade Machette Auto + Couteaux Orbitaux + Mortier Ciblé + Aimant Plaques */
     arsenal_fx_update(g_locked_t1);
     update_bullets(pl);
     hunt_xp_update_drops(pl->px, pl->py, 1u);
@@ -355,7 +344,7 @@ void weapons_render_fx(s16 cam_x, s16 cam_y) {
     u8 i;
     s16 tx, ty;
     if (g_locked_t1 >= 0 && enemies_get_pos((u8)g_locked_t1, &tx, &ty)) {
-        (void)video_draw_asset(CROM_ID_FX_RETICLE, (s16)(tx - cam_x - 8), (s16)(ty - cam_y - 16), 0u);
+        (void)video_draw_asset(CROM_ID_FX_RETICLE, (s16)(tx - cam_x - 8), (s16)(ty - cam_y - 18), 0u);
     }
     for (i = 0u; i < MAX_PLAYER_BULLETS; i++) {
         if (player_bullets[i].active != 0u) {

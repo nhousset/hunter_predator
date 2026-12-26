@@ -6,7 +6,6 @@
 #include "physics.h"
 #include "player.h"
 #include "proc_map.h"
-#include "palm_grid.h"
 #include "destructibles.h"
 #include "hostages.h"
 #include "math_rng.h"
@@ -31,7 +30,6 @@ u8 physics_foot_hits_world(s16 px, s16 py, u8 check_props) {
         return 1u;
     }
     if (check_props != 0u) {
-        if (palm_grid_aabb_hits_trunk(l, t, r, b) != 0u)     return 1u;
         if (destructibles_aabb_hits_solid(l, t, r, b) != 0u) return 1u;
         if (hostages_aabb_hits_cages(l, t, r, b) != 0u)      return 1u;
     }
@@ -150,12 +148,11 @@ void physics_move_with_corner_slide(s32 *io_x_fp, s32 *io_y_fp,
     s32 fy_fp = prev_fy + vy_fp;
     s32 min_w = PX_TO_FP(20), max_wx = PX_TO_FP(WORLD_WIDTH_PX - 20), max_wy = PX_TO_FP(WORLD_HEIGHT_PX - 20);
 
-    /* 1. Répulsion circulaire vectorielle glissante sur palmiers, caisses/cabanes et cages */
-    palm_grid_push_circle(&fx_fp, &fy_fp, FOOT_CIRCLE_RAD_PX);
+    /* 1. Répulsion circulaire vectorielle glissante sur caisses/cabanes et cages */
     destructibles_push_circle(&fx_fp, &fy_fp, FOOT_CIRCLE_RAD_PX);
     hostages_push_circle(&fx_fp, &fy_fp, FOOT_CIRCLE_RAD_PX);
 
-    /* 2. Barricade du pont verrouillé + falaises/ravin circulaires R=6 px */
+    /* 2. Barricade du pont verrouillé + murs de palmiers fixes / ravin circulaires R=6 px */
     if (hostages_is_bridge_locked() != 0u) {
         s32 br_lim = PX_TO_FP(proc_map_get_info()->bridge_x - 56 - FOOT_CIRCLE_RAD_PX);
         if (fx_fp > br_lim && prev_fx <= br_lim) fx_fp = br_lim;
@@ -207,7 +204,6 @@ void physics_move_enemy_24_8(s32 *io_x_fp, s32 *io_y_fp,
     s32 fy_fp = prev_fy + vy_fp;
     u8 blk;
 
-    palm_grid_push_circle(&fx_fp, &fy_fp, 5);
     blk = resolve_map_circle_24_8(prev_fx, prev_fy, &fx_fp, &fy_fp, 5);
     if (fx_fp < PX_TO_FP(24)) { fx_fp = PX_TO_FP(24); blk = 1u; }
     else if (fx_fp > PX_TO_FP(WORLD_WIDTH_PX - 24)) { fx_fp = PX_TO_FP(WORLD_WIDTH_PX - 24); blk = 1u; }

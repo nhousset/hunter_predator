@@ -56,27 +56,25 @@ def crop_and_matte(
         src_img.convert("RGB").crop((max(0, x), max(0, y), min(sw, x + w), min(sh, y + h))),
         dtype=np.uint8,
     )
+    is_gore = name.startswith("gore_")
     clean_rgb, fg = matte_magenta_clean(
         rgb, preserve_dither_holes=True,
-        min_comp_px=(2 if dither_holes else 10),
+        min_comp_px=(2 if (dither_holes or is_gore) else 10),
         strip_mag_shadow=(not keep_shadow),
+        strict_blood_magenta=is_gore,
     )
     if name.startswith("logo_sheen_"):
-        # Extract ONLY the white/gold diagonal metallic gleam, never a miniature duplicate logo!
         r, g, b = clean_rgb[:, :, 0].astype(np.int16), clean_rgb[:, :, 1].astype(np.int16), clean_rgb[:, :, 2].astype(np.int16)
         fg = fg & (r >= 220) & (g >= 205) & (b >= 150)
     elif name == "prop_auto_mine":
-        # Silhouette-mask circular metallic landmine (strip brown ground inside medallion!)
         ch, cw = fg.shape
         yy, xx = np.mgrid[0:ch, 0:cw]
         nx = (xx - cw * 0.5) / max(1.0, cw * 0.45)
         ny = (yy - ch * 0.54) / max(1.0, ch * 0.40)
         fg = (nx * nx + ny * ny) <= 1.0
     elif name.startswith("prop_"):
-        # Strip faint outer JPEG shadow/smoke fringe on destructible hut, heli, jeep & crates
         r, g, b = clean_rgb[:, :, 0].astype(np.int16), clean_rgb[:, :, 1].astype(np.int16), clean_rgb[:, :, 2].astype(np.int16)
-        mag_tint = (np.minimum(r, b) - g) >= 14
-        fg = fg & (~mag_tint)
+        fg = fg & (~((np.minimum(r, b) - g) >= 14))
     if not fg.any():
         raise RuntimeError(f"{name}: empty foreground after #FF00FF matting for crop {crop_xywh}")
     return clean_rgb, fg
@@ -91,7 +89,6 @@ def estimate_torso_center_x(sub_fg: np.ndarray) -> float:
     if peak >= 4:
         thresh = max(3, int(peak * 0.66))
         mask = col_fill >= thresh
-        # Select longest contiguous dense horizontal run (the head-torso-pelvis trunk)
         best_len, best_mid, cur_start = 0, float(bw * 0.5), -1
         for x in range(bw + 1):
             if x < bw and bool(mask[x]):
@@ -120,30 +117,22 @@ def build_opaque_radar_frame(clean_rgb: np.ndarray, fg: np.ndarray) -> Image.Ima
 
     out = np.zeros((48, 64, 4), dtype=np.uint8)
     out[:, :, 0], out[:, :, 2] = 255, 255
-
-    # 1. Fill interior 56x36 window (x=4..59, y=6..41) with opaque dark tactical radar green
-    out[5:43, 4:60, :3] = [6, 18, 10]
-    out[5:43, 4:60, 3] = 255
+    out[5:43, 4:60, :3], out[5:43, 4:60, 3] = [6, 18, 10], 255
     for gx in (18, 32, 46):
         out[6:42, gx, :3] = [13, 36, 20]
     for gy in (15, 24, 33):
         out[gy, 5:59, :3] = [13, 36, 20]
-    out[6:42, 32:34, :3] = [2, 6, 4]
-    out[6:42, 31, :3] = [18, 46, 26]
-    out[6:42, 34, :3] = [18, 46, 26]
+    out[6:42, 32:34, :3], out[6:42, 31, :3], out[6:42, 34, :3] = [2, 6, 4], [18, 46, 26], [18, 46, 26]
 
-    # 2. Composite riveted steel bezel on top (corners outside bezel stay index 0 transparent!)
-    exact_m = (res_rgb[:, :, 0] == 255) & (res_rgb[:, :, 1] == 0) & (res_rgb[:, :, 2] == 255)
-    res_rgb[exact_m, 2] = 254
-    out[res_fg, :3] = res_rgb[res_fg]
-    out[res_fg, 3] = 255
+    res_rgb[(res_rgb[:, :, 0] == 255) & (res_rgb[:, :, 1] == 0) & (res_rgb[:, :, 2] == 255), 2] = 254
+    out[res_fg, :3], out[res_fg, 3] = res_rgb[res_fg], 255
     return Image.fromarray(out, mode="RGBA")
 
 
 def normalize_hd_crop(
     src_img: Image.Image, crop_xywh: Tuple[int, int, int, int], target_wh: Tuple[int, int],
     opaque: bool = False, dither_holes: bool = False, name: str = "",
-    fixed_scale: Optional[float] = None, foot_y: int = 46,
+    fixed_scale: Optional[float] = None, foot_y: int = 30,
 ) -> Image.Image:
     tw, th = target_wh
     if (tw % 16) != 0 or (th % 16) != 0:
@@ -177,14 +166,12 @@ def normalize_hd_crop(
 
     if fixed_scale is not None:
         scale = fixed_scale
-        nw = max(1, int(round(bw * scale)))
-        nh = max(1, int(round(bh * scale)))
+        nw, nh = max(1, int(round(bw * scale))), max(1, int(round(bh * scale)))
     else:
         scale = min(tw / float(bw), th / float(bh))
-        nw = max(1, min(tw, int(round(bw * scale))))
-        nh = max(1, min(th, int(round(bh * scale))))
+        nw, nh = max(1, min(tw, int(round(bw * scale)))), max(1, min(th, int(round(bh * scale))))
 
-    bled_rgb = dilate_rgb_into_transparent(sub_rgb, sub_fg, passes=4)
+    bled_rgb = dilate_rgb_into_transparent(sub_rgb, sub_fg, passes=(6 if name.startswith("gore_") else 4))
     resized_rgb = np.array(Image.fromarray(bled_rgb, "RGB").resize((nw, nh), Image.Resampling.BOX), dtype=np.uint8)
     alpha_gray = np.array(Image.fromarray((sub_fg.astype(np.uint8)) * 255, "L").resize((nw, nh), Image.Resampling.BOX), dtype=np.uint8)
 
@@ -192,27 +179,26 @@ def normalize_hd_crop(
         resized_mask = apply_hardware_checkerboard_dither(alpha_gray)
         yy, xx = np.mgrid[0:nh, 0:nw]
         chk = ((xx + yy) & 1) == 0
-        if name == "palm_dither":
-            crown = yy < int(nh * 0.56)
-            resized_mask[crown] &= chk[crown]
-        elif name.startswith("huey_shadow_"):
+        if name.startswith("huey_shadow_"):
             resized_mask &= chk
         elif name.startswith("huey_rotor_"):
             blur = (np.abs(resized_rgb[:, :, 0].astype(np.int16) - resized_rgb[:, :, 1].astype(np.int16)) <= 12) & (resized_rgb[:, :, 1] >= 36)
             resized_mask[blur] &= chk[blur]
+    elif name.startswith("gore_"):
+        peak_a = int(alpha_gray.max())
+        g_cut = min(44 if not name.endswith(("_3", "_4")) else 14, max(6, peak_a // 3))
+        resized_mask = alpha_gray >= g_cut
     else:
-        # Tight silhouette threshold on props & characters so 2-frame white hit-flash has ZERO outer halo!
-        alpha_cut = 148 if name.startswith("prop_") else (120 if (fixed_scale is not None) else 92)
+        alpha_cut = 148 if name.startswith("prop_") else (108 if (fixed_scale is not None) else 92)
         resized_mask = alpha_gray >= alpha_cut
 
     if fixed_scale is not None:
-        # Surgical medial head-pelvis alignment at X = tw // 2 (24) & boots at Y = foot_y (46) — NEVER shifted by gun barrel!
         torso_cx = estimate_torso_center_x(sub_fg) * scale
         ox = int(round((tw * 0.5) - torso_cx))
         oy = (foot_y + 1) - nh
     else:
         ox = (tw - nw) // 2
-        oy = (th - nh) if name.startswith("palm_") else ((th - nh) // 2)
+        oy = (th - nh) if name.startswith(("palm_", "pwall_arch_")) else ((th - nh) // 2)
 
     out_rgba = np.zeros((th, tw, 4), dtype=np.uint8)
     out_rgba[:, :, 0], out_rgba[:, :, 2] = 255, 255
@@ -226,22 +212,30 @@ def normalize_hd_crop(
         c_sub = resized_rgb[sy0:sy0 + ch, sx0:sx0 + cw]
         out_rgba[dy0:dy0 + ch, dx0:dx0 + cw, :3][m_sub] = c_sub[m_sub]
         out_rgba[dy0:dy0 + ch, dx0:dx0 + cw, 3][m_sub] = 255
+
+    # Preserve crisp 1px dark silhouette outline on compact 32x32/48x48 characters against #58523A soil
+    if fixed_scale is not None and not name.startswith("predator_cloak"):
+        fg_out = out_rgba[:, :, 3] == 255
+        pad_fg = np.pad(fg_out, 1, mode="constant", constant_values=False)
+        interior = pad_fg[1:-1, 1:-1] & pad_fg[:-2, 1:-1] & pad_fg[2:, 1:-1] & pad_fg[1:-1, :-2] & pad_fg[1:-1, 2:]
+        edge_px = fg_out & (~interior)
+        out_rgba[edge_px, :3] = ((out_rgba[edge_px, :3].astype(np.uint16) + np.array([24, 26, 20], dtype=np.uint16)) // 4).astype(np.uint8)
     return Image.fromarray(out_rgba, mode="RGBA")
 
 
 def emit_8way_torso_alignment_debug(out_png: Path, norm_dir: str) -> None:
-    """Emit build/debug_8way_torse_alignment.png: 8 Dutch directions + overlay proving X=24 & Y=46 invariance."""
+    """Emit build/debug_8way_torse_alignment.png: 8 Dutch directions proving X=16 & Y=30 invariance in 32x32."""
     dirs = [
         ("0:N",  "d8_dutch_n_0",  False), ("1:NE", "d8_dutch_ne_0", False),
         ("2:E",  "d8_dutch_e_0",  False), ("3:SE", "d8_dutch_se_0", False),
         ("4:S",  "d8_dutch_s_0",  False), ("5:SW", "d8_dutch_se_0", True),
         ("6:W",  "d8_dutch_e_0",  True),  ("7:NW", "d8_dutch_ne_0", True),
     ]
-    cell_w, pad = 56, 10
-    canvas = Image.new("RGB", (pad + 9 * cell_w + 8, 136), (20, 28, 18))
+    cell_w, pad = 40, 10
+    canvas = Image.new("RGB", (pad + 9 * cell_w + 8, 96), (88, 82, 58))
     draw = ImageDraw.Draw(canvas)
-    overlay = np.zeros((48, 48, 3), dtype=np.int32)
-    ov_cnt = np.zeros((48, 48), dtype=np.int32)
+    overlay = np.zeros((32, 32, 3), dtype=np.int32)
+    ov_cnt = np.zeros((32, 32), dtype=np.int32)
 
     for idx, (_lbl, sname, hflip) in enumerate(dirs):
         arr = np.array(Image.open(os.path.join(norm_dir, f"{sname}.png")).convert("RGBA"), dtype=np.uint8)
@@ -249,53 +243,52 @@ def emit_8way_torso_alignment_debug(out_png: Path, norm_dir: str) -> None:
             arr = arr[:, ::-1, :]
         fg = arr[:, :, 3] >= 128
         trunk_c = estimate_torso_center_x(fg)
-        assert abs(trunk_c - 23.5) <= 2.0, f"Torso center drift on {_lbl} ({sname} flip={hflip}): {trunk_c:.1f} != 24!"
+        assert abs(trunk_c - 15.5) <= 2.0, f"Torso center drift on {_lbl} ({sname} flip={hflip}): {trunk_c:.1f} != 16!"
         overlay[fg] += arr[fg, :3].astype(np.int32)
         ov_cnt[fg] += 1
         for row_i, flip_test in ((0, False), (1, True)):
-            x0, y0 = pad + idx * cell_w, 8 + row_i * 62
+            x0, y0 = pad + idx * cell_w, 8 + row_i * 42
             sub = arr[:, ::-1, :] if flip_test else arr
-            draw.rectangle([x0, y0, x0 + 47, y0 + 47], outline=(46, 62, 42))
-            for py in range(48):
-                for px in range(48):
+            draw.rectangle([x0, y0, x0 + 31, y0 + 31], outline=(46, 62, 42))
+            for py in range(32):
+                for px in range(32):
                     if sub[py, px, 3] >= 128:
                         canvas.putpixel((x0 + px, y0 + py), tuple(int(v) for v in sub[py, px, :3]))
-            draw.line([(x0, y0 + 46), (x0 + 47, y0 + 46)], fill=(235, 36, 36))
-            draw.line([(x0 + 24, y0), (x0 + 24, y0 + 47)], fill=(235, 36, 36))
+            draw.line([(x0, y0 + 30), (x0 + 31, y0 + 30)], fill=(235, 36, 36))
+            draw.line([(x0 + 16, y0), (x0 + 16, y0 + 31)], fill=(235, 36, 36))
 
-    # Column 8: Superposed 8-direction composite + H-Flip mirror overlay at X=24, Y=46
     for row_i in (0, 1):
-        x0, y0 = pad + 8 * cell_w, 8 + row_i * 62
-        draw.rectangle([x0, y0, x0 + 47, y0 + 47], outline=(90, 120, 76))
-        for py in range(48):
-            for px in range(48):
+        x0, y0 = pad + 8 * cell_w, 8 + row_i * 42
+        draw.rectangle([x0, y0, x0 + 31, y0 + 31], outline=(90, 120, 76))
+        for py in range(32):
+            for px in range(32):
                 if ov_cnt[py, px] > 0:
                     rgb_m = overlay[py, px] // ov_cnt[py, px]
                     canvas.putpixel((x0 + px, y0 + py), (int(rgb_m[0]), int(rgb_m[1]), int(rgb_m[2])))
-        draw.line([(x0, y0 + 46), (x0 + 47, y0 + 46)], fill=(255, 40, 40))
-        draw.line([(x0 + 24, y0), (x0 + 24, y0 + 47)], fill=(255, 40, 40))
+        draw.line([(x0, y0 + 30), (x0 + 31, y0 + 30)], fill=(255, 40, 40))
+        draw.line([(x0 + 16, y0), (x0 + 16, y0 + 31)], fill=(255, 40, 40))
     out_png.parent.mkdir(parents=True, exist_ok=True)
     canvas.save(out_png)
 
 
 def emit_and_verify_scale_strip(out_png: Path, norm_dir: str) -> None:
-    """Render build/debug_sprite_scale_strip.png & build/debug_8way_torse_alignment.png."""
+    """Render build/debug_sprite_scale_strip.png & build/debug_8way_torse_alignment.png (32x32 compact)."""
     emit_8way_torso_alignment_debug(out_png.parent / "debug_8way_torse_alignment.png", norm_dir)
     rows = [
-        ("DUTCH 8W (40px)", 40, ["d8_dutch_s_0", "d8_dutch_se_0", "d8_dutch_e_0", "d8_dutch_e_2", "d8_dutch_e_4", "d8_dutch_ne_0", "d8_dutch_n_0", "d8_dutch_rg_e", "d8_dutch_roll_2"]),
-        ("ROLLS 6F (40px)", 40, ["d8_dutch_roll_0", "d8_dutch_roll_1", "d8_dutch_roll_2", "d8_dutch_roll_3", "d8_dutch_roll_4", "d8_dutch_roll_5", "d8_blain_roll_1", "d8_blain_roll_3", "d8_blain_roll_5"]),
-        ("BLAIN 8W (40px)", 40, ["d8_blain_s_0", "d8_blain_s_1", "d8_blain_se_0", "d8_blain_se_1", "d8_blain_e_0", "d8_blain_e_1", "d8_blain_n_0", "d8_blain_n_1", "d8_blain_hit_0"]),
-        ("BILLY/DIL (40px)",40, ["d8_billy_s_0", "d8_billy_e_0", "d8_billy_ne_0", "d8_billy_n_0", "d8_dillon_s_0", "d8_dillon_se_0", "d8_dillon_e_0", "d8_dillon_e_2", "billy_mach_0"]),
-        ("PRED 8W (44px)",  44, ["d8_pred_s_0", "d8_pred_se_0", "d8_pred_e_0", "d8_pred_e_1", "d8_pred_e_3", "d8_pred_e_5", "d8_pred_n_0", "predator_shoot0", "predator_shoot1"]),
-        ("NONLA 8W (40px)", 40, ["d8_nonla_s_0", "d8_nonla_se_0", "d8_nonla_e_0", "d8_nonla_e_1", "d8_nonla_e_3", "d8_nonla_e_5", "d8_nonla_n_0", "viet_reg_0", "villager_0"]),
+        ("DUTCH 8W (26px)", 26, ["d8_dutch_s_0", "d8_dutch_se_0", "d8_dutch_e_0", "d8_dutch_e_2", "d8_dutch_e_4", "d8_dutch_ne_0", "d8_dutch_n_0", "d8_dutch_rg_e", "d8_dutch_roll_2"]),
+        ("ROLLS 6F (26px)", 26, ["d8_dutch_roll_0", "d8_dutch_roll_1", "d8_dutch_roll_2", "d8_dutch_roll_3", "d8_dutch_roll_4", "d8_dutch_roll_5", "d8_blain_roll_1", "d8_blain_roll_3", "d8_blain_roll_5"]),
+        ("BLAIN 8W (26px)", 26, ["d8_blain_s_0", "d8_blain_s_1", "d8_blain_se_0", "d8_blain_se_1", "d8_blain_e_0", "d8_blain_e_1", "d8_blain_n_0", "d8_blain_n_1", "d8_blain_hit_0"]),
+        ("BILLY/DIL (26px)",26, ["d8_billy_s_0", "d8_billy_e_0", "d8_billy_ne_0", "d8_billy_n_0", "d8_dillon_s_0", "d8_dillon_se_0", "d8_dillon_e_0", "d8_dillon_e_2", "billy_mach_0"]),
+        ("PRED 8W (28px)",  28, ["d8_pred_s_0", "d8_pred_se_0", "d8_pred_e_0", "d8_pred_e_1", "d8_pred_e_3", "d8_pred_e_5", "d8_pred_n_0", "predator_shoot0", "predator_shoot1"]),
+        ("NONLA 8W (26px)", 26, ["d8_nonla_s_0", "d8_nonla_se_0", "d8_nonla_e_0", "d8_nonla_e_1", "d8_nonla_e_3", "d8_nonla_e_5", "d8_nonla_n_0", "viet_reg_0", "villager_0"]),
     ]
-    cell_w, row_h, left_pad = 56, 60, 12
-    strip = Image.new("RGB", (left_pad + 9 * cell_w + 8, len(rows) * row_h + 12), (22, 30, 20))
+    cell_w, row_h, left_pad = 40, 42, 10
+    strip = Image.new("RGB", (left_pad + 9 * cell_w + 8, len(rows) * row_h + 12), (88, 82, 58))
     draw = ImageDraw.Draw(strip)
 
     for r_idx, (rlabel, exp_h, names) in enumerate(rows):
         y_top = 6 + r_idx * row_h
-        y_foot = y_top + 46
+        y_foot = y_top + 30
         y_head = y_foot - exp_h + 1
         draw.line([(0, y_head), (strip.width - 1, y_head)], fill=(40, 130, 140))
         draw.line([(0, y_foot), (strip.width - 1, y_foot)], fill=(235, 36, 36))
@@ -307,26 +300,26 @@ def emit_and_verify_scale_strip(out_png: Path, norm_dir: str) -> None:
             ys, _ = np.where(arr[:, :, 3] >= 128)
             assert len(ys) > 0, f"{sname}: empty normalized sprite"
             bot_y, h_px = int(ys.max()), int(ys.max() - ys.min() + 1)
-            assert abs(bot_y - 46) <= 1, f"{sname}: foot Y={bot_y} != 46!"
+            assert abs(bot_y - 30) <= 1, f"{sname}: foot Y={bot_y} != 30!"
             if not any(k in sname for k in ("roll", "mach", "slash", "hit", "pred")):
                 upright_heights.append(h_px)
-                assert abs(h_px - exp_h) <= 4, f"{sname}: height {h_px}px deviated from {exp_h}px!"
+                assert abs(h_px - exp_h) <= 3, f"{sname}: height {h_px}px deviated from {exp_h}px!"
 
             x0 = left_pad + c_idx * cell_w
-            draw.rectangle([x0, y_top, x0 + 47, y_top + 47], outline=(44, 58, 40))
-            draw.line([(x0 + 24, y_top), (x0 + 24, y_top + 47)], fill=(36, 48, 34))
-            for py in range(48):
-                for px in range(48):
+            draw.rectangle([x0, y_top, x0 + 31, y_top + 31], outline=(54, 50, 36))
+            draw.line([(x0 + 16, y_top), (x0 + 16, y_top + 31)], fill=(66, 62, 44))
+            for py in range(32):
+                for px in range(32):
                     if arr[py, px, 3] >= 128:
                         strip.putpixel((x0 + px, y_top + py), tuple(int(v) for v in arr[py, px, :3]))
 
         if upright_heights:
             spread = max(upright_heights) - min(upright_heights)
-            assert spread <= 6, f"{rlabel}: body height variation {spread}px > 6px ({upright_heights})!"
+            assert spread <= 4, f"{rlabel}: body height variation {spread}px > 4px ({upright_heights})!"
 
     out_png.parent.mkdir(parents=True, exist_ok=True)
     strip.save(out_png)
-    print(f"[normalize_ai_sheet] Verified X=24 torso alignment & uniform scale -> {out_png}")
+    print(f"[normalize_ai_sheet] Verified X=16 torso alignment & 32x32 uniform scale -> {out_png}")
 
 
 def run_batch(assets_dir: str, out_dir: str, entries: List[Dict[str, object]], debug_strip: Path) -> str:
@@ -334,7 +327,6 @@ def run_batch(assets_dir: str, out_dir: str, entries: List[Dict[str, object]], d
     cache: Dict[str, Image.Image] = {}
     group_scales: Dict[str, float] = {}
 
-    # Pass 1: Measure H_ref ONLY on standing reference pose (frame 0) of each character group
     for item in entries:
         sgroup = str(item.get("scale_group", ""))
         if not sgroup or not bool(item.get("is_ref", False)):
@@ -349,7 +341,6 @@ def run_batch(assets_dir: str, out_dir: str, entries: List[Dict[str, object]], d
         h_ref = int(ys.max() - ys.min() + 1)
         group_scales[sgroup] = float(item["target_h"]) / float(h_ref)  # type: ignore[arg-type]
 
-    # Pass 2: Extract all sprites using exact group_scales[sgroup]
     manifest_out: List[Dict[str, object]] = []
     for item in entries:
         name = str(item["name"])
@@ -361,7 +352,7 @@ def run_batch(assets_dir: str, out_dir: str, entries: List[Dict[str, object]], d
         multi_pal = bool(item.get("multi_pal", False))
         sgroup = str(item.get("scale_group", ""))
         fscale = group_scales[sgroup] if sgroup else None
-        foot_y = int(item.get("foot_y", 46))  # type: ignore[arg-type]
+        foot_y = int(item.get("foot_y", 30))  # type: ignore[arg-type]
 
         if src_stem not in cache:
             cache[src_stem] = Image.open(resolve_raw_asset(assets_dir, src_stem))

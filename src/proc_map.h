@@ -1,5 +1,5 @@
 /*
- * proc_map.h — Donjon de Jungle Procédural 4096x2048 (256x128), Crevasse, Pont & Zéro Cul-de-Sac
+ * proc_map.h — Grandes Clairières Ouvertes 3072x2048 (192x128), Murs Palmiers Fixes, Arches & Pont
  * HUNTER PREDATOR — SNK Neo Geo CD / CDZ (4:3 Horizontal 320x224, 100% Français)
  */
 
@@ -8,31 +8,28 @@
 
 #include "neogeo_hw.h"
 
-#define WORLD_MAP_COLS      256u
+#define WORLD_MAP_COLS      192u
 #define WORLD_MAP_ROWS      128u
 #define METATILE_PX         16
 #define METATILE_SHIFT      4u
 
-#define WORLD_WIDTH_PX      4096
+#define WORLD_WIDTH_PX      3072
 #define WORLD_HEIGHT_PX     2048
 
-#define CAM_MAX_X           3776    /* 4096 - 320 */
+#define CAM_MAX_X           2752    /* 3072 - 320 */
 #define CAM_MAX_Y           1824    /* 2048 - 224 */
 
-/* Meta-block grid: 16x8 blocks of 16x16 tiles (256x256 px per block) */
-#define MB_COLS             16u
-#define MB_ROWS             8u
-#define ARENA_COUNT         5u
+/* 6 Grandes Clairières Ouvertes (768x640 px chacune) reliées par des arches larges (192 px) */
+#define ARENA_COUNT         6u
 
-/* Collision & terrain attributes */
+/* Collision & terrain attributes (O(1) binary/attribute lookup in RAM) */
 #define TILE_GROUND         0u
-#define TILE_SOLID          1u      /* Montagnes : bloque marche ET balles */
-#define TILE_MUD            2u      /* Boue      : camouflage thermique    */
-#define TILE_WATER          3u      /* Ruisseau  : lave la boue            */
-#define TILE_RAVINE         4u      /* Crevasse  : bloque marche, balles traversent ! */
-#define TILE_BRIDGE         5u      /* Pont      : franchit la crevasse    */
+#define TILE_SOLID          1u      /* Murs de palmiers denses fixes : indestructibles & opaques */
+#define TILE_MUD            2u      /* Boue : camouflage thermique                               */
+#define TILE_WATER          3u      /* Eau  : lave la boue                                       */
+#define TILE_RAVINE         4u      /* Crevasse : bloque marche, balles traversent               */
+#define TILE_BRIDGE         5u      /* Pont verrouillé menant au Boss Elder au Nord              */
 
-/* Metatile visual IDs (0..20) mapped to multi-palette CROM assets */
 #define MT_JUNGLE_0         0u
 #define MT_JUNGLE_1         1u
 #define MT_JUNGLE_2         2u
@@ -69,8 +66,6 @@ typedef struct {
 
 extern u8        g_world_map[WORLD_MAP_ROWS][WORLD_MAP_COLS];
 extern const u8  g_metatile_attr[MT_COUNT];
-extern u16       g_metatile_crom_tile[MT_COUNT];
-extern u16       g_metatile_scb1_pal[MT_COUNT];
 
 void proc_map_init_tables(void);
 void proc_map_generate(u16 seed_mix);
@@ -83,6 +78,7 @@ u8   map_blocks_bullet_px(s16 wx, s16 wy);
 u8   map_aabb_hits_solid(s16 left, s16 top, s16 right, s16 bottom);
 u8   map_sample_foot_terrain(s16 center_x, s16 foot_y);
 
-void proc_map_render_landmarks(s16 cam_x, s16 cam_y);
+void proc_map_render_ground(s16 cam_x, s16 cam_y);
+void proc_map_render_walls(s16 cam_x, s16 cam_y);
 
 #endif /* HUNTER_PROC_MAP_H */

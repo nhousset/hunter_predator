@@ -76,7 +76,7 @@ OBJS            := $(CRT0_OBJ) \
                    $(OBJ_DIR)/howto_anim.o \
                    $(OBJ_DIR)/ui_pause_upg.o \
                    $(OBJ_DIR)/proc_map.o \
-                   $(OBJ_DIR)/palm_grid.o \
+                   $(OBJ_DIR)/gore_fx.o \
                    $(OBJ_DIR)/destructibles.o \
                    $(OBJ_DIR)/hostages.o \
                    $(OBJ_DIR)/villagers.o \

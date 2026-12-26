@@ -60,7 +60,7 @@ static u8 wy_to_map_row(s16 wy) {
 static u8 wx_to_map_col(s16 wx) {
     s16 c;
     if (wx < 0) return 0u;
-    c = (s16)(wx >> 7);
+    c = (s16)(((s32)wx * 683) >> 16); /* wx / 96 exact sur 0..3071 -> 0..31 sans division ! */
     return (c > 31) ? 31u : (u8)c;
 }
 
@@ -74,7 +74,7 @@ static u8 sample_quad_walkable(u16 tx0, u16 tx1, u16 ty0, u16 ty1, u8 *io_has_po
             if (a == TILE_MUD || a == TILE_WATER) *io_has_pool = 1u;
         }
     }
-    return (u8)(walk >= 5u);
+    return (u8)(walk >= 4u);
 }
 
 static void render_tactical_dungeon_map(const player_t *pl) {
@@ -84,15 +84,15 @@ static void render_tactical_dungeon_map(const player_t *pl) {
     u8 br_row = wy_to_map_row(di->bridge_y);
     u8 locked = hostages_is_bridge_locked();
 
-    /* 1. Sample entire 4096x2048 (256x128) procedural topology into 32x12 S-ROM radar tiles */
+    /* 1. Sample 3072x2048 (192x128) 6-glade topology into 32x12 S-ROM radar tiles (6 metatiles/col) */
     for (mr = 0u; mr < 12u; mr++) {
         u16 y0 = k_map_y0[mr], y2 = k_map_y0[mr + 1u];
         u16 ym = (u16)((y0 + y2) >> 1);
         for (mc = 0u; mc < 32u; mc++) {
-            if (mc == 16u) {
+            if (mc == 19u) {
                 map_tiles[mr][mc] = (mr == br_row) ? (locked ? HUD_MAP_BR_LOCK : HUD_MAP_BR_OPEN) : HUD_MAP_ABYSS;
             } else {
-                u16 x0 = (u16)((u16)mc << 3), xm = (u16)(x0 + 4u), x2 = (u16)(x0 + 8u);
+                u16 x0 = (u16)((u16)mc * 6u), xm = (u16)(x0 + 3u), x2 = (u16)(x0 + 6u);
                 u8 pool = 0u, q = 0u;
                 if (sample_quad_walkable(x0, xm, y0, ym, &pool) != 0u) q |= 1u;
                 if (sample_quad_walkable(xm, x2, y0, ym, &pool) != 0u) q |= 2u;
@@ -103,33 +103,29 @@ static void render_tactical_dungeon_map(const player_t *pl) {
         }
     }
 
-    /* 2. Stamp Elder Predator Boss (Red Skull) & Helicopter LZ (Green [H]) */
     map_tiles[wy_to_map_row(di->boss_y)][wx_to_map_col(di->boss_x)] = HUD_MAP_BOSS;
     map_tiles[wy_to_map_row(di->heli_lz_y)][wx_to_map_col(di->heli_lz_x)] = HUD_MAP_LZ;
 
-    /* 3. Stamp ALL Remaining Captive Hostages as blinking Cyan POW Diamonds */
     if ((g_pause_tick & 16u) < 13u) {
         for (i = 0u; i < MAX_HOSTAGES; i++) {
             s16 hx = 0, hy = 0;
             if (hostages_get_caged_pos(i, &hx, &hy) != 0u) {
                 u8 hc = wx_to_map_col(hx), hr = wy_to_map_row(hy);
-                if (hc == 16u) hc = 15u;
+                if (hc == 19u) hc = 18u;
                 if (map_tiles[hr][hc] == HUD_MAP_HOSTAGE) {
-                    if (hc > 1u && hc != 17u && map_tiles[hr][hc - 1u] != HUD_MAP_HOSTAGE) hc--;
-                    else if (hc < 30u && hc != 15u) hc++;
+                    if (hc > 1u && hc != 20u && map_tiles[hr][hc - 1u] != HUD_MAP_HOSTAGE) hc--;
+                    else if (hc < 30u && hc != 18u) hc++;
                 }
                 map_tiles[hr][hc] = HUD_MAP_HOSTAGE;
             }
         }
     }
 
-    /* 4. Stamp Player Current Position as blinking White Tactical Crosshair */
     if ((g_pause_tick & 8u) < 6u) {
         u8 pc = wx_to_map_col(pl->px), pr = wy_to_map_row(pl->py);
-        if (pc != 16u || pr != br_row) map_tiles[pr][pc] = HUD_MAP_PLAYER;
+        if (pc != 19u || pr != br_row) map_tiles[pr][pc] = HUD_MAP_PLAYER;
     }
 
-    /* 5. Commit 32x12 Map to FIX VRAM (tx=4..35, ty=6..17 => screen x=32..287, y=48..143) */
     for (mr = 0u; mr < 12u; mr++) {
         for (mc = 0u; mc < 32u; mc++) {
             fix_hud_put_tile((u8)(4u + mc), (u8)(6u + mr), HUD_PAL_MAP, map_tiles[mr][mc]);
@@ -146,19 +142,19 @@ static void render_pause_map_and_upgrades(const hunt_state_t *ht, const hero_def
     }
     (void)video_draw_asset(def->spr_port, 22, 12, 0u);
 
-    /* Header: PAUSE TACTIQUE, OTAGES : X/N, Pont Status & PLAQUES */
-    fix_hud_puts(10u, 2u, HUD_PAL_GOLD, "CARTE TACTIQUE DU DONJON");
-    fix_hud_puts(10u, 4u, HUD_PAL_CYAN, "OTAGES:");
-    fix_hud_put_tile(17u, 4u, HUD_PAL_CYAN, (u8)((u8)'0' + hostages_get_rescued()));
-    fix_hud_put_tile(18u, 4u, HUD_PAL_WHITE, (u8)'/');
-    fix_hud_put_tile(19u, 4u, HUD_PAL_GOLD, (u8)((u8)'0' + hostages_get_required()));
-    fix_hud_puts(21u, 4u, hostages_is_bridge_locked() ? HUD_PAL_RED : HUD_PAL_GREEN,
+    /* Header: CARTE TACTIQUE DES CLAIRIÈRES, OTAGES, PONT & PLQ:0000 */
+    fix_hud_puts(10u, 2u, HUD_PAL_GOLD, "CARTE TACTIQUE CLAIRIÈRES");
+    fix_hud_puts(9u, 4u, HUD_PAL_CYAN, "OTG:");
+    fix_hud_put_tile(13u, 4u, HUD_PAL_CYAN, (u8)((u8)'0' + hostages_get_rescued()));
+    fix_hud_put_tile(14u, 4u, HUD_PAL_WHITE, (u8)'/');
+    fix_hud_put_tile(15u, 4u, HUD_PAL_GOLD, (u8)((u8)'0' + hostages_get_required()));
+    fix_hud_puts(17u, 4u, hostages_is_bridge_locked() ? HUD_PAL_RED : HUD_PAL_GREEN,
                  hostages_is_bridge_locked() ? "PONT:FERMÉ" : "PONT:OUVERT");
-    fix_hud_put_u16(34u, 4u, HUD_PAL_GOLD, pl->dog_tags, 4u);
+    fix_hud_puts(29u, 4u, HUD_PAL_STEEL, "PLQ:");
+    fix_hud_put_u16(33u, 4u, HUD_PAL_GOLD, pl->dog_tags, 4u);
 
     render_tactical_dungeon_map(pl);
 
-    /* Collect obtained medallions (LV.1..5) for the bottom steel rack */
     for (i = 0u; i < UPG_COUNT; i++) {
         if (ht->levels[i] > 0u) {
             if (i == g_cursor_idx) sel_slot = n_obt;
@@ -208,6 +204,7 @@ static void render_pause_full_grid(const hunt_state_t *ht, const hero_def_t *def
         (void)video_draw_asset((u16)(CROM_ID_UI_PAUSE_0 + c), (s16)((u16)c << 6), 0, 0u);
     }
     (void)video_draw_asset(def->spr_port, 24, 15, 0u);
+    fix_hud_puts(30u, 4u, HUD_PAL_STEEL, "PLQ:");
     fix_hud_put_u16(34u, 4u, HUD_PAL_GOLD, pl->dog_tags, 4u);
 
     for (r = 0u; r < 3u; r++) {

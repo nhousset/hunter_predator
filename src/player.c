@@ -6,11 +6,9 @@
 #include "player.h"
 #include "physics.h"
 #include "camera.h"
-#include "render_sort.h"
 #include "squad.h"
 #include "enemies.h"
 #include "proc_map.h"
-#include "palm_grid.h"
 #include "destructibles.h"
 #include "hostages.h"
 #include "hunt_xp.h"
@@ -147,7 +145,6 @@ void player_update(const arcade_input_t *in) {
     s32 step_vx, step_vy;
     u8 terrain, target_oct, was_muddy = g_player.is_muddy;
     u8 lv_boots = hunt_xp_get_level(UPG_BOOTS), lv_roll = hunt_xp_get_level(UPG_ROLL);
-    u8 lv_armor = hunt_xp_get_level(UPG_MUD_ARMOR);
 
     if (sq->alive_count == 0u || heli_extract_is_player_boarded() != 0u) return;
 
@@ -212,7 +209,7 @@ void player_update(const arcade_input_t *in) {
         g_player.dash_timer--;
         move_dx = g_player.dash_dx; move_dy = g_player.dash_dy;
     } else {
-        u16 walk_spd = (u16)(rpg_modify_walk_speed(def->speed_fp) + (u16)lv_boots * 64u);
+        u16 walk_spd = (u16)(rpg_modify_walk_speed(def->speed_fp) + (u16)lv_boots * 56u);
         move_dx = in->dx; move_dy = in->dy;
         physics_step_inertia_24_8(&g_player.vx_fp, &g_player.vy_fp, move_dx, move_dy, (s32)walk_spd);
     }
@@ -224,14 +221,8 @@ void player_update(const arcade_input_t *in) {
     g_player.px = FP_TO_PX(g_player.x_fp);
     g_player.py = FP_TO_PX(g_player.y_fp);
 
-    g_player.under_palm = palm_grid_is_under_intact(g_player.px, g_player.py);
-    if (g_player.under_palm != 0u) {
-        if (g_player.cover_charge < 45u) g_player.cover_charge++;
-        g_player.heat = (g_player.heat > 2u) ? (u8)(g_player.heat - 2u) : 0u;
-    } else {
-        if (g_player.cover_charge >= 20u) g_player.ambush_boost_timer = (u8)(120u + lv_armor * 20u);
-        g_player.cover_charge = 0u;
-    }
+    g_player.under_palm = 0u;
+    g_player.cover_charge = 0u;
 
     terrain = map_sample_foot_terrain(g_player.px, (s16)(g_player.py - 2));
     g_player.terrain_under_feet = terrain;
@@ -310,8 +301,8 @@ u8 pl_mud_ambush_bonus(void) {
 
 void player_render_shadow(s16 cam_x, s16 cam_y) {
     if (squad_get()->alive_count == 0u || heli_extract_is_player_boarded() != 0u) return;
-    /* Ombre portée ovale constante 18x7 px centrée sur (x >> 8, y_feet >> 8) */
-    (void)video_draw_asset(CROM_ID_FX_SHADOW_OVAL, (s16)(g_player.px - cam_x - 16), (s16)(g_player.py - cam_y - 9), 0u);
+    /* Ombre portée ovale compacte 1x1 (16x16) centrée sur (x >> 8, y_feet >> 8) */
+    (void)video_draw_asset(CROM_ID_FX_SHADOW_OVAL, (s16)(g_player.px - cam_x - 8), (s16)(g_player.py - cam_y - 8), 0u);
 }
 
 void player_render(s16 cam_x, s16 cam_y) {
@@ -319,8 +310,8 @@ void player_render(s16 cam_x, s16 cam_y) {
     const squad_state_t *sq = squad_get();
     u8 hero = (sq->active_idx < HERO_COUNT) ? sq->active_idx : 0u;
     s16 y_feet = (s16)(g_player.py - cam_y);
-    s16 sx = (s16)(g_player.px - cam_x - 24);
-    s16 sy = (s16)(y_feet - 46);
+    s16 sx = (s16)(g_player.px - cam_x - 16);
+    s16 sy = (s16)(y_feet - 30);
     u8 oct = g_player.display_octant & 7u;
     u8 dir5 = k_oct_to_dir5[oct];
     u8 hflip = k_oct_to_hflip[oct];
@@ -368,7 +359,7 @@ void player_render(s16 cam_x, s16 cam_y) {
     } else if (g_player.invuln_timer > 0u && ((g_player.invuln_timer & 4u) != 0u)) {
         pal_override = PAL_INVULN_TINT;
     }
-    render_sort_add(asset, sx, sy, y_feet, pal_override, hflip);
+    (void)video_draw_asset_ex(asset, sx, sy, pal_override, hflip);
 }
 
 u16 player_get_hero_run_asset(u8 hero, u8 octant, u8 step4, u8 step6, u8 *out_hflip) {

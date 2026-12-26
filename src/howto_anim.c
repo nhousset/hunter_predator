@@ -57,8 +57,8 @@ static const u16 k_joy_sprites[5] = {
 static const u8 k_joy_oct[5]   = { OCT_E, OCT_NE, OCT_N, OCT_W, OCT_S };
 static const s8 k_joy_vx[5]    = {  5,  4,  0, -5,  0 };
 static const s8 k_joy_vy[5]    = {  0, -3, -4,  0,  4 };
-static const s8 k_muzzle_dx[5] = { 13, 11,  2,-13, -2 };
-static const s8 k_muzzle_dy[5] = {-14,-18,-22,-14, -6 };
+static const s8 k_muzzle_dx[5] = {  9,  8,  1, -9, -1 };
+static const s8 k_muzzle_dy[5] = {-10,-13,-16,-10, -5 };
 
 void howto_anim_reset(u8 is_attract) {
     u8 i;
@@ -86,9 +86,9 @@ void howto_anim_reset(u8 is_attract) {
 }
 
 static void draw_commando_at(u8 hero, s16 cx, s16 y_feet, u16 asset, u8 pal_ov, u8 hflip) {
-    (void)video_draw_asset(CROM_ID_FX_SHADOW_OVAL, (s16)(cx - 16), (s16)(y_feet - 9), 0u);
+    (void)video_draw_asset(CROM_ID_FX_SHADOW_OVAL, (s16)(cx - 8), (s16)(y_feet - 8), 0u);
     (void)hero;
-    (void)video_draw_asset_ex(asset, (s16)(cx - 24), (s16)(y_feet - 46), pal_ov, hflip);
+    (void)video_draw_asset_ex(asset, (s16)(cx - 16), (s16)(y_feet - 30), pal_ov, hflip);
 }
 
 static void step_and_draw_left_box(u8 hero) {
@@ -235,7 +235,7 @@ static void step_and_draw_right_box(u8 hero) {
             (void)video_draw_asset((u16)(CROM_ID_C4_ARMED_0 + stage), 278 - 8, 124 - 10, 0u);
         } else {
             u16 big_c4 = (stage == 3u || ((elapsed & 2u) != 0u)) ? CROM_ID_C4_ARMED_4 : CROM_ID_C4_ARMED_3;
-            (void)video_draw_asset(big_c4, 278 - 16, 124 - 18, 0u);
+            (void)video_draw_asset(big_c4, 278 - 8, 124 - 10, 0u);
         }
         badge_spr = (g_bomb_sub < 89u) ? CROM_ID_HTP_BADGE_2 : CROM_ID_HTP_BADGE_1;
     } else {

@@ -37,12 +37,13 @@ static u16 g_hud_used, g_hud_prev_used, g_hud_commit_count;
 
 static u8  g_thermal_flash, g_prev_thermal_flash;
 static u8  g_hi_slot, g_hi_active, g_prev_hi_slot, g_prev_hi_active;
-static u8  g_bg_enabled = 1u, g_prev_bg_enabled = 1u;
+static u8  g_bg_enabled = 1u, g_prev_bg_enabled = 1u, g_north_soil = 0u, g_prev_north_soil = 0u;
 static u8  g_master_fade = 16u, g_prev_master_fade = 16u;
 static u8  g_slot_fade_id, g_slot_fade_lv = 16u, g_prev_slot_fade_id, g_prev_slot_fade_lv = 16u;
 static u8  g_faded_slots[32];
 static video_stats_t g_stats;
 
+volatile u16        g_vbl_ticks = 0u;
 static volatile u8  g_vblank_flag = 0u;
 static volatile u8  g_vblank_commit_ready = 0u;
 static volatile u8  g_vblank_init_pending = 0u;
@@ -122,11 +123,10 @@ static void load_all_palettes_vblank(void) {
         MMAP_PALBANK1[base] = 0x8000u;
         for (c = 1u; c < 16u; c++) MMAP_PALBANK1[base + c] = g_crom_palettes[p].colors[c];
     }
-    MMAP_PALBANK1[(14u << 4)] = 0x8000u;
-    MMAP_PALBANK1[(14u << 4) + 1u] = 0x8111u;
+    MMAP_PALBANK1[(14u << 4)] = 0x8000u; MMAP_PALBANK1[(14u << 4) + 1u] = 0x8111u;
     for (c = 2u; c < 16u; c++) MMAP_PALBANK1[(14u << 4) + c] = 0x7FFFu;
     for (c = 0u; c < 16u; c++) MMAP_PALBANK1[(PAL_INVULN_TINT << 4) + c] = k_invuln_pal[c];
-    MMAP_PALBANK1[0x0FFFu] = (g_bg_enabled != 0u) ? 0x6542u : 0x0000u;
+    MMAP_PALBANK1[0x0FFFu] = (g_bg_enabled != 0u) ? ((g_north_soil != 0u) ? 0x7453u : 0x5553u) : 0x0000u;
 }
 
 static void blit_words_vram_mod1(u16 vram_addr, const u16 *src, u16 count) {
@@ -161,10 +161,7 @@ static void commit_scb1_range_vblank(u16 first_slot, u16 used_count) {
         } else {
             const u8 *tp = &g_crom_tile_pals[(attr >> 1) & 0x3FFFu];
             u16 flip_bit = (u16)(attr & 1u);
-            for (t = 0u; t < tall; t++) {
-                *rw = tile++;
-                *rw = (u16)(((u16)(*tp++) << 8) | flip_bit);
-            }
+            for (t = 0u; t < tall; t++) { *rw = tile++; *rw = (u16)(((u16)(*tp++) << 8) | flip_bit); }
         }
     }
 }
@@ -177,8 +174,7 @@ static void apply_active_master_fade_vblank(void) {
         for (s = NEO_WORLD_FIRST_SLOT; s < end_s; s++) {
             u16 attr = g_shadow_attr[s];
             if ((attr & ATTR_MULTIPAL_BIT) == 0u) {
-                u8 sl = (u8)(attr >> 8);
-                cur_used[sl >> 3] |= (u8)(1u << (sl & 7u));
+                u8 sl = (u8)(attr >> 8); cur_used[sl >> 3] |= (u8)(1u << (sl & 7u));
             } else {
                 const u8 *tp = &g_crom_tile_pals[(attr >> 1) & 0x3FFFu];
                 u8 t, tall = g_shadow_tall[s];
@@ -216,7 +212,9 @@ static void update_palettes_vblank(void) {
         if (g_hi_active != 0u && g_hi_slot != 0u) write_crom_slot_scaled_vblank(g_hi_slot, 1u, g_master_fade);
         g_prev_hi_slot = g_hi_slot; g_prev_hi_active = g_hi_active;
     }
-    if (g_thermal_flash != g_prev_thermal_flash || g_bg_enabled != g_prev_bg_enabled) {
+    if (g_thermal_flash != g_prev_thermal_flash || g_bg_enabled != g_prev_bg_enabled || g_north_soil != g_prev_north_soil) {
+        u16 day_soil = (g_north_soil != 0u) ? 0x7453u : 0x5553u;   /* #485638 Nord vs #58523A Clairières */
+        u16 ngt_soil = (g_north_soil != 0u) ? 0x7342u : 0x5442u;
         if (g_thermal_flash != g_prev_thermal_flash) {
             u16 p, c;
             for (p = 0u; p < CROM_PALETTE_COUNT; p++) {
@@ -236,15 +234,16 @@ static void update_palettes_vblank(void) {
         }
         MMAP_PALBANK1[0x0FFFu] = (g_thermal_flash == PAL_MODE_WHITEOUT) ? 0x7FFFu :
             ((g_bg_enabled == 0u) ? 0x0000u : ((g_thermal_flash == PAL_MODE_THERMAL) ? 0x0316u :
-            ((g_thermal_flash == PAL_MODE_NIGHTFALL) ? 0x8221u : 0x6542u)));
-        g_prev_thermal_flash = g_thermal_flash; g_prev_bg_enabled = g_bg_enabled;
+            ((g_thermal_flash == PAL_MODE_NIGHTFALL) ? ngt_soil : day_soil)));
+        g_prev_thermal_flash = g_thermal_flash; g_prev_bg_enabled = g_bg_enabled; g_prev_north_soil = g_north_soil;
     }
 }
 
-/* Exécuté dès la LIGNE 0 du VBlank dans neocd_irq_vblank (avant BIOSF_SYSTEM_IO $C0044A) */
+/* Exécuté dès la LIGNE 0 du VBlank dans neocd_irq_vblank (60 Hz matériel Neo Geo) */
 void rom_callback_VBlank(void) {
     g_vblank_flag = 1u;
     g_vblank_counter++;
+    g_vbl_ticks++;
     if (g_vblank_init_pending != 0u) {
         u16 s;
         *REG_VRAMMOD = 1u;
@@ -277,7 +276,7 @@ void rom_callback_VBlank(void) {
 
 void video_invalidate_bg_cache(void) {}
 void video_set_bg_enabled(u8 enabled) { g_bg_enabled = enabled; }
-void video_scroll_bg(s16 cam_x, s16 cam_y) { (void)cam_x; (void)cam_y; }
+void video_scroll_bg(s16 cam_x, s16 cam_y) { (void)cam_x; g_north_soil = (u8)(cam_y < 768); }
 void video_set_pal_highlight(u8 slot, u8 active) { g_hi_slot = slot; g_hi_active = active; }
 void video_set_master_fade(u8 level_0_16) { g_master_fade = (level_0_16 > 16u) ? 16u : level_0_16; }
 void video_set_slot_fade(u8 slot, u8 level_0_16) { g_slot_fade_id = slot; g_slot_fade_lv = (level_0_16 > 16u) ? 16u : level_0_16; }
@@ -288,6 +287,7 @@ void video_init(void) {
     g_world_used = 0u; g_world_prev_used = 0u; g_world_commit_count = 0u;
     g_hud_used = 0u; g_hud_prev_used = 0u; g_hud_commit_count = 0u;
     g_thermal_flash = 0u; g_prev_thermal_flash = 0u; g_bg_enabled = 1u; g_prev_bg_enabled = 1u;
+    g_north_soil = 0u; g_prev_north_soil = 0u; g_vbl_ticks = 0u;
     g_master_fade = 16u; g_prev_master_fade = 16u;
     g_slot_fade_id = 0u; g_slot_fade_lv = 16u; g_prev_slot_fade_id = 0u; g_prev_slot_fade_lv = 16u;
     g_hi_slot = 0u; g_hi_active = 0u; g_prev_hi_slot = 0u; g_prev_hi_active = 0u;
