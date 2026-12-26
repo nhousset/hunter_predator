@@ -43,7 +43,7 @@ typedef struct __attribute__((packed)) {
     { 0x03u, 0x02u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u }, \
     { \
         "DIFFICULTE  ", "RECRUE B1   ", "COMMANDO B2 ", "PREDATEUR B3", \
-        "MUSIQUE YM  ", "ACTIF       ", "MUET        " \
+        "AUDIO CD-DA ", "ACTIF       ", "MUET        " \
     } \
 }
 

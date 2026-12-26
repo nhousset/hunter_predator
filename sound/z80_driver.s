@@ -1,31 +1,20 @@
 ;;; ============================================================================
-;;; z80_driver.s — Pilote Audio Neo Geo CD Z80 / YM2610 (NMI FIFO + SFX + BGM)
-;;; HUNTER PREDATOR — SNK Neo Geo CD / CDZ (7 Thèmes YM2610 + 8 SFX ADPCM-A)
+;;; z80_driver.s — Custom Neo Geo CD Z80 / YM2610 Sound Driver (ADPCM-A SFX + FM/SSG)
+;;; HUNTER PREDATOR — SNK Neo Geo CD / CDZ (4:3 Horizontal 320x224)
 ;;; ============================================================================
 
         .module hunter_z80
         .include "neogeo_z80.inc"
         .include "vrom_sfx.inc"
 
-        .equ    FIFO_BUF,       0xF800  ; Anneau FIFO 16 octets (68000 -> Z80)
+        .equ    FIFO_BUF,       0xF800  ; 16-byte ring buffer
         .equ    FIFO_WR,        0xF810
         .equ    FIFO_RD,        0xF811
-        .equ    BGM_ID,         0xF812  ; 0=stop, 1..7=thèmes YM2610
-        .equ    SUB_TICK,       0xF813  ; 0..5 (6 sous-ticks Timer B / double-croche)
-        .equ    STAC_MSK,       0xF814  ; Masque Key-Off staccato FM1..FM4
-        .equ    SSG_VOL,        0xF815  ; Enveloppe arpège SSG A/B
-        .equ    SSG_N1,         0xF816  ; Note arpège 1 SSG A
-        .equ    SSG_N2,         0xF817  ; Note arpège 2 SSG A / harmonie SSG B
-        .equ    CUR_STEP,       0xF818  ; u16 pas courant
-        .equ    SONG_LEN,       0xF81A  ; u16 nombre total de pas
-        .equ    SONG_BASE,      0xF81C  ; u16 adresse début partition
-        .equ    STEP_PTR,       0xF81E  ; u16 pointeur courant (7 octets/pas)
-        .equ    SAVED_STEP,     0xF820  ; 8 * u16 pas sauvegardés (reprise Pause/Roulette)
-        .equ    TMP_PORT,       0xF830  ; 0=Port A, 1=Port B
-        .equ    TMP_KEYID,      0xF831  ; Canal $28 (1, 2, 5, 6)
-        .equ    TMP_CHOFF,      0xF832  ; Offset canal FM (1 ou 2)
-        .equ    TMP_STBIT,      0xF833  ; Bit staccato (1, 2, 4, 8)
-        .equ    RAM_WAIT_STUB,  0xFFFE  ; Stub BIOS `jr .` (0xFE18)
+        .equ    BGM_MODE,       0xF812  ; 0:stop, 1:title, 2:jungle, 3:boss, 4:victory
+        .equ    BGM_TICK,       0xF813
+        .equ    BGM_STEP,       0xF814
+        .equ    BGM_TEMPO,      0xF815
+        .equ    RAM_WAIT_STUB,  0xFFFE  ; `jr .` (0xFE18) Z80 soft-reset wait stub
 
         .area   HEADER (ABS)
         .org    0x0000
@@ -99,20 +88,15 @@ cmd_03_soft_reset:
         push    hl
         retn
 
-ym_write_p:
-        ld      a, (TMP_PORT)
-        or      a
-        jr      nz, ym_write_b
 ym_write_a:
         ld      a, b
         out     (PORT_YM2610_A_ADDR), a
         nop
         nop
-        nop
         ld      a, c
         out     (PORT_YM2610_A_VALUE), a
         push    bc
-        ld      b, #9
+        ld      b, #10
 1$:     djnz    1$
         pop     bc
         ret
@@ -122,18 +106,19 @@ ym_write_b:
         out     (PORT_YM2610_B_ADDR), a
         nop
         nop
-        nop
         ld      a, c
         out     (PORT_YM2610_B_VALUE), a
         push    bc
-        ld      b, #9
+        ld      b, #10
 1$:     djnz    1$
         pop     bc
         ret
 
-ym_silence_bgm:
-        ld      bc, #0x00B0             ; Coupe uniquement ADPCM-A Ch 4 & 5 (préserve SFX Ch 0..3)
+ym_silence_all:
+        ld      bc, #0x00BF
         call    ym_write_b
+        ld      bc, #0x1001
+        call    ym_write_a
         ld      bc, #0x2801
         call    ym_write_a
         ld      bc, #0x2802
@@ -147,42 +132,52 @@ ym_silence_bgm:
         ld      bc, #0x0900
         call    ym_write_a
         ld      bc, #0x0A00
-        jp      ym_write_a
-
-ym_silence_all:
-        call    ym_silence_bgm
-        ld      bc, #0x00BF             ; Coupe tous les canaux ADPCM-A 0..5
-        call    ym_write_b
-        ld      bc, #0x1001             ; Reset ADPCM-B
         call    ym_write_a
-        ld      bc, #0x0738             ; SSG Tone A+B+C activés, Noise coupé
+        ld      bc, #0x073F
         jp      ym_write_a
 
-ym_hw_init:
+ym_init_instruments:
         call    ym_silence_all
-        ld      bc, #0x013F             ; Volume maître ADPCM-A max (0x3F)
+        ld      bc, #0x013F             ; ADPCM-A master vol max
         call    ym_write_b
-        ld      bc, #0x2209             ; LFO FM activé (~4 Hz vibrato arcade)
+        ld      bc, #0x071C             ; SSG Tone A+B, Noise C
         call    ym_write_a
-        ld      bc, #0x0738             ; SSG Tone A+B+C
+        ld      bc, #0x060E             ; SSG Noise period
         call    ym_write_a
-        ld      bc, #0x26BE             ; Timer B par défaut
+        ld      hl, #fm1_bass_patch
+        ld      d, #22
+1$:     ld      b, (hl)
+        inc     hl
+        ld      c, (hl)
+        inc     hl
         call    ym_write_a
-        ld      bc, #0x272A             ; Load + Enable + Reset Timer B
+        dec     d
+        jr      nz, 1$
+        ld      bc, #0x26C4             ; Timer B ~60 Hz
+        call    ym_write_a
+        ld      bc, #0x272A
         jp      ym_write_a
+
+fm1_bass_patch:
+        .db 0x31,0x02, 0x35,0x01, 0x39,0x02, 0x3D,0x01, 0x41,0x1C, 0x45,0x22, 0x49,0x18, 0x4D,0x0A
+        .db 0x51,0x1F, 0x55,0x1F, 0x59,0x1F, 0x5D,0x1F, 0x61,0x0E, 0x65,0x0C, 0x69,0x0E, 0x6D,0x0A
+        .db 0x71,0x04, 0x75,0x04, 0x79,0x04, 0x7D,0x03, 0x81,0x4A, 0x85,0x4A, 0x89,0x4A, 0x8D,0x2B
+        .db 0xB1,0x32, 0xB5,0xC0
 
 driver_main:
         in      a, (PORT_BANK_WINDOW_0)
         in      a, (PORT_BANK_WINDOW_1)
         in      a, (PORT_BANK_WINDOW_2)
         in      a, (PORT_BANK_WINDOW_3)
-        ld      hl, #FIFO_WR
-        ld      b, #0x24
         xor     a
-1$:     ld      (hl), a
-        inc     hl
-        djnz    1$
-        call    ym_hw_init
+        ld      (FIFO_WR), a
+        ld      (FIFO_RD), a
+        ld      (BGM_MODE), a
+        ld      (BGM_TICK), a
+        ld      (BGM_STEP), a
+        ld      a, #7
+        ld      (BGM_TEMPO), a
+        call    ym_init_instruments
         xor     a
         out     (PORT_ENABLE_NMI), a
         ld      a, #0x03
@@ -210,108 +205,64 @@ check_timer:
         jr      z, main_loop
         ld      bc, #0x272A
         call    ym_write_a
-        call    bgm_on_timer_b
+        call    bgm_tick_60hz
         jr      main_loop
 
 dispatch_cmd:
         ld      a, e
         cp      #0x10
         ret     c
-        jr      nz, 1$
-        xor     a
-        ld      (BGM_ID), a
-        jp      ym_silence_bgm
-1$:     cp      #0x18
-        jr      nc, 2$
-        sub     #0x10                   ; 0x11..0x17 => Démarrage thème 1..7 au pas 0
-        ld      d, #0
-        jp      bgm_load_song
-2$:     cp      #0x19
-        jr      c, 3$
+        cp      #0x15
+        jr      c, set_bgm_cmd
         cp      #0x20
-        jr      nc, 3$
-        sub     #0x18                   ; 0x19..0x1F => Reprise thème 1..7 (Pause/Roulette)
-        ld      d, #1
-        jp      bgm_load_song
-3$:     cp      #0x20
         ret     c
         cp      #0x28
         ret     nc
-        sub     #0x20                   ; 0x20..0x27 => 8 SFX gameplay sur ADPCM-A Ch 0..3
-        ld      hl, #sfx_table
-        jp      play_adpcm_indexed
-
-;;; Charge un patch FM 4-opérateurs (26 octets) : A = patch_id, TMP_PORT, TMP_CHOFF
-ym_load_patch:
+        sub     #0x20
         ld      l, a
         ld      h, #0
-        add     hl, hl
-        ld      e, l
         ld      d, h
+        ld      e, l
         add     hl, hl
-        add     hl, hl
-        ld      c, l
-        ld      b, h
-        add     hl, hl
-        add     hl, bc
         add     hl, de
-        ld      de, #fm_patch_table
+        add     hl, hl
+        ld      de, #sfx_table
         add     hl, de
-        ld      a, (TMP_CHOFF)
-        add     a, #0x30
-        ld      b, a
-        ld      d, #24
-1$:     ld      c, (hl)
-        inc     hl
-        call    ym_write_p
-        ld      a, b
-        add     a, #4
-        ld      b, a
-        dec     d
-        jr      nz, 1$
-        ld      c, #0x00
-        ld      d, #4
-2$:     call    ym_write_p
-        ld      a, b
-        add     a, #4
-        ld      b, a
-        dec     d
-        jr      nz, 2$
-        ld      a, b
-        add     a, #0x10
-        ld      b, a
-        ld      c, (hl)
-        inc     hl
-        call    ym_write_p
-        ld      a, b
-        add     a, #4
-        ld      b, a
-        ld      c, (hl)
-        jp      ym_write_p
+        jp      play_adpcm_a
 
-;;; Déclenche un échantillon ADPCM-A (table de 7 octets : ch, bit, vol, s_lo, s_hi, e_lo, e_hi)
-play_adpcm_indexed:
-        ld      c, a
-        ld      b, #0
-        push    hl
-        ld      l, c
-        ld      h, b
-        add     hl, hl
-        add     hl, hl
-        add     hl, hl
+set_bgm_cmd:
+        sub     #0x10
+        ld      (BGM_MODE), a
+        ld      e, a
+        xor     a
+        ld      (BGM_TICK), a
+        ld      (BGM_STEP), a
+        ld      a, e
         or      a
-        sbc     hl, bc                  ; * 7
-        pop     de
-        add     hl, de
-        ld      e, (hl)                 ; canal 0..5
+        jp      z, ym_init_instruments
+        ld      b, #9
+        cp      #1
+        jr      z, 1$
+        ld      b, #7
+        cp      #2
+        jr      z, 1$
+        ld      b, #5
+        cp      #3
+        jr      z, 1$
+        ld      b, #6
+1$:     ld      a, b
+        ld      (BGM_TEMPO), a
+        ret
+
+play_adpcm_a:
+        ld      e, (hl)
         inc     hl
-        ld      d, (hl)                 ; masque bit (1 << ch)
+        ld      d, (hl)
         inc     hl
         ld      a, #0x08
         add     a, e
         ld      b, a
-        ld      c, (hl)                 ; pan L+R | volume
-        inc     hl
+        ld      c, #0xDD
         call    ym_write_b
         ld      a, #0x10
         add     a, e
@@ -341,14 +292,102 @@ play_adpcm_indexed:
         jp      ym_write_b
 
 sfx_table:
-        .db SFX_SHOT_M16_CH,       SFX_SHOT_M16_BIT,       0xDF, SFX_SHOT_M16_START_LSB,       SFX_SHOT_M16_START_MSB,       SFX_SHOT_M16_STOP_LSB,       SFX_SHOT_M16_STOP_MSB
-        .db SFX_SHOT_HEAVY_CH,     SFX_SHOT_HEAVY_BIT,     0xDF, SFX_SHOT_HEAVY_START_LSB,     SFX_SHOT_HEAVY_START_MSB,     SFX_SHOT_HEAVY_STOP_LSB,     SFX_SHOT_HEAVY_STOP_MSB
-        .db SFX_PREDATOR_CLICK_CH, SFX_PREDATOR_CLICK_BIT, 0xDF, SFX_PREDATOR_CLICK_START_LSB, SFX_PREDATOR_CLICK_START_MSB, SFX_PREDATOR_CLICK_STOP_LSB, SFX_PREDATOR_CLICK_STOP_MSB
-        .db SFX_LASER_LOCK_CH,     SFX_LASER_LOCK_BIT,     0xDF, SFX_LASER_LOCK_START_LSB,     SFX_LASER_LOCK_START_MSB,     SFX_LASER_LOCK_STOP_LSB,     SFX_LASER_LOCK_STOP_MSB
-        .db SFX_MUD_SWITCH_CH,     SFX_MUD_SWITCH_BIT,     0xDF, SFX_MUD_SWITCH_START_LSB,     SFX_MUD_SWITCH_START_MSB,     SFX_MUD_SWITCH_STOP_LSB,     SFX_MUD_SWITCH_STOP_MSB
-        .db SFX_LOG_EXPLODE_CH,    SFX_LOG_EXPLODE_BIT,    0xDF, SFX_LOG_EXPLODE_START_LSB,    SFX_LOG_EXPLODE_START_MSB,    SFX_LOG_EXPLODE_STOP_LSB,    SFX_LOG_EXPLODE_STOP_MSB
-        .db SFX_CHOPPER_SIREN_CH,  SFX_CHOPPER_SIREN_BIT,  0xDF, SFX_CHOPPER_SIREN_START_LSB,  SFX_CHOPPER_SIREN_START_MSB,  SFX_CHOPPER_SIREN_STOP_LSB,  SFX_CHOPPER_SIREN_STOP_MSB
-        .db SFX_UI_BLIP_CH,        SFX_UI_BLIP_BIT,        0xDF, SFX_UI_BLIP_START_LSB,        SFX_UI_BLIP_START_MSB,        SFX_UI_BLIP_STOP_LSB,        SFX_UI_BLIP_STOP_MSB
+        .db SFX_SHOT_M16_CH,       SFX_SHOT_M16_BIT,       SFX_SHOT_M16_START_LSB,       SFX_SHOT_M16_START_MSB,       SFX_SHOT_M16_STOP_LSB,       SFX_SHOT_M16_STOP_MSB
+        .db SFX_SHOT_HEAVY_CH,     SFX_SHOT_HEAVY_BIT,     SFX_SHOT_HEAVY_START_LSB,     SFX_SHOT_HEAVY_START_MSB,     SFX_SHOT_HEAVY_STOP_LSB,     SFX_SHOT_HEAVY_STOP_MSB
+        .db SFX_PREDATOR_CLICK_CH, SFX_PREDATOR_CLICK_BIT, SFX_PREDATOR_CLICK_START_LSB, SFX_PREDATOR_CLICK_START_MSB, SFX_PREDATOR_CLICK_STOP_LSB, SFX_PREDATOR_CLICK_STOP_MSB
+        .db SFX_LASER_LOCK_CH,     SFX_LASER_LOCK_BIT,     SFX_LASER_LOCK_START_LSB,     SFX_LASER_LOCK_START_MSB,     SFX_LASER_LOCK_STOP_LSB,     SFX_LASER_LOCK_STOP_MSB
+        .db SFX_MUD_SWITCH_CH,     SFX_MUD_SWITCH_BIT,     SFX_MUD_SWITCH_START_LSB,     SFX_MUD_SWITCH_START_MSB,     SFX_MUD_SWITCH_STOP_LSB,     SFX_MUD_SWITCH_STOP_MSB
+        .db SFX_LOG_EXPLODE_CH,    SFX_LOG_EXPLODE_BIT,    SFX_LOG_EXPLODE_START_LSB,    SFX_LOG_EXPLODE_START_MSB,    SFX_LOG_EXPLODE_STOP_LSB,    SFX_LOG_EXPLODE_STOP_MSB
+        .db SFX_CHOPPER_SIREN_CH,  SFX_CHOPPER_SIREN_BIT,  SFX_CHOPPER_SIREN_START_LSB,  SFX_CHOPPER_SIREN_START_MSB,  SFX_CHOPPER_SIREN_STOP_LSB,  SFX_CHOPPER_SIREN_STOP_MSB
+        .db SFX_UI_BLIP_CH,        SFX_UI_BLIP_BIT,        SFX_UI_BLIP_START_LSB,        SFX_UI_BLIP_START_MSB,        SFX_UI_BLIP_STOP_LSB,        SFX_UI_BLIP_STOP_MSB
 
-        .include "z80_bgm_seq.inc"
-        .include "ym2610_bgm_data.inc"
+bgm_tick_60hz:
+        ld      a, (BGM_MODE)
+        or      a
+        ret     z
+        ld      a, (BGM_TICK)
+        inc     a
+        ld      (BGM_TICK), a
+        ld      hl, #BGM_TEMPO
+        cp      (hl)
+        jr      nc, bgm_advance_step
+        cp      #3
+        ret     nz
+        ld      bc, #0x2801
+        call    ym_write_a
+        ld      bc, #0x0A02
+        jp      ym_write_a
+
+bgm_advance_step:
+        xor     a
+        ld      (BGM_TICK), a
+        ld      a, (BGM_STEP)
+        and     #0x0F
+        ld      e, a
+        inc     a
+        and     #0x0F
+        ld      (BGM_STEP), a
+        ld      a, (BGM_MODE)
+        dec     a
+        and     #0x03
+        rlca
+        rlca
+        rlca
+        rlca
+        add     a, e
+        ld      c, a
+        ld      b, #0
+        ld      hl, #bgm_bass_lsb
+        add     hl, bc
+        ld      d, (hl)
+        ld      hl, #bgm_bass_msb
+        add     hl, bc
+        ld      a, (hl)
+        or      a
+        jr      z, skip_fm_bass
+        push    bc
+        ld      b, #0xA5
+        ld      c, a
+        call    ym_write_a
+        ld      b, #0xA1
+        ld      c, d
+        call    ym_write_a
+        ld      bc, #0x28F1
+        call    ym_write_a
+        pop     bc
+skip_fm_bass:
+        ld      hl, #bgm_arp_fine
+        add     hl, bc
+        ld      a, (hl)
+        push    bc
+        ld      b, #0x00
+        ld      c, a
+        call    ym_write_a
+        ld      bc, #0x0101
+        call    ym_write_a
+        ld      bc, #0x080A
+        call    ym_write_a
+        pop     bc
+        ld      a, e
+        and     #0x03
+        ld      c, #0x0B
+        jr      z, 2$
+        ld      c, #0x05
+2$:     ld      b, #0x0A
+        jp      ym_write_a
+
+bgm_bass_msb:
+        .db 0x12,0x00,0x12,0x12, 0x13,0x00,0x12,0x00, 0x11,0x00,0x11,0x12, 0x12,0x00,0x13,0x12
+        .db 0x12,0x12,0x00,0x12, 0x13,0x12,0x00,0x14, 0x12,0x12,0x00,0x12, 0x14,0x13,0x12,0x00
+        .db 0x13,0x13,0x13,0x14, 0x13,0x13,0x14,0x15, 0x13,0x13,0x13,0x14, 0x15,0x14,0x13,0x14
+        .db 0x13,0x00,0x14,0x00, 0x15,0x00,0x16,0x16, 0x15,0x00,0x16,0x00, 0x1A,0x1A,0x00,0x00
+bgm_bass_lsb:
+        .db 0x84,0x00,0x84,0x84, 0x08,0x00,0x84,0x00, 0xE2,0x00,0xE2,0x84, 0x84,0x00,0x08,0x60
+        .db 0x84,0x84,0x00,0x9C, 0x08,0x84,0x00,0x44, 0x84,0x84,0x00,0x9C, 0x44,0x20,0x84,0x00
+        .db 0x20,0x20,0x20,0x38, 0x20,0x20,0x58,0x84, 0x20,0x20,0x20,0x38, 0x84,0x58,0x38,0x20
+        .db 0x20,0x00,0x44,0x00, 0x84,0x00,0xD6,0xD6, 0x84,0x00,0xD6,0x00, 0x40,0x40,0x00,0x00
+bgm_arp_fine:
+        .db 0xAE,0x92,0x74,0x92, 0xAE,0x82,0x6E,0x82, 0xB8,0x9A,0x7C,0x9A, 0xAE,0x92,0x6E,0x74
+        .db 0x92,0x74,0x6E,0x92, 0x82,0x6E,0x5C,0x74, 0x92,0x74,0x6E,0x92, 0x5C,0x68,0x74,0x82
+        .db 0x68,0x62,0x58,0x62, 0x68,0x58,0x4E,0x58, 0x68,0x62,0x58,0x4E, 0x46,0x4E,0x58,0x62
+        .db 0x82,0x68,0x58,0x41, 0x68,0x58,0x41,0x34, 0x58,0x41,0x34,0x2C, 0x41,0x34,0x41,0x34

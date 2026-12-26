@@ -133,7 +133,16 @@ def convert_iso_bytes_to_bincue(
         for lba in range(data_sectors):
             fp.write(encode_mode1_2352_sector(mv[lba * LOGICAL_SECTOR : (lba + 1) * LOGICAL_SECTOR], lba))
 
-        if audio_tracks:
+        if not audio_tracks:
+            # Fallback single 4-second silent CD-DA track
+            fp.write(b"\x00" * ((AUDIO_PREGAP + AUDIO_MIN_FRAMES) * RAW_SECTOR))
+            cue_lines.extend([
+                "  TRACK 02 AUDIO",
+                f"    INDEX 00 {frames_to_msf_str(cursor_frames)}",
+                f"    INDEX 01 {frames_to_msf_str(cursor_frames + AUDIO_PREGAP)}",
+            ])
+            cursor_frames += AUDIO_PREGAP + AUDIO_MIN_FRAMES
+        else:
             for idx, trk in enumerate(audio_tracks):
                 trk_no = idx + 2
                 pregap = int(trk.get("pregap_sectors", AUDIO_PREGAP))
@@ -206,8 +215,8 @@ def verify_mode1_2352_disc(bin_path: Path, cue_path: Path) -> dict[str, bytes]:
         r"TRACK (\d\d) AUDIO\s+INDEX 00 (\d\d):(\d\d):(\d\d)\s+INDEX 01 (\d\d):(\d\d):(\d\d)",
         cue_txt,
     ))
-    if not audio_matches and "AUDIO" in cue_txt:
-        raise AssertionError("Malformed AUDIO track block in CUE")
+    if not audio_matches:
+        raise AssertionError("Missing TRACK 02..NN AUDIO entries in Mixed-Mode CUE")
 
     raw = bin_path.read_bytes()
     if len(raw) % RAW_SECTOR != 0:
@@ -225,7 +234,7 @@ def verify_mode1_2352_disc(bin_path: Path, cue_path: Path) -> dict[str, bytes]:
             raise AssertionError(f"Track {trk_no:02d}: pregap {idx01 - idx00} != {AUDIO_PREGAP} sectors")
         parsed_audio.append((trk_no, idx00, idx01))
 
-    data_sectors = parsed_audio[0][1] if parsed_audio else total_frames
+    data_sectors = parsed_audio[0][1]
     mv = memoryview(raw)
 
     for pos, (trk_no, idx00, idx01) in enumerate(parsed_audio):

@@ -1,5 +1,5 @@
 /*
- * cdda_audio.h — Gestionnaire Musical YM2610 7 Thèmes & Pile de Reprise Pause/Roulette
+ * cdda_audio.h — Pilotage CD-DA 7 Pistes (02_menu..08_roulette) & Pile de Reprise Pause/Roulette
  * HUNTER PREDATOR — SNK Neo Geo CD / CDZ (4:3 Horizontal 320x224, 100% Français)
  */
 
@@ -9,14 +9,14 @@
 #include "neogeo_hw.h"
 
 #define BGM_STOP                0u
-#define BGM_MENU                1u  /* YM2610 Thème 1 : 02_menu      */
-#define BGM_JUNGLE              2u  /* YM2610 Thème 2 : 03_jungle    */
-#define BGM_HUNT                3u  /* YM2610 Thème 3 : 04_night     */
+#define BGM_MENU                1u  /* TRACK 02 : 02_menu      */
+#define BGM_JUNGLE              2u  /* TRACK 03 : 03_jungle    */
+#define BGM_HUNT                3u  /* TRACK 04 : 04_night     */
 #define BGM_NIGHT               BGM_HUNT
-#define BGM_BOSS                4u  /* YM2610 Thème 4 : 05_boss      */
-#define BGM_VICTORY             5u  /* YM2610 Thème 5 : 06_victory   */
-#define BGM_PAUSE               6u  /* YM2610 Thème 6 : 07_pause     */
-#define BGM_ROULETTE            7u  /* YM2610 Thème 7 : 08_roulette  */
+#define BGM_BOSS                4u  /* TRACK 05 : 05_boss      */
+#define BGM_VICTORY             5u  /* TRACK 06 : 06_victory   */
+#define BGM_PAUSE               6u  /* TRACK 07 : 07_pause     */
+#define BGM_ROULETTE            7u  /* TRACK 08 : 08_roulette  */
 
 void cdda_audio_init(void);
 void cdda_audio_play_role(u8 bgm_role);

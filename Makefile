@@ -47,7 +47,7 @@ SPR_PLANE_B     := $(NEOCD_DIR)/spr_plane_b.bin
 Z80_RAW_BIN     := $(NEOCD_DIR)/raw_hunter.z80
 PCM_BANK_BIN    := $(NEOCD_DIR)/pcm_bank.bin
 PRG_RAW_BIN     := $(NEOCD_DIR)/raw_hunter.prg
-YM_BGM_INC      := $(GEN_DIR)/ym2610_bgm_data.inc
+CDDA_MANIFEST   := $(NEOCD_DIR)/cdda_manifest.json
 
 FIX_BANK_SIZE   := 0x020000
 SPR_PLANE_SIZE  := 0x100000
@@ -56,6 +56,7 @@ PCM_BANK_SIZE   := 0x080000
 
 QUANT_STAMP     := $(GEN_DIR)/.quantized_hd.stamp
 SCREENS_STAMP   := $(GEN_DIR)/.screens_audio_hd.stamp
+CDDA_STAMP      := $(GEN_DIR)/.cdda_tracks_7.stamp
 
 ASSETS_RAW_ALL  := $(wildcard assets_raw/*)
 MUSIC_RAW_FILES := $(wildcard music_raw/*)
@@ -101,7 +102,7 @@ all: $(NEOCD_CUE)
 
 neocd: $(NEOCD_CUE)
 
-assets: $(FIX_BANK_BIN) $(QUANT_STAMP) $(PCM_BANK_BIN) $(YM_BGM_INC) $(Z80_RAW_BIN)
+assets: $(FIX_BANK_BIN) $(QUANT_STAMP) $(PCM_BANK_BIN) $(Z80_RAW_BIN) $(CDDA_STAMP)
 
 $(FIX_BANK_BIN): tools/build_fix_srom.py
 	@mkdir -p $(NEOCD_DIR) $(GEN_DIR)
@@ -156,13 +157,19 @@ $(QUANT_STAMP): tools/quantize_crom.py tools/asset_utils.py $(NORM_DIR)/manifest
 $(GEN_DIR)/crom_assets.h $(GEN_DIR)/crom_assets.c $(SPR_PLANE_A) $(SPR_PLANE_B): $(QUANT_STAMP)
 	@test -f $@ || (rm -f $(QUANT_STAMP) && $(MAKE) $(QUANT_STAMP))
 
-$(YM_BGM_INC): tools/transcribe_ym2610_bgm.py $(MUSIC_RAW_FILES)
-	@mkdir -p $(GEN_DIR)
-	$(PYTHON) tools/transcribe_ym2610_bgm.py \
+$(CDDA_STAMP): tools/build_cdda_tracks.py $(MUSIC_RAW_FILES)
+	@mkdir -p $(CDDA_DIR) $(GEN_DIR)
+	$(PYTHON) tools/build_cdda_tracks.py \
 		--music-dir music_raw \
-		--out-inc $@
+		--out-dir $(CDDA_DIR) \
+		--out-manifest $(CDDA_MANIFEST) \
+		--out-header $(GEN_DIR)/cdda_tracks.h
+	@touch $@
 
-$(Z80_RAW_BIN): sound/z80_driver.s sound/z80_bgm_seq.inc sound/neogeo_z80.inc $(GEN_DIR)/vrom_sfx.inc $(YM_BGM_INC)
+$(CDDA_MANIFEST) $(GEN_DIR)/cdda_tracks.h: $(CDDA_STAMP)
+	@test -f $@ || (rm -f $(CDDA_STAMP) && $(MAKE) $(CDDA_STAMP))
+
+$(Z80_RAW_BIN): sound/z80_driver.s sound/neogeo_z80.inc $(GEN_DIR)/vrom_sfx.inc
 	@mkdir -p $(OBJ_DIR) $(GEN_DIR) $(NEOCD_DIR)
 	$(Z80_AS) -Isound -I$(GEN_DIR) -o $(OBJ_DIR)/z80_driver.rel sound/z80_driver.s
 	$(Z80_LD) -ni -b CODE=0x0100 $(GEN_DIR)/z80_driver.ihx $(OBJ_DIR)/z80_driver.rel
@@ -172,7 +179,7 @@ $(CRT0_OBJ): src/neocd_crt0.s
 	@mkdir -p $(OBJ_DIR)
 	$(M68K_GCC) -m68000 -c $< -o $@
 
-$(OBJ_DIR)/%.o: src/%.c $(wildcard src/*.h) $(GEN_DIR)/crom_assets.h
+$(OBJ_DIR)/%.o: src/%.c $(wildcard src/*.h) $(GEN_DIR)/crom_assets.h $(GEN_DIR)/cdda_tracks.h
 	@mkdir -p $(OBJ_DIR)
 	$(M68K_GCC) $(CFLAGS) -c $< -o $@
 
@@ -191,7 +198,7 @@ $(PRG_RAW_BIN): $(ELF)
 $(NEOCD_CUE) $(NEOCD_BIN): tools/build_neocd_assets.py tools/build_title_sys.py \
                            tools/make_neocd_iso.py tools/iso_to_mode1_2352.py \
                            tools/verify_neocd_master.py $(ASSETS_RAW_ALL) \
-                           $(PRG_RAW_BIN) $(Z80_RAW_BIN) \
+                           $(PRG_RAW_BIN) $(Z80_RAW_BIN) $(CDDA_MANIFEST) \
                            $(FIX_BANK_BIN) $(SPR_PLANE_A) $(SPR_PLANE_B) $(PCM_BANK_BIN)
 	@mkdir -p $(DISC_DIR)
 	$(PYTHON) tools/build_neocd_assets.py \
@@ -208,6 +215,7 @@ $(NEOCD_CUE) $(NEOCD_BIN): tools/build_neocd_assets.py tools/build_title_sys.py 
 		--preview $(GEN_DIR)/title_sys_preview.png
 	$(PYTHON) tools/make_neocd_iso.py \
 		--stage-dir $(DISC_DIR) \
+		--cdda-manifest $(CDDA_MANIFEST) \
 		--out-bin $(NEOCD_BIN) \
 		--out-cue $(NEOCD_CUE)
 	$(PYTHON) tools/verify_neocd_master.py \
