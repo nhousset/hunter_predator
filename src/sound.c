@@ -1,11 +1,11 @@
 /*
- * sound.c — File de Commandes SFX Z80 ADPCM-A + Délégation CD-DA 7 Pistes (cdda_audio.c)
- * HUNTER PREDATOR — SNK Neo Geo CD / CDZ (4:3 Horizontal 320x224)
+ * sound.c — File de Commandes Z80 / YM2610 (Musiques FM/SSG/Batterie + SFX ADPCM-A)
+ * HUNTER PREDATOR — SNK Neo Geo CD / CDZ (4:3 Horizontal 320x224, 100% Français)
  */
 
 #include "sound.h"
 
-#define SND_QUEUE_SIZE 8u
+#define SND_QUEUE_SIZE 16u
 
 static u8 g_snd_queue[SND_QUEUE_SIZE];
 static u8 g_q_wr;
@@ -14,7 +14,7 @@ static u8 g_shot_rate_cd;
 static u8 g_lock_rate_cd;
 static u8 g_siren_rate_cd;
 
-static void enqueue_z80(u8 cmd) {
+void sound_enqueue_z80(u8 cmd) {
     u8 next = (u8)((g_q_wr + 1u) & (SND_QUEUE_SIZE - 1u));
     if (next == g_q_rd) return;
     g_snd_queue[g_q_wr] = cmd;
@@ -28,7 +28,7 @@ void sound_init(void) {
     g_lock_rate_cd = 0u;
     g_siren_rate_cd = 0u;
     cdda_audio_init();
-    enqueue_z80(SND_Z80_SILENCE_FM);
+    sound_enqueue_z80(SND_Z80_SILENCE_FM);
 }
 
 void sound_play_bgm(u8 bgm_role) {
@@ -54,7 +54,7 @@ void sound_play_sfx(u8 sfx_cmd) {
         if (g_siren_rate_cd > 0u) return;
         g_siren_rate_cd = 32u;
     }
-    enqueue_z80(sfx_cmd);
+    sound_enqueue_z80(sfx_cmd);
 }
 
 void sound_update_frame(void) {

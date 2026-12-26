@@ -18,7 +18,8 @@ GAMELIST_DESC_FR = (
     "abyssale et son pont obligatoire, cachez-vous sous 350+ palmiers destructibles ou dans la "
     "boue pour briser la visée laser Predator, récoltez les trophées de chasse pour déclencher "
     "la Roulette de Palier (LV.1..5 sur 12 médaillons), écrasez l'Elder Predator sous les pièges "
-    "et accrochez-vous à l'échelle du Huey lors de l'extraction finale ! Bande-son CD-DA 7 pistes."
+    "et accrochez-vous à l'échelle du Huey lors de l'extraction finale ! "
+    "Bande-son native YM2610 (FM/SSG/ADPCM-A) 7 thèmes."
 )
 
 

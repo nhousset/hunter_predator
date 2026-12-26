@@ -117,11 +117,76 @@ def sfx_ui_blip() -> np.ndarray:
     return np.clip(np.sign(np.sin(2.0 * math.pi * phase)) * 0.65 * np.exp(-t * 18.0), -1.0, 1.0)
 
 
+def drm_kick() -> np.ndarray:
+    n = int(SAMPLE_RATE * 0.14)
+    t = np.linspace(0.0, 0.14, n, endpoint=False)
+    ph = np.cumsum(44.0 + 128.0 * np.exp(-t * 34.0)) / SAMPLE_RATE
+    body = np.sin(2.0 * math.pi * ph) * np.exp(-t * 16.0)
+    click = (0.55 * np.sin(2.0 * math.pi * 1150.0 * t) + 0.45 * _noise(n, 701)) * np.exp(-t * 145.0)
+    return np.clip(np.tanh((body * 1.25 + click * 0.55) * 1.35), -1.0, 1.0)
+
+
+def drm_tom() -> np.ndarray:
+    n = int(SAMPLE_RATE * 0.16)
+    t = np.linspace(0.0, 0.16, n, endpoint=False)
+    ph = np.cumsum(108.0 + 118.0 * np.exp(-t * 24.0)) / SAMPLE_RATE
+    shell = (0.85 * np.sin(2.0 * math.pi * ph) + 0.25 * np.sin(4.0 * math.pi * ph)) * np.exp(-t * 15.0)
+    rim = _noise(n, 702) * np.exp(-t * 110.0) * 0.35
+    return np.clip((shell + rim) * 1.15, -1.0, 1.0)
+
+
+def drm_snare() -> np.ndarray:
+    n = int(SAMPLE_RATE * 0.17)
+    t = np.linspace(0.0, 0.17, n, endpoint=False)
+    ph = np.cumsum(142.0 + 68.0 * np.exp(-t * 38.0)) / SAMPLE_RATE
+    body = np.sin(2.0 * math.pi * ph) * np.exp(-t * 26.0) * 0.68
+    raw_n = _noise(n, 703)
+    hp_n = raw_n - np.convolve(raw_n, np.ones(5) / 5.0, mode="same")
+    wires = hp_n * (0.75 * np.exp(-t * 19.0) + 0.35 * np.exp(-t * 65.0))
+    return np.clip(np.tanh((body + wires * 1.15) * 1.35), -1.0, 1.0)
+
+
+def _cymbal_cluster(t: np.ndarray, seed: int) -> np.ndarray:
+    n = len(t)
+    raw_n = _noise(n, seed)
+    hp_n = raw_n - np.convolve(raw_n, np.ones(4) / 4.0, mode="same")
+    metal = (
+        np.sign(np.sin(2.0 * math.pi * 3140.0 * t)) * 0.22
+        + np.sign(np.sin(2.0 * math.pi * 4310.0 * t)) * 0.20
+        + np.sign(np.sin(2.0 * math.pi * 5680.0 * t)) * 0.18
+        + np.sin(2.0 * math.pi * 7190.0 * t) * 0.18
+    )
+    return 0.52 * metal + 0.72 * hp_n
+
+
+def drm_chh() -> np.ndarray:
+    n = int(SAMPLE_RATE * 0.055)
+    t = np.linspace(0.0, 0.055, n, endpoint=False)
+    return np.clip(_cymbal_cluster(t, 704) * np.exp(-t * 74.0) * 1.25, -1.0, 1.0)
+
+
+def drm_ohh() -> np.ndarray:
+    n = int(SAMPLE_RATE * 0.20)
+    t = np.linspace(0.0, 0.20, n, endpoint=False)
+    return np.clip(_cymbal_cluster(t, 705) * np.exp(-t * 16.5) * 1.15, -1.0, 1.0)
+
+
+def drm_crash() -> np.ndarray:
+    n = int(SAMPLE_RATE * 0.42)
+    t = np.linspace(0.0, 0.42, n, endpoint=False)
+    shimmer = 0.82 + 0.18 * np.sin(2.0 * math.pi * 23.0 * t)
+    clang = np.sin(2.0 * math.pi * 1960.0 * t) * np.exp(-t * 14.0) * 0.28
+    return np.clip((_cymbal_cluster(t, 706) * shimmer + clang) * np.exp(-t * 6.8) * 1.20, -1.0, 1.0)
+
+
 SFX_SPECS: List[Tuple[str, int, Callable[[], np.ndarray]]] = [
     ("SHOT_M16", 0, sfx_shot_m16), ("SHOT_HEAVY", 0, sfx_shot_heavy),
-    ("PREDATOR_CLICK", 1, sfx_predator_click), ("LASER_LOCK", 2, sfx_laser_lock),
-    ("MUD_SWITCH", 3, sfx_mud_switch), ("LOG_EXPLODE", 4, sfx_log_explode),
-    ("CHOPPER_SIREN", 5, sfx_chopper_siren), ("UI_BLIP", 3, sfx_ui_blip),
+    ("PREDATOR_CLICK", 1, sfx_predator_click), ("LASER_LOCK", 1, sfx_laser_lock),
+    ("MUD_SWITCH", 2, sfx_mud_switch), ("UI_BLIP", 2, sfx_ui_blip),
+    ("LOG_EXPLODE", 3, sfx_log_explode), ("CHOPPER_SIREN", 3, sfx_chopper_siren),
+    ("DRM_KICK", 4, drm_kick), ("DRM_TOM", 4, drm_tom),
+    ("DRM_SNARE", 5, drm_snare), ("DRM_CHH", 5, drm_chh),
+    ("DRM_OHH", 5, drm_ohh), ("DRM_CRASH", 5, drm_crash),
 ]
 
 

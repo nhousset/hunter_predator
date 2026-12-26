@@ -192,7 +192,7 @@ def build_bin_and_cue(
         if extracted.get(k) != v:
             raise AssertionError(f"MODE1/2352 roundtrip mismatch on {k}")
 
-    n_audio = len(audio_tracks) if audio_tracks else 1
+    n_audio = len(audio_tracks) if audio_tracks else 0
     print(
         f"[neocd-bincue] Wrote {out_bin} ({total_frames * RAW_SECTOR} B, "
         f"T01={data_secs} MODE1/2352 + {n_audio} CD-DA tracks) + {out_cue.name}"

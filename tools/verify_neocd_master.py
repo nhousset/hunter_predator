@@ -87,10 +87,7 @@ def audit_cue_and_extract_iso(bin_path: Path, cue_path: Path) -> tuple[bytes, in
         audio_tracks.append((tno, s00, s01))
         pos += 3
 
-    if not audio_tracks:
-        raise AssertionError("Mixed-Mode disc requires at least TRACK 02 AUDIO")
-
-    data_sectors = audio_tracks[0][1]
+    data_sectors = audio_tracks[0][1] if audio_tracks else total_sectors
     mv = memoryview(raw)
 
     # 100% ECMA-130 Mode 1 Sync + BCD MSF + EDC + Reed-Solomon ECC P & Q sweep on Track 01
@@ -323,8 +320,12 @@ def audit_prg_and_elf(prg: bytes, elf_path: Path | None) -> None:
 
 
 def audit_codebase_and_budgets(repo_root: Path, files: dict[str, bytes], n_audio: int) -> tuple[int, int]:
-    if n_audio != 7:
-        raise AssertionError(f"Expected 7 CD-DA tracks (TRACK 02..08 AUDIO), got {n_audio}")
+    if n_audio != 0:
+        raise AssertionError(f"Expected 0 CD-DA tracks (100% native YM2610 disc), got {n_audio}")
+    z80_act = len(files["HUNTER.Z80"].rstrip(b"\x00\xff"))
+    pcm_act = len(files["HUNTER.PCM"].rstrip(b"\x00\x08\x80"))
+    if not (14000 <= z80_act <= 65536) or not (24000 <= pcm_act <= 524288):
+        raise AssertionError(f"YM2610 Z80/PCM active payload out of range: Z80={z80_act}B, PCM={pcm_act}B")
 
     spr_tiles = len(files["HUNTER.SPR"]) // 128
     if not (3000 <= spr_tiles <= 10000):
@@ -368,7 +369,7 @@ def audit_codebase_and_budgets(repo_root: Path, files: dict[str, bytes], n_audio
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="Audit SNK Neo Geo CD Front/Top/CDZ Mixed-Mode Master.")
+    ap = argparse.ArgumentParser(description="Audit SNK Neo Geo CD Front/Top/CDZ Native YM2610 Master.")
     ap.add_argument("--bin", type=Path, required=True)
     ap.add_argument("--cue", type=Path, required=True)
     ap.add_argument("--elf", type=Path, default=Path("build/hunter_predator.elf"))
@@ -381,8 +382,8 @@ def main() -> None:
     spr_tiles, n_pals = audit_codebase_and_budgets(repo_root, files, n_audio)
     print(
         f"[verify-neocd-master] PASS: {args.bin} ({args.bin.stat().st_size} B) + {args.cue.name} | "
-        f"T01={len(iso_bytes)//2048} MODE1/2352 (EDC/ECC + L/M-Path BE + 702/739/776 + TITLE_J/U/E.SYS) + "
-        f"{n_audio} CD-DA | SPR={spr_tiles} tiles, {n_pals}+6 pals | 0 .sh, 100% <=400L, MC68000 OK"
+        f"T01={len(iso_bytes)//2048} MODE1/2352 (EDC/ECC + L/M-Path BE + 702/739/776 + TITLE_J/U/E.SYS) | "
+        f"YM2610 Native ({n_audio} CD-DA) | SPR={spr_tiles} tiles, {n_pals}+6 pals | 0 .sh, 100% <=400L, MC68000 OK"
     )
 
 
