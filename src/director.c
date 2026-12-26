@@ -144,7 +144,7 @@ static void update_elder_boss(const player_t *pl) {
     math_unit_vec_fp(dx, dy, &ux, &uy);
 
     if (g_dir.boss_unmasked == 0u) {
-        s32 spd = (dist_m > 130) ? 280 : 128;
+        s32 spd = (dist_m > 130) ? 440 : 220;
         vx = (ux * spd) >> 8;
         vy = (uy * spd) >> 8;
         if (pl->in_cover == 0u && g_boss.attack_cd == 0u && dist_m <= 280) {
@@ -153,7 +153,7 @@ static void update_elder_boss(const player_t *pl) {
             enemies_spawn_enemy_shot(bx, by, (s16)(dx + px_perp), (s16)(dy + py_perp), 1u);
             enemies_spawn_enemy_shot(bx, by, (s16)(dx - px_perp), (s16)(dy - py_perp), 1u);
             g_boss.decloak_timer = 60u;
-            g_boss.attack_cd = 72u;
+            g_boss.attack_cd = 52u;
             sound_play_sfx(SND_SFX_LASER_LOCK);
         }
     } else {
@@ -162,13 +162,13 @@ static void update_elder_boss(const player_t *pl) {
             vx = g_boss.leap_vx;
             vy = g_boss.leap_vy;
         } else {
-            vx = (ux * 420) >> 8;
-            vy = (uy * 420) >> 8;
-            if (g_boss.attack_cd == 0u && dist_m <= 220) {
-                g_boss.leap_vx = (ux * 920) >> 8;
-                g_boss.leap_vy = (uy * 920) >> 8;
-                g_boss.leap_timer = 18u;
-                g_boss.attack_cd = 60u;
+            vx = (ux * 620) >> 8;
+            vy = (uy * 620) >> 8;
+            if (g_boss.attack_cd == 0u && dist_m <= 230) {
+                g_boss.leap_vx = (ux * 1220) >> 8;
+                g_boss.leap_vy = (uy * 1220) >> 8;
+                g_boss.leap_timer = 15u;
+                g_boss.attack_cd = 44u;
                 enemies_spawn_enemy_shot(bx, by, dx, dy, 1u);
                 sound_play_sfx(SND_SFX_PREDATOR_CLICK);
             }

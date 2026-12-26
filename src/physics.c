@@ -11,14 +11,13 @@
 #include "hostages.h"
 #include "math_rng.h"
 
-/* Courbe sous-pixel 24.8 sur 18 ticks (6 frames x 3 ticks) : impulsion vive -> amorti final soyeux */
+/* Courbe sous-pixel 24.8 sur 15 ticks (6 frames) : impulsion vive (< 6.0 px/f) -> reprise nerveuse */
 static const u16 k_roll_curve_fp[ROLL_TOTAL_FRAMES] = {
-    1220u, 1340u, 1380u,   /* Frame 0 : impulsion initiale rapide */
-    1340u, 1280u, 1200u,   /* Frame 1 : plongeon tendu            */
-    1120u, 1040u,  950u,   /* Frame 2 : enroulement épaule        */
-     860u,  760u,  660u,   /* Frame 3 : bascule dorsale           */
-     550u,  440u,  340u,   /* Frame 4 : réception genou amortie   */
-     260u,  200u,  160u    /* Frame 5 : reprise d'appui fluide    */
+    1380u, 1480u, 1500u,
+    1460u, 1380u, 1280u,
+    1160u, 1020u,  880u,
+     720u,  580u,  440u,
+     340u,  260u,  200u
 };
 
 u8 physics_foot_hits_world(s16 px, s16 py, u8 check_props) {

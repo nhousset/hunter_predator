@@ -12,11 +12,11 @@
 #define FOOT_CIRCLE_RAD_PX      6
 #define FOOT_CENTER_Y_OFF       4
 
-/* Vitesse Shock Troopers : 2.25 px/frame = 0x0240 (diagonale * 181 >> 8 = 0x0197) */
-#define PLAYER_WALK_SPEED_FP    0x0240
+/* Vitesse arcade nerveuse : 3.125 px/frame = 0x0320 (diagonale * 181 >> 8 = 0x0235) */
+#define PLAYER_WALK_SPEED_FP    0x0320
 
-/* Roulade tactique 6 frames x 3 ticks = 18 frames avec courbe d'impulsion/amorti sous-pixel */
-#define ROLL_TOTAL_FRAMES       18u
+/* Roulade tactique nerveuse 6 frames sur 15 ticks avec impulsion vive */
+#define ROLL_TOTAL_FRAMES       15u
 
 u8   physics_foot_hits_world(s16 px, s16 py, u8 check_props);
 

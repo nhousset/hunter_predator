@@ -30,7 +30,8 @@ static u16 g_prev_tile0[SHADOW_SLOT_ARRAY];
 static u16 g_prev_attr[SHADOW_SLOT_ARRAY];
 static u8  g_prev_tall[SHADOW_SLOT_ARRAY];
 
-static u8  g_scanline_counts[SCREEN_H];
+#define SCAN_BAND_COUNT       14u   /* 224 / 16 px = 14 bandes verticales LSPC2 */
+static u8  __attribute__((aligned(4))) g_band16_counts[16];
 static u16 g_world_used, g_world_prev_used, g_world_commit_count;
 static u16 g_hud_used, g_hud_prev_used, g_hud_commit_count;
 
@@ -279,18 +280,18 @@ void video_init(void) {
 }
 
 void video_begin_frame(void) {
-    u16 y;
+    u32 *b32 = (u32 *)g_band16_counts;
     g_world_used = 0u; g_hud_used = 0u; g_hi_active = 0u;
     g_stats.budget_clamped = 0u; g_stats.bg_dirty_strips = 0u;
-    for (y = 0u; y < (u16)SCREEN_H; y++) g_scanline_counts[y] = 0u;
+    b32[0] = 0u; b32[1] = 0u; b32[2] = 0u; b32[3] = 0u;
 }
 
-static u8 stage_asset_to_partition(u16 asset_id, s16 sx, s16 sy, u8 pal_override, u8 hflip,
-                                   u16 first_slot, u16 capacity, u16 *io_used) {
+static inline u8 stage_asset_to_partition(u16 asset_id, s16 sx, s16 sy, u8 pal_override, u8 hflip,
+                                          u16 first_slot, u16 capacity, u16 *io_used) {
     const crom_asset_t *asset;
-    s16 hy_start, hy_end, y;
-    u8 strips, tall, s;
-    u16 flip_bit;
+    s16 hy_start, hy_end;
+    u8 strips, tall, s, b, b0, b1;
+    u16 flip_bit, col_off;
     if (asset_id >= CROM_ASSET_COUNT) return 0u;
     asset = &g_crom_assets[asset_id];
     strips = asset->hw_strips; tall = asset->hw_tiles_tall;
@@ -302,20 +303,22 @@ static u8 stage_asset_to_partition(u16 asset_id, s16 sx, s16 sy, u8 pal_override
     hy_start = (sy < 0) ? 0 : sy;
     hy_end = (s16)(sy + (s16)asset->logical_h);
     if (hy_end > SCREEN_H) hy_end = SCREEN_H;
-    for (y = hy_start; y < hy_end; y++) {
-        if ((u16)(g_scanline_counts[y] + strips) > NEO_MAX_SCANLINE_SPRITES) {
-            g_stats.budget_clamped = 1u;
-            return 0u;
+    if (hy_end > hy_start) {
+        b0 = (u8)((u16)hy_start >> 4);
+        b1 = (u8)((u16)(hy_end - 1) >> 4);
+        for (b = b0; b <= b1; b++) {
+            if ((u16)(g_band16_counts[b] + strips) > NEO_MAX_SCANLINE_SPRITES) {
+                g_stats.budget_clamped = 1u;
+                return 0u;
+            }
         }
+        for (b = b0; b <= b1; b++) g_band16_counts[b] = (u8)(g_band16_counts[b] + strips);
     }
-    for (y = hy_start; y < hy_end; y++) g_scanline_counts[y] = (u8)(g_scanline_counts[y] + strips);
 
     flip_bit = (u16)((hflip != 0u) ? 1u : 0u);
+    col_off = (hflip != 0u) ? (u16)((u16)(strips - 1u) * (u16)tall) : 0u;
     for (s = 0u; s < strips; s++) {
         u16 slot = (u16)(first_slot + (*io_used));
-        u8  src_col = (hflip != 0u) ? (u8)(strips - 1u - s) : s;
-        u16 col_off = (u16)src_col * (u16)tall;
-
         (*io_used)++;
         g_shadow_tile0[slot] = (u16)(asset->base_tile + col_off);
         g_shadow_tall[slot]  = tall;
@@ -326,7 +329,6 @@ static u8 stage_asset_to_partition(u16 asset_id, s16 sx, s16 sy, u8 pal_override
             u16 tp_off = (u16)(asset->tile_pal_offset + col_off);
             g_shadow_attr[slot] = (u16)(ATTR_MULTIPAL_BIT | ((tp_off & 0x3FFFu) << 1) | flip_bit);
         }
-
         if (s == 0u) {
             g_shadow_scb3[slot] = LSPC_SCB3_VAL(sy, 0u, tall);
             g_shadow_scb4[slot] = LSPC_SCB4_VAL(sx);
@@ -334,6 +336,7 @@ static u8 stage_asset_to_partition(u16 asset_id, s16 sx, s16 sy, u8 pal_override
             g_shadow_scb3[slot] = (u16)(1u << 6);
             g_shadow_scb4[slot] = 0u;
         }
+        col_off = (hflip != 0u) ? (u16)(col_off - tall) : (u16)(col_off + tall);
     }
     return strips;
 }
@@ -354,11 +357,11 @@ u8 video_draw_hud_asset(u16 asset_id, s16 sx, s16 sy, u8 pal_override, u8 hflip)
 }
 
 void video_present(void) {
-    u16 y, i;
+    u16 b, i;
     u8 peak = 0u;
 
-    for (y = 0u; y < (u16)SCREEN_H; y++) {
-        if (g_scanline_counts[y] > peak) peak = g_scanline_counts[y];
+    for (b = 0u; b < SCAN_BAND_COUNT; b++) {
+        if (g_band16_counts[b] > peak) peak = g_band16_counts[b];
     }
     g_stats.bg_sprites = 0u;
     g_stats.entity_sprites = (u16)(g_world_used + g_hud_used);

@@ -63,7 +63,7 @@ void villagers_update(void) {
     for (i = 0u; i < MAX_VILLAGERS; i++) {
         villager_t *v = &g_villagers[i];
         s16 wx, wy, dx, dy;
-        s32 spd = 290, vx_fp, vy_fp;
+        s32 spd = 440, vx_fp, vy_fp;
         u8 blk_x = 0u, blk_y = 0u;
         if (v->active == 0u) continue;
         v->anim++;

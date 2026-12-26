@@ -49,8 +49,8 @@ void heli_extract_update(s16 pl_x, s16 pl_y) {
     dist_lz = manhattan16((s16)(pl_x - g_lz_x), (s16)(pl_y - g_lz_y));
 
     if (g_heli_state == HELI_SMOKE_LZ) {
-        /* Start Huey descent once player approaches LZ or after 50 frames of green smoke */
-        if (g_heli_tick >= 50u || dist_lz <= 260) {
+        /* Start Huey descent once player approaches LZ or after 32 frames of green smoke */
+        if (g_heli_tick >= 32u || dist_lz <= 280) {
             g_heli_state = HELI_DESCENDING;
             g_heli_tick = 0u;
             sound_play_sfx(SND_SFX_CHOPPER_SIREN);
@@ -59,7 +59,7 @@ void heli_extract_update(s16 pl_x, s16 pl_y) {
         /* Smooth fixed-point braking descent from 152 px down to 26 px hover altitude */
         s32 target_fp = PX_TO_FP(26);
         s32 rem_fp = g_alt_fp - target_fp;
-        s32 step_fp = (rem_fp >> 4) + 96;
+        s32 step_fp = (rem_fp >> 3) + 160;
         if (g_alt_fp - step_fp <= target_fp) {
             g_alt_fp = target_fp;
             g_heli_state = HELI_HOVER_LADDER;
@@ -75,10 +75,10 @@ void heli_extract_update(s16 pl_x, s16 pl_y) {
         g_alt_fp = PX_TO_FP(26 + bob);
         if ((g_heli_tick & 63u) == 0u) sound_play_sfx(SND_SFX_CHOPPER_SIREN);
 
-        if (dist_lz <= 32) {
+        if (dist_lz <= 34) {
             g_heli_state = HELI_CLIMB_AWAY;
             g_heli_tick = 0u;
-            g_climb_vel_fp = 220;
+            g_climb_vel_fp = 320;
             g_climb_x_fp = 0;
             player_grant_invuln(200u);
             traps_trigger_impact(2u, 12u);
@@ -86,18 +86,18 @@ void heli_extract_update(s16 pl_x, s16 pl_y) {
         }
     } else if (g_heli_state == HELI_CLIMB_AWAY) {
         /* Commando clings to rope ladder (3rd Huey pose): pitched-up climb + nuclear blasts! */
-        g_climb_vel_fp += 28;
+        g_climb_vel_fp += 42;
         g_alt_fp += g_climb_vel_fp;
         g_climb_x_fp += (g_climb_vel_fp >> 1);
 
-        if ((g_heli_tick & 7u) == 0u && g_heli_tick < 72u) {
+        if ((g_heli_tick & 7u) == 0u && g_heli_tick < 56u) {
             s16 ex = (s16)(g_lz_x - 80 + (s16)(rng_u8() & 159u));
             s16 ey = (s16)(g_lz_y - 60 + (s16)(rng_u8() & 119u));
             destructibles_spawn_explosion(ex, ey);
             traps_trigger_impact(0u, 8u);
             if ((g_heli_tick & 15u) == 0u) sound_play_sfx(SND_SFX_LOG_EXPLODE);
         }
-        if (g_heli_tick >= 92u) {
+        if (g_heli_tick >= 68u) {
             g_heli_state = HELI_EXTRACTED_DONE;
         }
     }

@@ -96,17 +96,17 @@ static void alloc_bullet(s16 px, s16 py, s32 vx_fp, s32 vy_fp, u8 ttl, u8 dmg, u
 void weapons_fire_angle32(s16 px, s16 py, u8 angle32, u8 dmg, u8 pierce, u8 is_explosive) {
     u8 a = (u8)(angle32 & 31u);
     s32 ux = (s32)g_cos32[a], uy = (s32)g_sin32[a];
-    s32 spd = (is_explosive != 0u) ? 6 : 10;
-    alloc_bullet(px, py, ux * spd, uy * spd, (is_explosive != 0u) ? 28u : 32u, dmg, pierce,
+    s32 spd = (is_explosive != 0u) ? 9 : 14;
+    alloc_bullet(px, py, ux * spd, uy * spd, (is_explosive != 0u) ? 20u : 23u, dmg, pierce,
                  (is_explosive != 0u) ? BKIND_GRENADE_ARC : BKIND_TRACER_2);
 }
 
 void weapons_spawn_anna_flare(s16 px, s16 py) {
     const player_t *pl = player_get();
-    s32 vx = (s32)pl->facing_dx * 2304, vy = (s32)pl->facing_dy * 2304;
-    if (vx == 0 && vy == 0) vy = -2304;
+    s32 vx = (s32)pl->facing_dx * 3328, vy = (s32)pl->facing_dy * 3328;
+    if (vx == 0 && vy == 0) vy = -3328;
     enemies_aoe_blast(px, py, 148, 2u, PRED_DECLOAK_FRAMES);
-    alloc_bullet(px, py, vx, vy, 26u, 3u, 3u, BKIND_FLARE);
+    alloc_bullet(px, py, vx, vy, 20u, 3u, 3u, BKIND_FLARE);
     player_notify_shot(pl->facing_dx);
 }
 
@@ -143,31 +143,31 @@ static void fire_cumulative_salvo(const player_t *pl, const hero_def_t *def, u8 
     sound_play_sfx((hero == HERO_BLAIN || hero == HERO_BILLY || lv_fire >= 2u) ? SND_SFX_SHOT_HEAVY : SND_SFX_SHOT_M16);
 
     main_kind = (lv_salvo >= 3u) ? BKIND_MEGA_FAN5 : ((lv_salvo == 2u) ? BKIND_TRACER_2 : BKIND_TRACER_1);
-    alloc_bullet(pl->px, pl->py, (ux * 42) >> 2, (uy * 42) >> 2, 30u, dmg, 1u, main_kind);
+    alloc_bullet(pl->px, pl->py, (ux * 29) >> 1, (uy * 29) >> 1, 22u, dmg, 1u, main_kind);
 
     if (lv_pierce > 0u && ((g_burst_cycle & 1u) == 0u)) {
-        alloc_bullet(pl->px, pl->py, ux * 12, uy * 12, 32u, (u8)(dmg + lv_pierce), (u8)(3u + lv_pierce), BKIND_MEGA_CRESCENT);
+        alloc_bullet(pl->px, pl->py, ux * 16, uy * 16, 24u, (u8)(dmg + lv_pierce), (u8)(3u + lv_pierce), BKIND_MEGA_CRESCENT);
     }
     if (lv_fire > 0u && ((g_burst_cycle & 1u) != 0u)) {
-        alloc_bullet(pl->px, pl->py, ux * 9, uy * 9, 26u, (u8)(dmg + lv_fire + 1u), 1u, BKIND_MEGA_FLAMES2);
+        alloc_bullet(pl->px, pl->py, ux * 13, uy * 13, 20u, (u8)(dmg + lv_fire + 1u), 1u, BKIND_MEGA_FLAMES2);
     }
     if (lv_gren > 0u && ((g_burst_cycle & 3u) == 0u)) {
-        alloc_bullet(pl->px, pl->py, ux * 8, uy * 8, 30u, (u8)(dmg + (lv_gren << 1)), 1u, BKIND_MEGA_ROCKETS3);
+        alloc_bullet(pl->px, pl->py, ux * 12, uy * 12, 22u, (u8)(dmg + (lv_gren << 1)), 1u, BKIND_MEGA_ROCKETS3);
     }
     if (lv_salvo >= 4u || hero == HERO_BILLY) {
-        s32 px_p = (-uy) * 3, py_p = ux * 3, bvx = ux * 9, bvy = uy * 9;
-        alloc_bullet(pl->px, pl->py, bvx + px_p, bvy + py_p, 24u, dmg, 1u, BKIND_TRACER_1);
-        alloc_bullet(pl->px, pl->py, bvx - px_p, bvy - py_p, 24u, dmg, 1u, BKIND_TRACER_1);
+        s32 px_p = (-uy) * 4, py_p = ux * 4, bvx = ux * 13, bvy = uy * 13;
+        alloc_bullet(pl->px, pl->py, bvx + px_p, bvy + py_p, 18u, dmg, 1u, BKIND_TRACER_1);
+        alloc_bullet(pl->px, pl->py, bvx - px_p, bvy - py_p, 18u, dmg, 1u, BKIND_TRACER_1);
     }
     if (hero == HERO_DILLON && t2 >= 0) {
         s16 tx2 = 0, ty2 = 0;
         if (enemies_get_pos((u8)t2, &tx2, &ty2)) {
             s32 ux2, uy2;
             math_unit_vec_fp((s16)(tx2 - pl->px), (s16)(ty2 - pl->py), &ux2, &uy2);
-            alloc_bullet(pl->px, pl->py, ux2 * 10, uy2 * 10, 28u, dmg, 1u, main_kind);
+            alloc_bullet(pl->px, pl->py, ux2 * 14, uy2 * 14, 21u, dmg, 1u, main_kind);
         }
     } else if (lv_gatl >= 2u && ((g_burst_cycle & 1u) != 0u)) {
-        alloc_bullet(pl->px, pl->py, -ux * 9, -uy * 9, 24u, dmg, 1u, BKIND_TRACER_1);
+        alloc_bullet(pl->px, pl->py, -ux * 13, -uy * 13, 18u, dmg, 1u, BKIND_TRACER_1);
     }
 }
 
@@ -261,9 +261,9 @@ static void update_loot_magnet(const player_t *pl) {
         dx = (s16)(pl->px - FP_TO_PX(it->x_fp)); dy = (s16)(pl->py - FP_TO_PX(it->y_fp));
         dist_m = manhattan16(dx, dy);
         if (dist_m <= pickup_r) { it->active = 0u; player_add_dog_tag(); continue; }
-        if ((pl->silent_magnet_mode != 0u && dist_m <= magnet_r) || dist_m <= (s16)(32 + (s16)(mag_lv * 16))) {
+        if ((pl->silent_magnet_mode != 0u && dist_m <= magnet_r) || dist_m <= (s16)(36 + (s16)(mag_lv * 16))) {
             s32 ux, uy; math_unit_vec_fp(dx, dy, &ux, &uy);
-            it->x_fp += ux * 5; it->y_fp += uy * 5;
+            it->x_fp += ux * 9; it->y_fp += uy * 9;
         }
         live++;
     }
@@ -283,13 +283,13 @@ void weapons_update(void) {
         g_locked_t1 = -1; g_locked_t2 = -1; g_sticky_lock_timer = 0u;
     } else {
         s16 eff_range = (s16)(def->range_m + rpg_get_bonus_range() + (s16)lv_radar * 28);
-        /* Verrouillage de cible (sticky target) de 15 frames tant que la cible est vivante et à portée */
+        /* Verrouillage de cible réactif (10 frames) tant que la cible est vivante et à portée */
         if (g_sticky_lock_timer > 0u && g_locked_t1 >= 0 &&
             enemies_is_valid_auto_target((u8)g_locked_t1, pl->px, pl->py, eff_range) != 0u) {
             g_sticky_lock_timer--;
         } else {
             enemies_find_auto_targets(pl->px, pl->py, eff_range, &g_locked_t1, &g_locked_t2);
-            g_sticky_lock_timer = (g_locked_t1 >= 0) ? 15u : 0u;
+            g_sticky_lock_timer = (g_locked_t1 >= 0) ? 10u : 0u;
         }
         if (g_locked_t1 >= 0) {
             s16 ax = 0, ay = 0;
@@ -308,10 +308,10 @@ void weapons_update(void) {
             if (g_grenade_cd > 0u) g_grenade_cd--;
             else {
                 s16 tx = 0, ty = 0;
-                g_grenade_cd = (u8)(105u - (u8)(lv_gren * 15u));
+                g_grenade_cd = (u8)(84u - (u8)(lv_gren * 12u));
                 if (enemies_get_pos((u8)g_locked_t1, &tx, &ty)) {
                     s32 ux, uy; math_unit_vec_fp((s16)(tx - pl->px), (s16)(ty - pl->py), &ux, &uy);
-                    alloc_bullet(pl->px, pl->py, ux * 6, uy * 6, 26u, (u8)(7u + (lv_gren << 1)), 1u, BKIND_GRENADE_ARC);
+                    alloc_bullet(pl->px, pl->py, ux * 9, uy * 9, 20u, (u8)(7u + (lv_gren << 1)), 1u, BKIND_GRENADE_ARC);
                 }
             }
         }

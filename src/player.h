@@ -18,9 +18,9 @@ static inline s16 fp_to_px_m68k(s32 fp) {
 }
 #define FP_TO_PX(fp)            fp_to_px_m68k((s32)(fp))
 
-#define PLAYER_SPEED_FOCUS      400
-#define MUD_DASH_COOLDOWN       18u
-#define AIM_HYSTERESIS_FRAMES   8u
+#define PLAYER_SPEED_FOCUS      608
+#define MUD_DASH_COOLDOWN       10u
+#define AIM_HYSTERESIS_FRAMES   6u
 #define HEAT_MAX                100u
 
 /* Octants 8-directions : 0=N, 1=NE, 2=E, 3=SE, 4=S, 5=SW, 6=W, 7=NW */

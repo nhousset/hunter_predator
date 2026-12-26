@@ -299,7 +299,7 @@ void ui_render_hunt_modal(void) {
     }
 
     if (ht->modal_mode == MODAL_ROULETTE) {
-        u8 landed = (u8)(ht->roul_timer >= 110u);
+        u8 landed = (u8)(ht->roul_timer >= 72u);
         u8 rf = landed ? (((ht->roul_timer & 4u) != 0u) ? 3u : 2u) : (u8)((ht->roul_timer >> 2) & 3u);
         u8 icon = landed ? ht->roul_winner : ht->roul_cur_icon;
 

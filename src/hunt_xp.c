@@ -231,8 +231,8 @@ void hunt_xp_update_drops(s16 pl_x, s16 pl_y, u8 magnet_held) {
         if (d->kind != DROP_CAP_GOLD && (dist <= passive_r || (magnet_held != 0u && dist <= active_r))) {
             s32 ux, uy;
             math_unit_vec_fp(dx, dy, &ux, &uy);
-            d->x_fp += ux * 5;
-            d->y_fp += uy * 5;
+            d->x_fp += ux * 9;
+            d->y_fp += uy * 9;
         }
     }
 }
@@ -272,24 +272,24 @@ u8 hunt_xp_is_modal_active(void) {
 u8 hunt_xp_update_modal(const arcade_input_t *in) {
     if (g_hunt.modal_mode == MODAL_ROULETTE) {
         g_hunt.roul_timer++;
-        if (g_hunt.roul_timer < 110u) {
-            u8 step_mask = (g_hunt.roul_timer < 50u) ? 3u : ((g_hunt.roul_timer < 85u) ? 7u : 15u);
+        if (g_hunt.roul_timer < 72u) {
+            u8 step_mask = (g_hunt.roul_timer < 36u) ? 1u : ((g_hunt.roul_timer < 56u) ? 3u : 7u);
             if ((g_hunt.roul_timer & step_mask) == 0u) {
                 g_hunt.roul_cur_icon++;
                 if (g_hunt.roul_cur_icon >= UPG_COUNT) g_hunt.roul_cur_icon = 0u;
                 sound_play_sfx(SND_SFX_UI_BLIP);
             }
-            if (g_hunt.roul_timer > 24u && ((in->pressed & INPUT_BTN_A) != 0u)) {
-                g_hunt.roul_timer = 110u;
+            if (g_hunt.roul_timer > 14u && ((in->pressed & INPUT_BTN_A) != 0u)) {
+                g_hunt.roul_timer = 72u;
             }
         }
-        if (g_hunt.roul_timer == 110u) {
+        if (g_hunt.roul_timer == 72u) {
             g_hunt.roul_cur_icon = g_hunt.roul_winner;
             apply_upgrade_grant(g_hunt.roul_winner);
             sound_play_sfx(SND_SFX_SHOT_HEAVY);
-        } else if (g_hunt.roul_timer > 125u) {
+        } else if (g_hunt.roul_timer > 84u) {
             if ((in->pressed & (INPUT_BTN_A | INPUT_BTN_B | INPUT_BTN_C)) != 0u ||
-                (in->sys_pressed & SYS_BTN_START) != 0u || g_hunt.roul_timer >= 195u) {
+                (in->sys_pressed & SYS_BTN_START) != 0u || g_hunt.roul_timer >= 132u) {
                 g_hunt.modal_mode = MODAL_NONE;
                 sound_pop_overlay_bgm();
                 return 1u;
