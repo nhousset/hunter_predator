@@ -371,4 +371,24 @@ void player_render(s16 cam_x, s16 cam_y) {
     render_sort_add(asset, sx, sy, y_feet, pal_override, hflip);
 }
 
+u16 player_get_hero_run_asset(u8 hero, u8 octant, u8 step4, u8 step6, u8 *out_hflip) {
+    u8 h = (hero < HERO_COUNT) ? hero : 0u;
+    u8 oct = octant & 7u;
+    u8 dir5 = k_oct_to_dir5[oct];
+    if (out_hflip != (u8 *)0) *out_hflip = k_oct_to_hflip[oct];
+    return (dir5 == 2u) ? k_hero_prof6[h][(step6 < 6u) ? step6 : 0u]
+                        : k_hero_run4[h][dir5][step4 & 3u];
+}
+
+u16 player_get_hero_roll_asset(u8 hero, u8 roll_frame_0_5, u8 *out_pal_override) {
+    u8 h = (hero < HERO_COUNT) ? hero : 0u;
+    u8 f = (roll_frame_0_5 < 6u) ? roll_frame_0_5 : 5u;
+    u16 base_roll = (h == HERO_BLAIN) ? CROM_ID_D8_BLAIN_ROLL_0 : CROM_ID_D8_DUTCH_ROLL_0;
+    if (out_pal_override != (u8 *)0) {
+        static const u8 k_hero_pal[HERO_COUNT] = { 0u, 0u, 20u, 22u, 24u };
+        *out_pal_override = k_hero_pal[h];
+    }
+    return (u16)(base_roll + f);
+}
+
 const player_t *player_get(void) { return &g_player; }

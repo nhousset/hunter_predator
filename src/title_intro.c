@@ -31,7 +31,8 @@ static void draw_bg_slices_shake(u16 base_id, s16 sx_off, s16 sy_off) {
 }
 
 u8 title_intro_update_and_render(const arcade_input_t *in, u8 is_splash_only) {
-    u8 skip = (u8)(((in->sys_pressed & SYS_BTN_START) != 0u) || ((in->pressed & INPUT_BTN_A) != 0u));
+    u8 skip = (u8)(((in->sys_pressed & SYS_BTN_START) != 0u) ||
+                   ((in->pressed & (INPUT_BTN_A | INPUT_BTN_B)) != 0u));
     (void)is_splash_only;
     g_tick++;
 
@@ -123,7 +124,10 @@ u8 title_intro_update_and_render(const arcade_input_t *in, u8 is_splash_only) {
 
     if (skip != 0u && g_tick > 4u) {
         sound_play_sfx(SND_SFX_UI_BLIP);
-        return 1u;
+        return TITLE_ACT_START;
     }
-    return 0u;
+    if (g_tick >= 360u) {
+        return TITLE_ACT_ATTRACT;
+    }
+    return TITLE_ACT_NONE;
 }

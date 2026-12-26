@@ -57,60 +57,68 @@ def save_asset(rgba: Image.Image, out_dir: str, name: str, group: str,
     return d
 
 
-def build_howtoplay_overlays(htp_320: Image.Image, out_dir: str) -> List[Dict[str, object]]:
-    arr = np.array(htp_320.convert("RGB"), dtype=np.uint8)
+def _bleed_fg_rgb(rgb: np.ndarray, fg: np.ndarray, passes: int = 4) -> np.ndarray:
+    out_rgb, mask = rgb.copy(), fg.copy()
+    for _ in range(passes):
+        emp = ~mask
+        if not emp.any():
+            break
+        for dy, dx in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+            sm = np.roll(np.roll(mask, dy, axis=0), dx, axis=1)
+            sr = np.roll(np.roll(out_rgb, dy, axis=0), dx, axis=1)
+            take = emp & sm
+            out_rgb[take], mask[take] = sr[take], True
+    return out_rgb
+
+
+def _slice_pivot_sprite(
+    clean_rgb: np.ndarray, fg: np.ndarray, pcx: int, pcy: int,
+    rx0: int, ry0: int, rw: int, rh: int,
+    dw: int, dh: int, cw: int, ch: int, ox: int, oy: int,
+    cell_bounds: Tuple[int, int, int, int],
+) -> Image.Image:
+    sh, sw = fg.shape
+    ix0, iy0, ix1, iy1 = cell_bounds
+    box_rgb = np.zeros((rh, rw, 3), dtype=np.uint8)
+    box_fg = np.zeros((rh, rw), dtype=bool)
+    sx0, sy0 = pcx + rx0, pcy + ry0
+    cx0, cy0 = max(0, max(ix0, sx0)), max(0, max(iy0, sy0))
+    cx1, cy1 = min(sw, min(ix1, sx0 + rw)), min(sh, min(iy1, sy0 + rh))
+    if cx1 > cx0 and cy1 > cy0:
+        box_rgb[cy0 - sy0:cy1 - sy0, cx0 - sx0:cx1 - sx0] = clean_rgb[cy0:cy1, cx0:cx1]
+        box_fg[cy0 - sy0:cy1 - sy0, cx0 - sx0:cx1 - sx0] = fg[cy0:cy1, cx0:cx1]
+    bled = _bleed_fg_rgb(box_rgb, box_fg, passes=4)
+    res_rgb = np.array(Image.fromarray(bled, "RGB").resize((dw, dh), Image.Resampling.BOX), dtype=np.uint8)
+    res_m = np.array(Image.fromarray((box_fg.astype(np.uint8)) * 255, "L").resize((dw, dh), Image.Resampling.BOX), dtype=np.uint8) >= 112
+    res_rgb[(res_rgb[:, :, 0] == 255) & (res_rgb[:, :, 1] == 0) & (res_rgb[:, :, 2] == 255), 2] = 254
+    out = np.zeros((ch, cw, 4), dtype=np.uint8)
+    out[:, :, 0], out[:, :, 2] = 255, 255
+    sub = out[oy:oy + dh, ox:ox + dw]
+    sub[res_m, :3], sub[res_m, 3] = res_rgb[res_m], 255
+    out[oy:oy + dh, ox:ox + dw] = sub
+    return Image.fromarray(out, mode="RGBA")
+
+
+def build_howto_controls_sprites(assets_dir: str, out_dir: str) -> List[Dict[str, object]]:
+    raw = np.array(Image.open(resolve_raw_asset(assets_dir, "hd_howto_controls_anim")).convert("RGB"), dtype=np.uint8)
+    clean_rgb, fg = matte_magenta_clean(raw, preserve_dither_holes=True, min_comp_px=12, strip_mag_shadow=True)
+    r16, g16, b16 = clean_rgb[:, :, 0].astype(np.int16), clean_rgb[:, :, 1].astype(np.int16), clean_rgb[:, :, 2].astype(np.int16)
+    fg = fg & (~((np.minimum(r16, b16) - g16) >= 10))
+    clean_rgb[1305:1650, :910, 0] = np.minimum(clean_rgb[1305:1650, :910, 0], np.clip(g16[1305:1650, :910] + 4, 0, 254).astype(np.uint8))
+    clean_rgb[1305:1650, :910, 2] = np.minimum(clean_rgb[1305:1650, :910, 2], np.clip(g16[1305:1650, :910] + 3, 0, 254).astype(np.uint8))
     out: List[Dict[str, object]] = []
-    st_base = arr[126:158, 24:72].copy()
-    r, g, b = st_base[:, :, 0].astype(np.int16), st_base[:, :, 1].astype(np.int16), st_base[:, :, 2].astype(np.int16)
-    yy, xx = np.mgrid[0:32, 0:48]
-    red_knob = (yy <= 16) & ((r > g + 35) | ((yy <= 14) & (r < 65) & (g < 65) & (b < 65) & ((xx - 23) ** 2 + (yy - 6) ** 2 <= 95)))
-    bg_white = np.median(st_base[2:12, 0:4], axis=(0, 1)).astype(np.uint8)
-
-    for tname, dx, dy, (ay, ax) in (
-        ("htp_stick_left",  -4,  0, (slice(18, 28), slice( 3, 13))),
-        ("htp_stick_up",     0, -2, (slice(12, 19), slice(18, 29))),
-        ("htp_stick_right",  4,  0, (slice(18, 28), slice(34, 45))),
-        ("htp_stick_down",   0,  3, (slice(26, 32), slice(18, 29))),
-    ):
-        frame = st_base.copy()
-        frame[red_knob] = bg_white
-        sub_a = frame[ay, ax]
-        sub_a[sub_a.mean(axis=2) < 175] = [235, 38, 24]
-        frame[ay, ax] = sub_a
-        for py, px in zip(*np.where(red_knob)):
-            if 0 <= py + dy < 32 and 0 <= px + dx < 48:
-                frame[py + dy, px + dx] = st_base[py, px]
-        out.append(save_asset(to_safe_rgba(Image.fromarray(frame, "RGB")), out_dir, tname, "htp_stick_ov", 81))
-
-    for tag, bx, cx0, cx1, btn_slot, hi_slot, glow_bg, cap_fn in (
-        ("a",  84,  80, 135, 82, 85, (255, 212, 52), lambda rr, gg, _bb: (rr > 105) & (gg < 90)),
-        ("b", 140, 136, 192, 83, 86, (255, 232, 64), lambda rr, gg, bb: (rr > 110) & (gg > 95) & (bb < 110)),
-        ("c", 196, 192, 248, 84, 87, (148, 255, 96), lambda rr, gg, _bb: (gg > 100) & (rr < 105)),
-    ):
-        cell = arr[120:152, bx:bx + 48].copy()
-        cr, cg, cb = cell[:, :, 0].astype(np.int16), cell[:, :, 1].astype(np.int16), cell[:, :, 2].astype(np.int16)
-        byy, bxx = np.mgrid[0:32, 0:48]
-        in_oval = (((bxx - 24) ** 2) / 420.0 + ((byy - 16) ** 2) / 210.0) <= 1.0
-        cap_mask = in_oval & (cap_fn(cr, cg, cb) | (in_oval & (byy >= 4) & (byy <= 23) & (cr < 70) & (cg < 70) & (cb < 70)))
-        pressed = cell.copy()
-        pressed[cap_mask & (byy < 7)] = np.median(cell[0:3, 0:4], axis=(0, 1)).astype(np.uint8)
-        for py, px in zip(*np.where(cap_mask)):
-            if py + 2 < 30:
-                pressed[py + 2, px] = np.clip(cell[py, px].astype(np.int16) + 22, 0, 255).astype(np.uint8)
-        out.append(save_asset(to_safe_rgba(Image.fromarray(pressed, "RGB")), out_dir, f"htp_btn_{tag}_down", f"htp_btn_{tag}", btn_slot))
-
-        sx0 = (cx0 // 16) * 16
-        for part_name, py0, y_in0, y_in1 in ((f"htp_hi_{tag}_top", 88, 93, 115), (f"htp_hi_{tag}_bot", 176, 180, 203)):
-            rgba_hi = np.zeros((32, 64, 4), dtype=np.uint8)
-            rgba_hi[:, :, 0], rgba_hi[:, :, 2] = 255, 255
-            for yy_abs in range(y_in0, y_in1):
-                for xx_abs in range(cx0 + 1, min(cx1, sx0 + 64)):
-                    is_b = yy_abs in (y_in0, y_in1 - 1) or xx_abs in (cx0 + 1, cx1 - 1)
-                    hi_rgb = [255, 255, 240] if is_b else ([16, 12, 8] if arr[yy_abs, xx_abs].mean() < 92 else list(glow_bg))
-                    rgba_hi[yy_abs - py0, xx_abs - sx0] = (*hi_rgb, 255)
-            out.append(save_asset(Image.fromarray(rgba_hi, "RGBA"), out_dir, part_name, f"htp_hi_{tag}", hi_slot, opaque=False))
-
-    out.append(save_asset(to_safe_rgba(Image.fromarray(arr[208:224, 64:256].copy(), "RGB")), out_dir, "htp_prompt_fr", "htp_prompt", 80))
+    joy_specs = ((241, 494, (80, 140, 410, 750)), (739, 489, (440, 140, 910, 750)), (1104, 489, (940, 140, 1390, 750)),
+                 (1565, 489, (1410, 140, 1870, 750)), (2080, 317, (1910, 140, 2260, 750)))
+    for idx, (pcx, pcy, cb) in enumerate(joy_specs):
+        out.append(save_asset(_slice_pivot_sprite(clean_rgb, fg, pcx, pcy, -280, -345, 560, 768, 35, 48, 48, 48, 6, 0, cb), out_dir, f"htp_joy_{idx}", "htp_joy", opaque=False))
+    for tag, grp, items in (("a", "htp_btn_a", ((202, (35, 835, 380, 1142)), (576, (405, 835, 742, 1142)), (952, (748, 835, 1165, 1142)))),
+                            ("b", "htp_btn_b", ((1351, (1180, 835, 1525, 1142)), (1725, (1555, 835, 1890, 1142)), (2100, (1895, 835, 2303, 1142))))):
+        for f_idx, (pcx, cb) in enumerate(items):
+            out.append(save_asset(_slice_pivot_sprite(clean_rgb, fg, pcx, 1122, -208, -286, 416, 312, 32, 24, 32, 32, 0, 4, cb), out_dir, f"htp_btn_{tag}_{f_idx}", grp, opaque=False))
+    for f_idx, (pcx, cb) in enumerate(((230, (30, 1305, 440, 1650)), (690, (490, 1305, 900, 1650)))):
+        out.append(save_asset(_slice_pivot_sprite(clean_rgb, fg, pcx, 1595, -200, -230, 400, 240, 22, 13, 32, 16, 5, 1, cb), out_dir, f"htp_btn_start_{f_idx}", "htp_start", opaque=False))
+    for bname, pcx, cb in (("htp_badge_2", 1151, (950, 1305, 1360, 1650)), ("htp_badge_1", 1612, (1410, 1305, 1820, 1650)), ("htp_badge_flash", 2072, (1870, 1305, 2280, 1650))):
+        out.append(save_asset(_slice_pivot_sprite(clean_rgb, fg, pcx, 1477, -204, -170, 408, 340, 38, 32, 48, 32, 5, 0, cb), out_dir, bname, "htp_badge", opaque=False))
     return out
 
 
@@ -343,14 +351,7 @@ def build_screen_manifest(assets_dir: str, norm_dir: str, base_manifest: str, ou
         scr_im = resize_crisp(Image.open(resolve_raw_asset(assets_dir, raw_name)), 320, 224, contrast=1.05)
         manifest.extend(save_multi_slices(scr_im, norm_dir, scr_key, [64, 64, 64, 64, 64]))
 
-    htp_320 = Image.open(resolve_raw_asset(assets_dir, "howtoplay_screen")).convert("RGB").resize((640, 448), Image.Resampling.BILINEAR).resize((320, 224), Image.Resampling.NEAREST)
-    overlays = build_howtoplay_overlays(htp_320, norm_dir)
-    htp_base_arr = np.array(htp_320, dtype=np.uint8)
-    htp_base_arr[208:217, 72:245] = [18, 18, 4]
-    htp_base = to_safe_rgba(Image.fromarray(htp_base_arr, mode="RGB"))
-    manifest.extend(save_multi_slices(htp_base.crop((0, 0, 320, 80)), norm_dir, "ui_htp_top", [96, 128, 96]))
-    manifest.extend(save_multi_slices(htp_base.crop((0, 80, 320, 224)), norm_dir, "ui_htp_col", [80, 64, 48, 64, 64], [75, 76, 77, 78, 79]))
-    manifest.extend(overlays)
+    manifest.extend(build_howto_controls_sprites(assets_dir, norm_dir))
 
     upg_im, pmap_im, hs_im, dr_im, hq_im = clean_pause_and_ui_screens(assets_dir)
     for key, im in (("ui_pause", upg_im), ("ui_pause_map", pmap_im), ("ui_hiscore", hs_im), ("ui_drop", dr_im), ("ui_hq", hq_im)):

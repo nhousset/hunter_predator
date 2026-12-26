@@ -5,6 +5,7 @@
 
 #include "ui_screens.h"
 #include "title_intro.h"
+#include "howto_anim.h"
 #include "video.h"
 #include "fix_hud.h"
 #include "rpg_save.h"
@@ -17,7 +18,6 @@
 
 static u8   g_scr;
 static u16  g_scr_timer;
-static u8   g_htp_from_start;
 static s8   g_prev_dx, g_prev_dy;
 static u8   g_diff_sel, g_qg_branch, g_qg_tier, g_init_pos;
 static char g_initials[3];
@@ -35,6 +35,10 @@ static void enter_screen(u8 next_scr) {
     }
     if (next_scr == SCR_TITLE) {
         title_intro_reset();
+    } else if (next_scr == STATE_HOW_TO_PLAY) {
+        howto_anim_reset(1u);
+    } else if (next_scr == SCR_CONTROLS) {
+        howto_anim_reset(0u);
     } else if (next_scr == SCR_CUT_GAMEOVER) {
         sound_play_bgm(BGM_STOP);
         sound_play_sfx(SND_SFX_LOG_EXPLODE);
@@ -46,7 +50,7 @@ static void enter_screen(u8 next_scr) {
 }
 
 void ui_screens_init(void) {
-    g_diff_sel = 1u; g_htp_from_start = 0u;
+    g_diff_sel = 1u;
     g_qg_branch = 0u; g_qg_tier = 0u; g_init_pos = 0u;
     g_initials[0] = 'D'; g_initials[1] = 'U'; g_initials[2] = 'T';
     g_prev_dx = 0; g_prev_dy = 0;
@@ -67,41 +71,6 @@ static void draw_cutscene_vignette_256(u16 base_id) {
     for (i = 0u; i < 4u; i++) {
         (void)video_draw_asset((u16)(base_id + i), (s16)(32 + ((u16)i << 6)), 16, 0u);
     }
-}
-
-/* Écran Animé COMMENT JOUER (360f = 6s, style Metal Slug : Stick 4 dir. puis Boutons A/B/C) */
-static void render_how_to_play_metal_slug(void) {
-    static const s16 top_xs[3]  = { 0, 96, 224 };
-    static const s16 col_xs[5]  = { 0, 80, 144, 192, 256 };
-    static const u16 btn_spr[3] = { CROM_ID_HTP_BTN_A_DOWN, CROM_ID_HTP_BTN_B_DOWN, CROM_ID_HTP_BTN_C_DOWN };
-    static const u16 hi_top[3]  = { CROM_ID_HTP_HI_A_TOP,   CROM_ID_HTP_HI_B_TOP,   CROM_ID_HTP_HI_C_TOP };
-    static const u16 hi_bot[3]  = { CROM_ID_HTP_HI_A_BOT,   CROM_ID_HTP_HI_B_BOT,   CROM_ID_HTP_HI_C_BOT };
-    static const s16 btn_xs[3]  = { 84, 140, 196 };
-    static const s16 hi_xs[3]   = { 80, 128, 192 };
-    u8 i; u16 t = g_scr_timer;
-
-    for (i = 0u; i < 3u; i++) (void)video_draw_asset((u16)(CROM_ID_UI_HTP_TOP_0 + i), top_xs[i], 0, 0u);
-    for (i = 0u; i < 5u; i++) (void)video_draw_asset((u16)(CROM_ID_UI_HTP_COL_0 + i), col_xs[i], 80, 0u);
-
-    if (t < 90u) {
-        u16 stick_spr = (t < 22u) ? CROM_ID_HTP_STICK_LEFT : ((t < 45u) ? CROM_ID_HTP_STICK_UP :
-                        ((t < 68u) ? CROM_ID_HTP_STICK_RIGHT : CROM_ID_HTP_STICK_DOWN));
-        (void)video_draw_asset(stick_spr, 24, 126, 0u);
-        video_set_pal_highlight(75u, (u8)((t & 8u) == 0u));
-        if (g_htp_from_start != 0u && (t == 2u || t == 23u || t == 46u || t == 69u)) sound_play_sfx(SND_SFX_UI_BLIP);
-    } else {
-        u8 ph = (t < 180u) ? 0u : ((t < 270u) ? 1u : 2u);
-        u16 sub = (u16)(t - (u16)(90u * (u16)(ph + 1u)));
-        u8 down = (u8)(sub < 36u || (sub >= 48u && sub < 82u));
-        if (down != 0u) (void)video_draw_asset(btn_spr[ph], btn_xs[ph], 120, 0u);
-        if ((sub & 8u) == 0u) {
-            (void)video_draw_asset(hi_top[ph], hi_xs[ph], 88, 0u);
-            (void)video_draw_asset(hi_bot[ph], hi_xs[ph], 176, 0u);
-        }
-        video_set_pal_highlight((u8)(76u + ph), down);
-        if (g_htp_from_start != 0u && (sub == 0u || sub == 48u)) sound_play_sfx(SND_SFX_UI_BLIP);
-    }
-    if ((t & 16u) == 0u) (void)video_draw_asset(CROM_ID_HTP_PROMPT_FR, 64, 208, 0u);
 }
 
 static void render_ranking_table(u8 is_attract) {
@@ -184,16 +153,16 @@ u8 ui_screens_tick_attract_demo(const arcade_input_t *real_in, arcade_input_t *o
     static const s8 pat_dy[8] = { -1, -1,  0,  1,  1,  0, -1,  0 };
     u8 seg;
     g_scr_timer++;
-    if ((real_in->sys_pressed & SYS_BTN_START) != 0u || (real_in->pressed & INPUT_BTN_A) != 0u) {
+    if ((real_in->sys_pressed & SYS_BTN_START) != 0u ||
+        (real_in->pressed & (INPUT_BTN_A | INPUT_BTN_B)) != 0u) {
         sound_play_sfx(SND_SFX_UI_BLIP);
-        g_htp_from_start = 1u;
-        enter_screen(STATE_HOW_TO_PLAY);
+        enter_screen(SCR_SELECT_COMMANDO);
         return 1u;
     }
     if (g_scr_timer >= 540u) { enter_screen(SCR_TITLE); return 1u; }
     seg = (u8)((g_scr_timer >> 6) & 7u);
     out_ai_in->dx = pat_dx[seg]; out_ai_in->dy = pat_dy[seg];
-    out_ai_in->held = ((g_scr_timer & 127u) > 104u) ? INPUT_BTN_A : 0u;
+    out_ai_in->held = 0u;
     out_ai_in->pressed = ((g_scr_timer & 63u) == 32u) ? INPUT_BTN_B : 0u;
     out_ai_in->released = 0u; out_ai_in->sys_held = 0u; out_ai_in->sys_pressed = 0u;
     return 0u;
@@ -205,23 +174,21 @@ void ui_screens_draw_attract_overlay(void) {
 }
 
 u8 ui_screens_update_and_render(const arcade_input_t *in) {
-    u8 start_or_a = (u8)(((in->sys_pressed & SYS_BTN_START) != 0u) || ((in->pressed & INPUT_BTN_A) != 0u));
+    u8 start_or_ab = (u8)(((in->sys_pressed & SYS_BTN_START) != 0u) ||
+                          ((in->pressed & (INPUT_BTN_A | INPUT_BTN_B)) != 0u));
     g_scr_timer++;
 
     if (g_scr == SCR_TITLE) {
-        if (title_intro_update_and_render(in, 0u) != 0u) {
-            enter_screen(SCR_SELECT_COMMANDO);
-        }
+        u8 tr = title_intro_update_and_render(in, 0u);
+        if (tr == TITLE_ACT_START)        enter_screen(SCR_SELECT_COMMANDO);
+        else if (tr == TITLE_ACT_ATTRACT) enter_screen(STATE_HOW_TO_PLAY);
     } else if (g_scr == STATE_HOW_TO_PLAY) {
-        render_how_to_play_metal_slug();
-        if (g_scr_timer > 6u && start_or_a != 0u) { sound_play_sfx(SND_SFX_SHOT_M16); enter_screen(SCR_SELECT_COMMANDO); }
-        else if (g_scr_timer >= 360u) {
-            if (g_htp_from_start != 0u) { sound_play_sfx(SND_SFX_UI_BLIP); enter_screen(SCR_SELECT_COMMANDO); }
-            else enter_screen(SCR_ATTRACT_RANK);
-        }
+        u8 act = howto_anim_update_and_render(in);
+        if (act == HOWTO_ACT_CONFIRM)           enter_screen(SCR_SELECT_COMMANDO);
+        else if (act == HOWTO_ACT_ATTRACT_DONE) enter_screen(SCR_ATTRACT_RANK);
     } else if (g_scr == SCR_ATTRACT_RANK) {
         render_ranking_table(1u);
-        if (start_or_a != 0u) { sound_play_sfx(SND_SFX_UI_BLIP); enter_screen(SCR_SELECT_COMMANDO); }
+        if (start_or_ab != 0u) { sound_play_sfx(SND_SFX_UI_BLIP); enter_screen(SCR_SELECT_COMMANDO); }
         else if (g_scr_timer >= 360u) {
             squad_select_hero(HERO_DUTCH);
             rpg_start_run(DIFF_COMMANDO); enter_screen(SCR_ATTRACT_DEMO); sound_play_bgm(BGM_JUNGLE);
@@ -246,19 +213,14 @@ u8 ui_screens_update_and_render(const arcade_input_t *in) {
         fix_hud_put_u16(13u, 25u, HUD_PAL_CYAN, k_hostages[g_diff_sel], 1u);
         fix_hud_puts(16u, 25u, HUD_PAL_WHITE, "PV:");
         fix_hud_put_u16(19u, 25u, HUD_PAL_GREEN, k_pv[g_diff_sel], 3u);
-        if (g_scr_timer > 8u && start_or_a != 0u) {
+        if (g_scr_timer > 8u && start_or_ab != 0u) {
             sound_play_sfx(SND_SFX_SHOT_M16);
             squad_select_hero(k_hero_map[g_diff_sel]);
             rpg_start_run(k_diff_map[g_diff_sel]);
             enter_screen(SCR_CONTROLS);
         }
     } else if (g_scr == SCR_CONTROLS) {
-        draw_fullscreen_320(CROM_ID_UI_CONTROLS_0);
-        if ((g_scr_timer & 16u) != 0u) {
-            fix_hud_puts_centered(25u, HUD_PAL_GOLD, "> APPUYEZ SUR A / START <");
-        }
-        if (g_scr_timer > 8u && start_or_a != 0u) {
-            sound_play_sfx(SND_SFX_UI_BLIP);
+        if (howto_anim_update_and_render(in) == HOWTO_ACT_CONFIRM) {
             enter_screen(SCR_MISSION_GOAL);
         }
     } else if (g_scr == SCR_QG_RPG) {
@@ -272,7 +234,7 @@ u8 ui_screens_update_and_render(const arcade_input_t *in) {
         if ((g_scr_timer & 16u) != 0u) {
             fix_hud_puts_centered(25u, HUD_PAL_GOLD, "[ START : LANCER LA MISSION ]");
         }
-        if ((g_scr_timer > 10u && start_or_a != 0u) || g_scr_timer >= 480u) {
+        if ((g_scr_timer > 10u && start_or_ab != 0u) || g_scr_timer >= 480u) {
             enter_screen(SCR_GAMEPLAY);
             sound_play_bgm(BGM_JUNGLE);
             return UI_REQ_NEW_RUN;
@@ -293,7 +255,7 @@ u8 ui_screens_update_and_render(const arcade_input_t *in) {
             if ((in->pressed & INPUT_BTN_B) != 0u) {
                 g_init_pos = 0u;
                 enter_screen((rpg_qualifies_highscore(pl->score) != 0u) ? SCR_NAME_ENTRY : SCR_RANKING);
-            } else if (start_or_a != 0u) {
+            } else if (start_or_ab != 0u) {
                 rpg_advance_next_loop();
                 enter_screen(SCR_GAMEPLAY);
                 sound_play_bgm(BGM_JUNGLE);
@@ -311,7 +273,7 @@ u8 ui_screens_update_and_render(const arcade_input_t *in) {
         fix_hud_puts(7u, 23u, HUD_PAL_GREEN, "PLAQUES SAUVÉES :");
         fix_hud_put_u16(25u, 23u, HUD_PAL_GOLD, pl->dog_tags, 4u);
         fix_hud_puts_centered(26u, HUD_PAL_GOLD, "[A / START] CONTINUER");
-        if ((g_scr_timer > 20u && start_or_a != 0u) || g_scr_timer >= 420u) {
+        if ((g_scr_timer > 20u && start_or_ab != 0u) || g_scr_timer >= 420u) {
             g_init_pos = 0u;
             enter_screen((rpg_qualifies_highscore(pl->score) != 0u) ? SCR_NAME_ENTRY : SCR_RANKING);
         }

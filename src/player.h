@@ -97,6 +97,9 @@ u8   pl_mud_ambush_bonus(void);
 void player_render_shadow(s16 cam_x, s16 cam_y);
 void player_render(s16 cam_x, s16 cam_y);
 
+u16  player_get_hero_run_asset(u8 hero, u8 octant, u8 step4, u8 step6, u8 *out_hflip);
+u16  player_get_hero_roll_asset(u8 hero, u8 roll_frame_0_5, u8 *out_pal_override);
+
 const player_t *player_get(void);
 
 #endif /* HUNTER_PLAYER_H */

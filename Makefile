@@ -73,6 +73,7 @@ OBJS            := $(CRT0_OBJ) \
                    $(OBJ_DIR)/rpg_save.o \
                    $(OBJ_DIR)/ui_screens.o \
                    $(OBJ_DIR)/title_intro.o \
+                   $(OBJ_DIR)/howto_anim.o \
                    $(OBJ_DIR)/ui_pause_upg.o \
                    $(OBJ_DIR)/proc_map.o \
                    $(OBJ_DIR)/palm_grid.o \

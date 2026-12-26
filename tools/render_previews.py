@@ -314,6 +314,31 @@ def render_all_previews(hw: NeoCdHardwareBanks, out_dir: Path) -> Dict[str, Dict
     stats["preview_survivor_horde_bombs.png"] = c.save(out_dir / "preview_survivor_horde_bombs.png", "SurvivorHordeBombs")
     stats["preview_bullet_heaven.png"] = c.save(out_dir / "preview_bullet_heaven.png", "BulletHeaven")
 
+    # 5. Real-Time 60 FPS Animated "COMMENT JOUER" Screen (howto_anim.c at peak action t=135)
+    c = Lspc2Canvas(hw, backdrop_ng=0x8000)
+    for idx in range(5):
+        c.draw_asset(f"ui_controls_{idx}", idx * 64, 0)
+    # Left Box (X=60): Commando running NE + tracers + clipped inner-wall spark + tilted stick (htp_joy_2)
+    c.draw_asset("fx_shadow_oval", 60 - 16, 128 - 9)
+    c.draw_asset("d8_dutch_ne_2", 60 - 24, 128 - 46)
+    c.draw_asset("fx_tracer_1", 74 - 8, 104 - 8)
+    c.draw_asset("fx_tracer_2", 84 - 8, 96 - 8)
+    c.draw_asset("spark_0", 92 - 8, 89 - 8)
+    c.draw_asset("htp_joy_2", 60 - 24, 158 - 22)
+    # Center Box (X=162): Commando mid 6-frame Tactical Roll dodging red bullet + slammed Button A with sparks
+    c.draw_asset("fx_shadow_oval", 164 - 16, 128 - 9)
+    c.draw_asset("d8_dutch_roll_2", 164 - 24, 128 - 46)
+    c.draw_asset("fx_fireball", 160 - 8, 106 - 8)
+    c.draw_asset("htp_btn_a_2", 144 - 16, 158 - 16)
+    c.draw_asset("htp_btn_b_0", 180 - 16, 158 - 16)
+    # Right Box (X=263): Commando + glowing red armed C4 bomb with sparks + countdown badge + bottom START pressed
+    c.draw_asset("fx_shadow_oval", 244 - 16, 128 - 9)
+    c.draw_asset("d8_dutch_e_3", 244 - 24, 128 - 46)
+    c.draw_asset("c4_armed_4", 278 - 16, 124 - 18)
+    c.draw_asset("htp_badge_1", 263 - 24, 158 - 16)
+    c.draw_asset("htp_btn_start_1", 132, 197)
+    stats["preview_howto_animated.png"] = c.save(out_dir / "preview_howto_animated.png", "HowToAnimated")
+
     (out_dir / "preview_stats.json").write_text(json.dumps(stats, indent=2), encoding="utf-8")
     return stats
 
