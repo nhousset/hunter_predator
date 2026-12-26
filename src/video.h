@@ -1,5 +1,5 @@
 /*
- * video.h — Native 4:3 Horizontal (320x224) Multi-Palette LSPC2 Video & 21-Column BG Engine
+ * video.h — Pipeline LSPC2 Double-Buffer RAM -> Commit Atomique VBlank Ligne 0
  * HUNTER PREDATOR — SNK Neo Geo CD / CDZ (4:3 Horizontal 320x224, 100% Français)
  */
 
@@ -11,13 +11,19 @@
 #define SCREEN_W                    320
 #define SCREEN_H                    224
 
-#define NEO_BG_FIRST_SPRITE         1u
-#define NEO_BG_STRIP_COUNT          21u
-#define NEO_BG_TILES_PER_STRIP      15u
-#define NEO_FIRST_ENTITY_SPRITE     24u
-#define NEO_MAX_SPRITES             379u
-#define NEO_MAX_ENTITY_STRIPS       (NEO_MAX_SPRITES - NEO_FIRST_ENTITY_SPRITE + 1u)
+/* Partitionnement strict et étanche des slots LSPC2 : Monde [1..299], HUD [300..360] */
+#define NEO_WORLD_FIRST_SLOT        1u
+#define NEO_WORLD_MAX_SLOT          299u
+#define NEO_WORLD_CAPACITY          299u
+
+#define NEO_HUD_FIRST_SLOT          300u
+#define NEO_HUD_MAX_SLOT            360u
+#define NEO_HUD_CAPACITY            61u
+
+#define NEO_MAX_SPRITES             360u
 #define NEO_MAX_SCANLINE_SPRITES    95u
+
+#define PAL_INVULN_TINT             34u
 
 #define LSPC_SCB3_VAL(hy, sticky, height_tiles) \
     ((u16)(((((u16)(496 - (s16)(hy))) & 0x01FFu) << 7) | (((u16)(sticky) & 1u) << 6) | ((u16)(height_tiles) & 0x3Fu)))

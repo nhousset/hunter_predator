@@ -32,6 +32,7 @@ void destructibles_render(s16 cam_x, s16 cam_y);
 void destructibles_render_fx(s16 cam_x, s16 cam_y);
 
 u8   destructibles_aabb_hits_solid(s16 left, s16 top, s16 right, s16 bottom);
+void destructibles_push_circle(s32 *io_fx_fp, s32 *io_fy_fp, s16 rad_px);
 void destructibles_spawn_explosion(s16 wx, s16 wy);
 u8   destructibles_hit_bullet(s16 bx, s16 by, u8 dmg);
 void destructibles_blast_aoe(s16 cx, s16 cy, s16 radius_m, u8 dmg);

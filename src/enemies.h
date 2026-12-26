@@ -26,6 +26,7 @@
 
 void enemies_init(s16 start_px, s16 start_py);
 void enemies_update(void);
+void enemies_render_shadows(s16 cam_x, s16 cam_y);
 void enemies_render(s16 cam_x, s16 cam_y);
 void enemies_render_fx(s16 cam_x, s16 cam_y);
 
@@ -33,6 +34,7 @@ void enemies_spawn_elite_predator(s16 wx, s16 wy);
 void enemies_spawn_enemy_shot(s16 sx, s16 sy, s16 dx, s16 dy, u8 is_plasma);
 
 void enemies_find_auto_targets(s16 px, s16 py, s16 max_range_m, s8 *out_idx1, s8 *out_idx2);
+u8   enemies_is_valid_auto_target(u8 idx, s16 px, s16 py, s16 max_range_m);
 u8   enemies_find_nearest_predator(s16 px, s16 py, s16 *out_wx, s16 *out_wy);
 u8   enemies_get_pos(u8 idx, s16 *out_x, s16 *out_y);
 

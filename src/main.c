@@ -181,11 +181,13 @@ int main(void) {
                                 director_get_bg_pal_mode((u8)(sq->thermal_flash_timer > 0u)));
                             video_scroll_bg(rcam_x, rcam_y);
 
-                            /* 1. Couche Sol / Relief (falaises, ravin, pont, débris plats, ombre Huey) */
+                            /* 1. Couche Sol / Relief + Ombres Ovales 18x7 px ancrées aux bottes */
                             proc_map_render_landmarks(rcam_x, rcam_y);
                             destructibles_render_ground(rcam_x, rcam_y);
                             weapons_render_ground(rcam_x, rcam_y);
                             heli_extract_render_ground(rcam_x, rcam_y);
+                            enemies_render_shadows(rcam_x, rcam_y);
+                            player_render_shadow(rcam_x, rcam_y);
 
                             /* 2. Couche 3D Triée en O(N) par y_feet (zéro clip de superposition !) */
                             render_sort_begin();

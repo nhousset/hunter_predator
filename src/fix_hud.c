@@ -17,8 +17,13 @@
 
 #define FIX_ENTRY(pal, tile) ((u16)((((u16)(pal) & 0x0Fu) << 12) | ((u16)(tile) & 0x0FFFu)))
 
+#define FIX_DIRTY_MAX       128u
+
 static u16 g_fix_shadow[FIX_ROWS][FIX_COLS];
-static u8  g_row_dirty[FIX_ROWS];
+static u16 g_dirty_addr[FIX_DIRTY_MAX];
+static u16 g_dirty_val[FIX_DIRTY_MAX];
+static u16 g_dirty_count;
+static u8  g_full_sync_pending;
 static u8  g_full_clear_pending;
 static u8  g_hud_blink;
 static u8  g_boss_row_drawn;
@@ -35,8 +40,7 @@ static u8 decode_utf8_glyph(const char **io_str) {
     const u8 *s = (const u8 *)(*io_str);
     u8 c0 = s[0];
     if (c0 == 0xC3u && s[1] != 0u) {
-        u8 c1 = s[1];
-        *io_str += 2;
+        u8 c1 = s[1]; *io_str += 2;
         if (c1 == 0x80u || c1 == 0xA0u) return HUD_GLYPH_A_GRAVE;
         if (c1 == 0x82u || c1 == 0xA2u) return HUD_GLYPH_A_CIRC;
         if (c1 == 0x87u || c1 == 0xA7u) return HUD_GLYPH_C_CEDIL;
@@ -57,14 +61,16 @@ void fix_hud_clear(void) {
     u16 blank = FIX_ENTRY(0u, HUD_GLYPH_EMPTY);
     for (r = 0u; r < FIX_ROWS; r++) {
         for (c = 0u; c < FIX_COLS; c++) g_fix_shadow[r][c] = blank;
-        g_row_dirty[r] = 1u;
     }
+    g_dirty_count = 0u;
+    g_full_sync_pending = 1u;
 }
 
 void fix_hud_force_full_clear(void) { g_full_clear_pending = 1u; fix_hud_clear(); }
 
 void fix_hud_init(void) {
     g_hud_blink = 0u; g_boss_row_drawn = 0u; g_show_perf = 0u;
+    g_dirty_count = 0u; g_full_sync_pending = 1u;
     fix_hud_force_full_clear();
 }
 
@@ -74,7 +80,18 @@ void fix_hud_put_tile(u8 tx, u8 ty, u8 pal, u8 tile) {
     u16 val;
     if (tx >= FIX_COLS || ty >= FIX_ROWS) return;
     val = FIX_ENTRY(pal, tile);
-    if (g_fix_shadow[ty][tx] != val) { g_fix_shadow[ty][tx] = val; g_row_dirty[ty] = 1u; }
+    if (g_fix_shadow[ty][tx] != val) {
+        g_fix_shadow[ty][tx] = val;
+        if (g_full_sync_pending == 0u) {
+            if (g_dirty_count < FIX_DIRTY_MAX) {
+                g_dirty_addr[g_dirty_count] = FIX_VRAM_ADDR(tx, ty);
+                g_dirty_val[g_dirty_count]  = val;
+                g_dirty_count++;
+            } else {
+                g_full_sync_pending = 1u;
+            }
+        }
+    }
 }
 
 void fix_hud_puts(u8 tx, u8 ty, u8 pal, const char *str) {
@@ -104,8 +121,7 @@ void fix_hud_put_u16(u8 tx, u8 ty, u8 pal, u16 value, u8 digits) {
     if (digits == 0u || digits > 5u) digits = 5u;
     start_idx = (u8)(5u - digits);
     for (i = start_idx; i < 5u; i++) {
-        u16 step = g_pow10_u16[i];
-        u8 d = (u8)'0';
+        u16 step = g_pow10_u16[i]; u8 d = (u8)'0';
         while (value >= step) { value = (u16)(value - step); d++; }
         fix_hud_put_tile(tx++, ty, pal, d);
     }
@@ -115,8 +131,7 @@ void fix_hud_put_u32_7(u8 tx, u8 ty, u8 pal, u32 value) {
     u8 i;
     if (value > 9999999u) value = 9999999u;
     for (i = 0u; i < 7u; i++) {
-        u32 step = g_pow10_u32[i];
-        u8 d = (u8)'0';
+        u32 step = g_pow10_u32[i]; u8 d = (u8)'0';
         while (value >= step) { value -= step; d++; }
         fix_hud_put_tile(tx++, ty, pal, d);
     }
@@ -124,11 +139,8 @@ void fix_hud_put_u32_7(u8 tx, u8 ty, u8 pal, u32 value) {
 
 void fix_hud_fill_rect(u8 tx, u8 ty, u8 w, u8 h, u8 pal, u8 tile) {
     u8 x, y;
-    for (y = ty; y < (u8)(ty + h) && y < FIX_ROWS; y++) {
-        for (x = tx; x < (u8)(tx + w) && x < FIX_COLS; x++) {
-            fix_hud_put_tile(x, y, pal, tile);
-        }
-    }
+    for (y = ty; y < (u8)(ty + h) && y < FIX_ROWS; y++)
+        for (x = tx; x < (u8)(tx + w) && x < FIX_COLS; x++) fix_hud_put_tile(x, y, pal, tile);
 }
 
 void fix_hud_draw_box(u8 tx, u8 ty, u8 w, u8 h, u8 pal) {
@@ -149,14 +161,12 @@ void fix_hud_draw_box(u8 tx, u8 ty, u8 w, u8 h, u8 pal) {
 }
 
 void fix_hud_draw_bar(u8 tx, u8 ty, u8 width_tiles, u8 pal, u8 pct_0_100) {
-    u16 quarters;
-    u8 i;
+    u16 quarters; u8 i;
     if (pct_0_100 > 100u) pct_0_100 = 100u;
     quarters = (u16)(((u32)pct_0_100 * (u32)(width_tiles << 2) * 205u) >> 11);
     for (i = 0u; i < width_tiles; i++) {
-        u8 tile;
-        if (quarters >= 4u) { tile = HUD_GLYPH_BAR_100; quarters = (u16)(quarters - 4u); }
-        else                { tile = (u8)(HUD_GLYPH_BAR_0 + (u8)quarters); quarters = 0u; }
+        u8 tile = (quarters >= 4u) ? HUD_GLYPH_BAR_100 : (u8)(HUD_GLYPH_BAR_0 + (u8)quarters);
+        quarters = (quarters >= 4u) ? (u16)(quarters - 4u) : 0u;
         fix_hud_put_tile((u8)(tx + i), ty, pal, tile);
     }
 }
@@ -308,27 +318,16 @@ void fix_hud_update_gameplay(const player_t *pl, const video_stats_t *st, u8 fps
 }
 
 static void draw_edge_radar_arrow(s16 cam_x, s16 cam_y, s16 tx, s16 ty, u8 color_kind) {
-    s16 sx = (s16)(tx - cam_x), sy = (s16)(ty - cam_y);
-    s16 ax, ay;
-    u16 spr;
+    s16 sx = (s16)(tx - cam_x), sy = (s16)(ty - cam_y), ax, ay;
+    u16 spr; u8 hf;
     if (sx >= 12 && sx <= (SCREEN_W - 12) && sy >= 32 && sy <= (SCREEN_H - 24)) return;
-
     ax = (sx < 8) ? 6 : ((sx > (SCREEN_W - 24)) ? (SCREEN_W - 22) : (s16)(sx - 8));
     ay = (sy < 32) ? 30 : ((sy > (SCREEN_H - 36)) ? (SCREEN_H - 38) : (s16)(sy - 8));
-
-    if (color_kind == 0u) {
-        spr = (sy < 48) ? CROM_ID_HUD_ARR_NW_RED : CROM_ID_HUD_ARR_W_RED;
-        (void)video_draw_asset_ex(spr, ax, ay, 0u, (u8)(sx > (SCREEN_W >> 1)));
-    } else if (color_kind == 1u) {
-        spr = (sx > (SCREEN_W - 48) || sx < 48) ? CROM_ID_HUD_ARR_NE_GOLD : CROM_ID_HUD_ARR_N_GOLD;
-        (void)video_draw_asset_ex(spr, ax, ay, 0u, (u8)(sx < 48));
-    } else if (color_kind == 2u) {
-        spr = (sy > (SCREEN_H - 56)) ? CROM_ID_HUD_ARR_SE_CYAN : CROM_ID_HUD_ARR_E_CYAN;
-        (void)video_draw_asset_ex(spr, ax, ay, 0u, (u8)(sx < 48));
-    } else {
-        spr = (sx < 64 || sx > (SCREEN_W - 64)) ? CROM_ID_HUD_ARR_SW_GREEN : CROM_ID_HUD_ARR_S_GREEN;
-        (void)video_draw_asset_ex(spr, ax, ay, 0u, (u8)(sx > (SCREEN_W - 64)));
-    }
+    if (color_kind == 0u)      { spr = (sy < 48) ? CROM_ID_HUD_ARR_NW_RED : CROM_ID_HUD_ARR_W_RED; hf = (u8)(sx > (SCREEN_W >> 1)); }
+    else if (color_kind == 1u) { spr = (sx > (SCREEN_W - 48) || sx < 48) ? CROM_ID_HUD_ARR_NE_GOLD : CROM_ID_HUD_ARR_N_GOLD; hf = (u8)(sx < 48); }
+    else if (color_kind == 2u) { spr = (sy > (SCREEN_H - 56)) ? CROM_ID_HUD_ARR_SE_CYAN : CROM_ID_HUD_ARR_E_CYAN; hf = (u8)(sx < 48); }
+    else                       { spr = (sx < 64 || sx > (SCREEN_W - 64)) ? CROM_ID_HUD_ARR_SW_GREEN : CROM_ID_HUD_ARR_S_GREEN; hf = (u8)(sx > (SCREEN_W - 64)); }
+    (void)video_draw_hud_asset(spr, ax, ay, 0u, hf);
 }
 
 void fix_hud_render_tactical_sprites(const player_t *pl) {
@@ -340,54 +339,46 @@ void fix_hud_render_tactical_sprites(const player_t *pl) {
     const director_state_t *dir = director_get();
     s16 wx, wy, icon_x = 300;
     u8 i;
-
-    /* 1. Visual 16x16 Active Weapon Icons under Top-Right HUD Banner (replaces S1P0G0F0M0!) */
     for (i = 0u; i < 5u; i++) {
         if (hunt_xp_get_level(k_wpn_upgs[i]) > 0u) {
             (void)video_draw_hud_asset(k_wpn_icons[i], icon_x, 25, 0u, 0u);
             icon_x = (s16)(icon_x - 17);
         }
     }
-
-    /* 2. Real-Time Opaque 56x36 Tactical Mini-Map Radar (Bottom-Right above Y=28..29) */
     hostages_render_radar(252, 158);
-
-    /* 3. 8-Direction Colored Off-Screen Radar Arrows */
     if ((g_hud_blink & 4u) == 0u) {
-        if (dir->phase == DIR_PHASE_CHOPPER && heli_extract_get_lz(&wx, &wy) != 0u) {
+        if (dir->phase == DIR_PHASE_CHOPPER && heli_extract_get_lz(&wx, &wy) != 0u)
             draw_edge_radar_arrow(pl->cam_x, pl->cam_y, wx, wy, 3u);
-        } else if (hostages_find_nearest(pl->px, pl->py, &wx, &wy) != 0u) {
+        else if (hostages_find_nearest(pl->px, pl->py, &wx, &wy) != 0u)
             draw_edge_radar_arrow(pl->cam_x, pl->cam_y, wx, wy, 2u);
-        } else if (pl->px < (s16)(di->bridge_x - 32)) {
+        else if (pl->px < (s16)(di->bridge_x - 32))
             draw_edge_radar_arrow(pl->cam_x, pl->cam_y, di->bridge_x, di->bridge_y, 2u);
-        } else {
+        else
             draw_edge_radar_arrow(pl->cam_x, pl->cam_y, di->boss_x, di->boss_y, 2u);
-        }
     }
-    if (hunt_xp_find_nearest_loot(pl->px, pl->py, &wx, &wy) != 0u) {
-        draw_edge_radar_arrow(pl->cam_x, pl->cam_y, wx, wy, 1u);
-    }
-    if (enemies_find_nearest_predator(pl->px, pl->py, &wx, &wy) != 0u) {
-        draw_edge_radar_arrow(pl->cam_x, pl->cam_y, wx, wy, 0u);
-    }
+    if (hunt_xp_find_nearest_loot(pl->px, pl->py, &wx, &wy) != 0u) draw_edge_radar_arrow(pl->cam_x, pl->cam_y, wx, wy, 1u);
+    if (enemies_find_nearest_predator(pl->px, pl->py, &wx, &wy) != 0u) draw_edge_radar_arrow(pl->cam_x, pl->cam_y, wx, wy, 0u);
 }
 
 void fix_hud_flush_vblank(void) {
-    u8 ty, tx;
+    u16 i;
     if (g_full_clear_pending != 0u) {
-        u16 i, blank = FIX_ENTRY(0u, HUD_GLYPH_EMPTY);
-        *REG_VRAMADDR = ADDR_FIXMAP;
-        *REG_VRAMMOD = 1u;
+        u16 blank = FIX_ENTRY(0u, HUD_GLYPH_EMPTY);
+        *REG_VRAMADDR = ADDR_FIXMAP; *REG_VRAMMOD = 1u;
         for (i = 0u; i < 1280u; i++) *REG_VRAMRW = blank;
         g_full_clear_pending = 0u;
     }
-
-    *REG_VRAMMOD = 0x0020u;
-    for (ty = 0u; ty < FIX_ROWS; ty++) {
-        if (g_row_dirty[ty] != 0u) {
+    if (g_full_sync_pending != 0u) {
+        u8 ty, tx;
+        *REG_VRAMMOD = 0x0020u;
+        for (ty = 0u; ty < FIX_ROWS; ty++) {
             *REG_VRAMADDR = FIX_VRAM_ADDR(0u, ty);
             for (tx = 0u; tx < FIX_COLS; tx++) *REG_VRAMRW = g_fix_shadow[ty][tx];
-            g_row_dirty[ty] = 0u;
         }
+        g_full_sync_pending = 0u; g_dirty_count = 0u;
+        return;
     }
+    *REG_VRAMMOD = 1u;
+    for (i = 0u; i < g_dirty_count; i++) { *REG_VRAMADDR = g_dirty_addr[i]; *REG_VRAMRW = g_dirty_val[i]; }
+    g_dirty_count = 0u;
 }

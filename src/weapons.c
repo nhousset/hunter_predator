@@ -56,7 +56,7 @@ static bullet_t    player_bullets[MAX_PLAYER_BULLETS];
 static loot_item_t loot_items[MAX_LOOT_ITEMS];
 static auto_mine_t auto_mines[MAX_AUTO_MINES];
 
-static u8 g_fire_cooldown, g_burst_cycle, g_grenade_cd, g_mine_cd;
+static u8 g_fire_cooldown, g_burst_cycle, g_grenade_cd, g_mine_cd, g_sticky_lock_timer;
 static s8 g_locked_t1, g_locked_t2;
 static u8 g_active_bullet_count, g_active_loot_count;
 
@@ -176,7 +176,7 @@ void weapons_init(void) {
     for (i = 0u; i < MAX_PLAYER_BULLETS; i++) player_bullets[i].active = 0u;
     for (i = 0u; i < MAX_LOOT_ITEMS; i++)     loot_items[i].active = 0u;
     for (i = 0u; i < MAX_AUTO_MINES; i++)     auto_mines[i].active = 0u;
-    g_fire_cooldown = 0u; g_burst_cycle = 0u; g_grenade_cd = 60u; g_mine_cd = 90u;
+    g_fire_cooldown = 0u; g_burst_cycle = 0u; g_grenade_cd = 60u; g_mine_cd = 90u; g_sticky_lock_timer = 0u;
     g_locked_t1 = -1; g_locked_t2 = -1;
     g_active_bullet_count = 0u; g_active_loot_count = 0u;
 }
@@ -196,20 +196,16 @@ static void update_bullets_and_mines(void) {
         bullet_t *b = &player_bullets[i];
         s16 bx, by;
         u8 is_aoe, reveal;
-
         if (b->active == 0u) continue;
         b->x_fp += b->vx_fp; b->y_fp += b->vy_fp;
         bx = FP_TO_PX(b->x_fp); by = FP_TO_PX(b->y_fp);
         is_aoe = (u8)(b->kind == BKIND_GRENADE_ARC || b->kind == BKIND_FIREBALL ||
                       b->kind == BKIND_MEGA_FLAMES2 || b->kind == BKIND_MEGA_ROCKETS3);
-
         if (b->ttl == 0u || map_blocks_bullet_px(bx, by) != 0u) {
             if (is_aoe != 0u) detonate_bullet_aoe(b, bx, by);
-            b->active = 0u;
-            continue;
+            b->active = 0u; continue;
         }
         b->ttl--;
-
         if (b->kind != BKIND_GRENADE_ARC) {
             if (hostages_damage_at(bx, by, b->dmg) != 0u) { b->active = 0u; continue; }
             if (palm_grid_hit_bullet(bx, by, 1u) != 0u) {
@@ -219,11 +215,9 @@ static void update_bullets_and_mines(void) {
             }
             if (destructibles_hit_bullet(bx, by, b->dmg) != 0u) {
                 if (is_aoe != 0u) detonate_bullet_aoe(b, bx, by);
-                b->active = 0u;
-                continue;
+                b->active = 0u; continue;
             }
         }
-
         reveal = (u8)(b->kind == BKIND_CYAN_PIERCE || b->kind == BKIND_MEGA_CRESCENT ||
                       b->kind == BKIND_FIREBALL || b->kind == BKIND_FLARE || rpg_roll_ap_reveal() != 0u);
         if (villagers_hit_point(bx, by, b->hit_rad, b->dmg) != 0u) {
@@ -286,10 +280,17 @@ void weapons_update(void) {
     lv_gren = hunt_xp_get_level(UPG_GRENADE); lv_mine = hunt_xp_get_level(UPG_MINES);
     lv_radar = hunt_xp_get_level(UPG_RADAR);  lv_gatl = hunt_xp_get_level(UPG_GATLING);
     if (pl->silent_magnet_mode != 0u) {
-        g_locked_t1 = -1; g_locked_t2 = -1;
+        g_locked_t1 = -1; g_locked_t2 = -1; g_sticky_lock_timer = 0u;
     } else {
         s16 eff_range = (s16)(def->range_m + rpg_get_bonus_range() + (s16)lv_radar * 28);
-        enemies_find_auto_targets(pl->px, pl->py, eff_range, &g_locked_t1, &g_locked_t2);
+        /* Verrouillage de cible (sticky target) de 15 frames tant que la cible est vivante et à portée */
+        if (g_sticky_lock_timer > 0u && g_locked_t1 >= 0 &&
+            enemies_is_valid_auto_target((u8)g_locked_t1, pl->px, pl->py, eff_range) != 0u) {
+            g_sticky_lock_timer--;
+        } else {
+            enemies_find_auto_targets(pl->px, pl->py, eff_range, &g_locked_t1, &g_locked_t2);
+            g_sticky_lock_timer = (g_locked_t1 >= 0) ? 15u : 0u;
+        }
         if (g_locked_t1 >= 0) {
             s16 ax = 0, ay = 0;
             if (enemies_get_pos((u8)g_locked_t1, &ax, &ay)) {

@@ -50,6 +50,8 @@ typedef struct {
     s8  dash_dy;
     u8  move_octant;
     u8  aim_octant;
+    u8  display_octant;
+    u8  turn_tick;
     u8  aim_hyst_timer;
     u8  aim_active_timer;
     u8  is_moving;
@@ -92,6 +94,7 @@ void player_add_dog_tags_bulk(u16 count);
 void player_grant_invuln(u8 frames);
 void player_try_damage(u8 dmg);
 u8   pl_mud_ambush_bonus(void);
+void player_render_shadow(s16 cam_x, s16 cam_y);
 void player_render(s16 cam_x, s16 cam_y);
 
 const player_t *player_get(void);

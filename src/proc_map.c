@@ -328,14 +328,19 @@ void proc_map_render_landmarks(s16 cam_x, s16 cam_y) {
     s16 bx0, by0, bx1, by1, bx, by, gx, gy;
     u8 a;
 
-    /* 1. Sparse low-contrast ground tufts every 112 px (0 checkerboard, 0 division!) */
-    for (gx = 0; (s16)(gx + 112) <= cam_x; gx = (s16)(gx + 112)) {}
-    for (gy = 0; (s16)(gy + 112) <= cam_y; gy = (s16)(gy + 112)) {}
-    for (by = gy; by < (s16)(cam_y + SCREEN_H + 32); by = (s16)(by + 112)) {
-        for (bx = gx; bx < (s16)(cam_x + SCREEN_W + 32); bx = (s16)(bx + 112)) {
-            if (bx >= 32 && by >= 32 && (((u16)(bx ^ (by << 1)) & 3u) == 0u) &&
-                map_get_attr_px(bx, by) == TILE_GROUND) {
-                (void)video_draw_asset(CROM_ID_GROUND_TUFT_32, (s16)(bx - cam_x - 16), (s16)(by - cam_y - 16), 0u);
+    /* 1. Repères plats discrets non-bloquants O(1) (touffes #25361E & cailloux #2C3325 détourés index 0) */
+    gx = (s16)((cam_x - 32) & ~63);
+    gy = (s16)((cam_y - 32) & ~63);
+    for (by = gy; by <= (s16)(cam_y + SCREEN_H + 32); by = (s16)(by + 64)) {
+        for (bx = gx; bx <= (s16)(cam_x + SCREEN_W + 32); bx = (s16)(bx + 64)) {
+            u16 h = (u16)((((u16)bx >> 6) * 37u) ^ (((u16)by >> 6) * 53u));
+            if (bx >= 64 && by >= 64 && (h & 7u) < 3u) {
+                s16 mx = (s16)(bx + (s16)((h >> 3) & 31u) + 8);
+                s16 my = (s16)(by + (s16)((h >> 8) & 31u) + 8);
+                if (map_get_attr_px(mx, my) == TILE_GROUND) {
+                    u16 gspr = ((h & 1u) != 0u) ? CROM_ID_GROUND_PEBBLE_16 : CROM_ID_GROUND_TUFT_32;
+                    (void)video_draw_asset(gspr, (s16)(mx - cam_x - 8), (s16)(my - cam_y - 8), 0u);
+                }
             }
         }
     }

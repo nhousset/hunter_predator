@@ -253,14 +253,18 @@ def build_biomes_and_traps(assets_dir: str, norm_dir: str) -> List[Dict[str, obj
         r_rgba[fg_r, :3], r_rgba[fg_r, 3] = r_u8[fg_r], 255
         out.append(save_asset(Image.fromarray(r_rgba, "RGBA"), norm_dir, rname, "mpal_biomes", multi_pal=True, opaque=False))
 
-    tuft_rgb, tuft_fg = matte_magenta_clean(np.array(plm.crop((992, 628, 1132, 728)), dtype=np.uint8))
-    t_res = np.clip(np.array(Image.fromarray(tuft_rgb, "RGB").resize((32, 32), Image.Resampling.BOX), dtype=np.int16) * 5 // 9, 0, 254).astype(np.uint8)
-    t_m = np.array(Image.fromarray((tuft_fg.astype(np.uint8)) * 255, "L").resize((32, 32), Image.Resampling.BOX), dtype=np.uint8) >= 104
-    t_m[0, 0] = t_m[0, 31] = t_m[31, 0] = t_m[31, 31] = False
-    t_rgba = np.zeros((32, 32, 4), dtype=np.uint8)
-    t_rgba[:, :, 0], t_rgba[:, :, 2] = 255, 255
-    t_rgba[t_m, :3], t_rgba[t_m, 3] = t_res[t_m], 255
+    # Discreet 16x16 dark grass tufts (#25361E) & dark pebbles (#2C3325), 100% index 0 outside!
+    t_rgba, pb_rgba, sh_rgba = np.zeros((16, 16, 4), dtype=np.uint8), np.zeros((16, 16, 4), dtype=np.uint8), np.zeros((16, 32, 4), dtype=np.uint8)
+    t_rgba[:, :, 0] = t_rgba[:, :, 2] = pb_rgba[:, :, 0] = pb_rgba[:, :, 2] = sh_rgba[:, :, 0] = sh_rgba[:, :, 2] = 255
+    for px, py, col in ((6,10,(37,54,30)),(5,9,(37,54,30)),(5,8,(45,66,36)),(8,10,(31,46,25)),(8,9,(37,54,30)),(8,8,(45,66,36)),(8,7,(50,72,40)),(10,10,(37,54,30)),(11,9,(37,54,30)),(11,8,(43,62,34))):
+        t_rgba[py, px] = (*col, 255)
+    for px, py, col in ((6,9,(44,51,37)),(7,9,(52,60,44)),(6,10,(32,38,27)),(7,10,(38,44,32)),(10,11,(44,51,37)),(11,11,(34,40,29))):
+        pb_rgba[py, px] = (*col, 255)
+    syy, sxx = np.mgrid[0:16, 0:32]
+    sh_rgba[((((sxx - 15.5) / 9.0) ** 2 + ((syy - 8.0) / 3.5) ** 2) <= 1.0) & (((sxx + syy) & 1) == 0)] = (10, 15, 8, 255)
     out.append(save_asset(Image.fromarray(t_rgba, "RGBA"), norm_dir, "ground_tuft_32", "palm_green", opaque=False))
+    out.append(save_asset(Image.fromarray(pb_rgba, "RGBA"), norm_dir, "ground_pebble_16", "palm_green", opaque=False))
+    out.append(save_asset(Image.fromarray(sh_rgba, "RGBA"), norm_dir, "fx_shadow_oval", "huey_shadow", opaque=False))
     out.append(save_asset(make_organic_puddle(False), norm_dir, "mud_patch_32", "palm_dmg", opaque=False))
     out.append(save_asset(make_organic_puddle(True), norm_dir, "water_patch_32", "mpal_biomes", multi_pal=True, opaque=False))
 

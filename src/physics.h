@@ -1,5 +1,5 @@
 /*
- * physics.h — Physique Sous-Pixel 24.8, Normalisation 181>>8, Inertie 3f, Pieds 14x10 & Corner-Sliding
+ * physics.h — Physique 24.8 Shock Troopers (0x0240, Rampe 2f, Normalisation 181>>8, Cercle Pieds R=6)
  * HUNTER PREDATOR — SNK Neo Geo CD / CDZ (4:3 Horizontal 320x224, 100% Français)
  */
 
@@ -8,15 +8,12 @@
 
 #include "neogeo_hw.h"
 
-/* Hitbox de pieds compacte 14x10 px centrée autour de (x, y_feet - 5) -> [x-7..x+6] x [y-10..y-1] */
-#define FOOT_BOX_LEFT_OFF       7
-#define FOOT_BOX_RIGHT_OFF      6
-#define FOOT_BOX_TOP_OFF        10
-#define FOOT_BOX_BOT_OFF        1
+/* Collision circulaire douce aux pieds : Rayon = 6 px centré à (x, y_feet - 4) */
+#define FOOT_CIRCLE_RAD_PX      6
+#define FOOT_CENTER_Y_OFF       4
 
-/* Tolérance max d'accrochage d'angle (<= 6 px) et vitesse de glissement doux (1.0 px/frame = 256) */
-#define CORNER_SLIDE_MAX_PX     6
-#define CORNER_SLIDE_STEP_FP    256
+/* Vitesse Shock Troopers : 2.25 px/frame = 0x0240 (diagonale * 181 >> 8 = 0x0197) */
+#define PLAYER_WALK_SPEED_FP    0x0240
 
 /* Roulade tactique 6 frames x 3 ticks = 18 frames avec courbe d'impulsion/amorti sous-pixel */
 #define ROLL_TOTAL_FRAMES       18u

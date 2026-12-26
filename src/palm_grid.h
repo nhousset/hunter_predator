@@ -26,6 +26,7 @@ void palm_grid_render(s16 cam_x, s16 cam_y, s16 pl_x, s16 pl_y);
 
 u8   palm_grid_is_under_intact(s16 px, s16 py);
 u8   palm_grid_aabb_hits_trunk(s16 left, s16 top, s16 right, s16 bottom);
+void palm_grid_push_circle(s32 *io_fx_fp, s32 *io_fy_fp, s16 rad_px);
 u8   palm_grid_hit_bullet(s16 bx, s16 by, u8 dmg);
 void palm_grid_blast_aoe(s16 cx, s16 cy, s16 radius_m);
 u16  palm_grid_get_total_spawned(void);

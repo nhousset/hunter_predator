@@ -42,7 +42,7 @@ void enemy_apply_damage_ex(u8 idx, u8 dmg, u8 is_reveal, u8 is_trap) {
         if (e->decloak_timer == 0u) sound_play_sfx(SND_SFX_PREDATOR_CLICK);
         e->decloak_timer = PRED_DECLOAK_FRAMES;
     }
-    e->hit_flash = 3u;
+    e->hit_flash = 2u;
     if (e->hp > dmg) {
         e->hp = (u8)(e->hp - dmg);
         player_add_score(15u);
@@ -93,8 +93,7 @@ void enemies_find_auto_targets(s16 px, s16 py, s16 max_range_m, s8 *out_idx1, s8
 
         dist_m = manhattan16((s16)(FP_TO_PX(e->x_fp) - px), (s16)(FP_TO_PX(e->y_fp) - py));
         if (dist_m <= max_range_m) {
-            /* Hystérésis de verrouillage : évite l'alternance gauche/droite à distance équivalente */
-            score_d = ((s8)i == prev1 && dist_m > 18) ? (s16)(dist_m - 18) : dist_m;
+            score_d = ((s8)i == prev1 && dist_m > 24) ? (s16)(dist_m - 24) : dist_m;
             if (score_d < d1)      { d2 = d1; b2 = b1; d1 = score_d; b1 = (s8)i; }
             else if (score_d < d2) { d2 = score_d; b2 = (s8)i; }
         }
@@ -103,7 +102,7 @@ void enemies_find_auto_targets(s16 px, s16 py, s16 max_range_m, s8 *out_idx1, s8
     if (director_get_boss_auto_target(&bx, &by) != 0u) {
         s16 bdist = manhattan16((s16)(bx - px), (s16)(by - py));
         if (bdist <= max_range_m) {
-            s16 score_b = (prev1 == (s8)BOSS_TARGET_IDX && bdist > 18) ? (s16)(bdist - 18) : bdist;
+            s16 score_b = (prev1 == (s8)BOSS_TARGET_IDX && bdist > 24) ? (s16)(bdist - 24) : bdist;
             if (score_b < d1)      { d2 = d1; b2 = b1; d1 = score_b; b1 = (s8)BOSS_TARGET_IDX; }
             else if (score_b < d2) { d2 = score_b; b2 = (s8)BOSS_TARGET_IDX; }
         }
@@ -121,29 +120,58 @@ u8 enemies_get_pos(u8 idx, s16 *out_x, s16 *out_y) {
     return 1u;
 }
 
+u8 enemies_is_valid_auto_target(u8 idx, s16 px, s16 py, s16 max_range_m) {
+    s16 tx = 0, ty = 0;
+    if (idx == (u8)BOSS_TARGET_IDX) {
+        if (director_get_boss_auto_target(&tx, &ty) == 0u) return 0u;
+    } else {
+        const enemy_slot_t *e;
+        if (idx >= MAX_ENEMIES) return 0u;
+        e = &g_enemy_pool[idx];
+        if (e->active == 0u) return 0u;
+        if (e->kind == ENEMY_PREDATOR_SCOUT && e->decloak_timer == 0u &&
+            hunt_xp_get_level(UPG_RADAR) == 0u) return 0u;
+        tx = FP_TO_PX(e->x_fp); ty = FP_TO_PX(e->y_fp);
+    }
+    return (u8)(manhattan16((s16)(tx - px), (s16)(ty - py)) <= max_range_m);
+}
+
+/* Collision projectile -> ennemi strictement O(1) via grille spatiale 32x16 (zéro N_bullets * N_enemies) */
 u8 enemies_hit_point_ex(s16 bx, s16 by, u8 hit_rad, u8 dmg, u8 is_reveal, u8 *io_last_hit_idx) {
-    u8 i;
     u8 last_hit = (io_last_hit_idx != (u8 *)0) ? *io_last_hit_idx : 0xFFu;
+    u8 has_radar = (u8)(hunt_xp_get_level(UPG_RADAR) > 0u);
     s16 rx = (s16)hit_rad;
     s16 ry = (s16)(hit_rad + 6u);
+    s16 fy_center = (s16)(by + 14);
+    s16 cx0 = (s16)((bx - rx) >> 5), cx1 = (s16)((bx + rx) >> 5);
+    s16 cy0 = (s16)((fy_center - ry) >> 5), cy1 = (s16)((fy_center + ry) >> 5);
+    s16 cy, cx;
 
     if (last_hit != (u8)BOSS_TARGET_IDX &&
         director_hit_boss_bullet(bx, by, dmg, is_reveal) != 0u) {
         if (io_last_hit_idx != (u8 *)0) *io_last_hit_idx = (u8)BOSS_TARGET_IDX;
         return 1u;
     }
-    for (i = 0u; i < MAX_ENEMIES; i++) {
-        const enemy_slot_t *e = &g_enemy_pool[i];
-        if (e->active == 0u || i == last_hit) continue;
-        if (e->kind == ENEMY_PREDATOR_SCOUT && e->decloak_timer == 0u &&
-            is_reveal == 0u && hunt_xp_get_level(UPG_RADAR) == 0u) {
-            continue;
-        }
-        if (iabs16((s16)(bx - FP_TO_PX(e->x_fp))) <= rx &&
-            iabs16((s16)(by - (FP_TO_PX(e->y_fp) - 14))) <= ry) {
-            if (io_last_hit_idx != (u8 *)0) *io_last_hit_idx = i;
-            enemy_apply_damage_ex(i, dmg, is_reveal, 0u);
-            return 1u;
+
+    for (cy = cy0; cy <= cy1; cy++) {
+        u16 row = (u16)(((u16)cy & 15u) << 5);
+        for (cx = cx0; cx <= cx1; cx++) {
+            u8 i = g_enemy_spatial_head[row | ((u16)cx & 31u)];
+            while (i != ENEMY_SPATIAL_NONE) {
+                const enemy_slot_t *e = &g_enemy_pool[i];
+                u8 next_i = e->next_spatial;
+                if (e->active != 0u && i != last_hit &&
+                    !(e->kind == ENEMY_PREDATOR_SCOUT && e->decloak_timer == 0u &&
+                      is_reveal == 0u && has_radar == 0u)) {
+                    if (iabs16((s16)(bx - FP_TO_PX(e->x_fp))) <= rx &&
+                        iabs16((s16)(by - (FP_TO_PX(e->y_fp) - 14))) <= ry) {
+                        if (io_last_hit_idx != (u8 *)0) *io_last_hit_idx = i;
+                        enemy_apply_damage_ex(i, dmg, is_reveal, 0u);
+                        return 1u;
+                    }
+                }
+                i = next_i;
+            }
         }
     }
     return 0u;
@@ -198,12 +226,21 @@ u8 enemies_trap_kill_box(s16 cx, s16 cy, s16 half_w, s16 half_h, u8 dmg, u8 stun
 }
 
 u8 enemies_any_near(s16 cx, s16 cy, s16 radius_m) {
-    u8 i;
-    for (i = 0u; i < MAX_ENEMIES; i++) {
-        if (g_enemy_pool[i].active != 0u &&
-            manhattan16((s16)(FP_TO_PX(g_enemy_pool[i].x_fp) - cx),
-                        (s16)(FP_TO_PX(g_enemy_pool[i].y_fp) - cy)) <= radius_m) {
-            return 1u;
+    s16 gx0 = (s16)((cx - radius_m) >> 5), gx1 = (s16)((cx + radius_m) >> 5);
+    s16 gy0 = (s16)((cy - radius_m) >> 5), gy1 = (s16)((cy + radius_m) >> 5);
+    s16 gy, gx;
+    for (gy = gy0; gy <= gy1; gy++) {
+        u16 row = (u16)(((u16)gy & 15u) << 5);
+        for (gx = gx0; gx <= gx1; gx++) {
+            u8 i = g_enemy_spatial_head[row | ((u16)gx & 31u)];
+            while (i != ENEMY_SPATIAL_NONE) {
+                const enemy_slot_t *e = &g_enemy_pool[i];
+                if (e->active != 0u &&
+                    manhattan16((s16)(FP_TO_PX(e->x_fp) - cx), (s16)(FP_TO_PX(e->y_fp) - cy)) <= radius_m) {
+                    return 1u;
+                }
+                i = e->next_spatial;
+            }
         }
     }
     return 0u;

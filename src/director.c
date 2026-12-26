@@ -270,7 +270,6 @@ void director_render(s16 cam_x, s16 cam_y) {
 
         if (g_dir.boss_unmasked == 0u && g_boss.decloak_timer == 0u &&
             g_boss.hit_flash == 0u && g_boss.log_pinned_timer == 0u) {
-            if ((g_boss.tick & 1u) != 0u) return;
             pal = 36u;
         }
         render_sort_add(sprite, sx, sy, y_feet, pal, (u8)(g_boss.facing_x < 0));

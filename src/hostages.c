@@ -134,6 +134,30 @@ u8 hostages_aabb_hits_cages(s16 left, s16 top, s16 right, s16 bottom) {
     return 0u;
 }
 
+void hostages_push_circle(s32 *io_fx_fp, s32 *io_fy_fp, s16 rad_px) {
+    s16 r_sum = (s16)(rad_px + 7), r_q4 = (s16)(r_sum << 4);
+    s32 r2 = (s32)r_q4 * (s32)r_q4;
+    u8 i;
+    for (i = 0u; i < g_required; i++) {
+        const hostage_t *h = &g_hostages[i];
+        s32 cx_fp, cy_fp;
+        s16 dx_q4, dy_q4;
+        if (h->state != HOST_STATE_CAGED) continue;
+        cx_fp = (s32)h->wx << 8;
+        cy_fp = (s32)(h->wy - 7) << 8;
+        dx_q4 = (s16)((*io_fx_fp - cx_fp) >> 4);
+        dy_q4 = (s16)((*io_fy_fp - cy_fp) >> 4);
+        if (iabs16(dx_q4) < r_q4 && iabs16(dy_q4) < r_q4 &&
+            ((s32)dx_q4 * (s32)dx_q4 + (s32)dy_q4 * (s32)dy_q4) < r2) {
+            s32 ux, uy;
+            if (dx_q4 == 0 && dy_q4 == 0) dy_q4 = 1;
+            math_unit_vec_fp(dx_q4, dy_q4, &ux, &uy);
+            *io_fx_fp = cx_fp + ux * (s32)r_sum;
+            *io_fy_fp = cy_fp + uy * (s32)r_sum;
+        }
+    }
+}
+
 void hostages_render(s16 cam_x, s16 cam_y) {
     const dungeon_info_t *di = proc_map_get_info();
     u8 i;

@@ -91,14 +91,12 @@ u8 player_vec_to_octant(s16 dx, s16 dy) {
 }
 
 void player_redeploy_next_loop(s16 spawn_px, s16 spawn_py) {
-    g_player.x_fp = PX_TO_FP(spawn_px);
-    g_player.y_fp = PX_TO_FP(spawn_py);
-    g_player.vx_fp = 0; g_player.vy_fp = 0;
-    g_player.push_vx_fp = 0; g_player.push_vy_fp = 0;
+    g_player.x_fp = PX_TO_FP(spawn_px); g_player.y_fp = PX_TO_FP(spawn_py);
+    g_player.vx_fp = 0; g_player.vy_fp = 0; g_player.push_vx_fp = 0; g_player.push_vy_fp = 0;
     g_player.px = spawn_px; g_player.py = spawn_py;
-    g_player.facing_dx = 0; g_player.facing_dy = 1;
-    g_player.dash_dx = 0; g_player.dash_dy = 1;
+    g_player.facing_dx = 0; g_player.facing_dy = 1; g_player.dash_dx = 0; g_player.dash_dy = 1;
     g_player.move_octant = OCT_S; g_player.aim_octant = OCT_S;
+    g_player.display_octant = OCT_S; g_player.turn_tick = 0u;
     g_player.aim_hyst_timer = 0u; g_player.aim_active_timer = 0u;
     g_player.is_moving = 0u; g_player.anim_tick = 0u; g_player.prof_frame = 0u;
     g_player.shoot_anim_timer = 0u; g_player.shoot_dir_x = 1; g_player.shoot_alt = 0u;
@@ -109,13 +107,11 @@ void player_redeploy_next_loop(s16 spawn_px, s16 spawn_py) {
     g_player.terrain_under_feet = TILE_GROUND; g_player.silent_magnet_mode = 0u;
     g_player.heat = 0u; g_player.cool_tick = 0u; g_player.water_wash_tick = 0u;
     camera_snap(g_player.x_fp, g_player.y_fp);
-    g_player.cam_x = camera_get()->px;
-    g_player.cam_y = camera_get()->py;
+    g_player.cam_x = camera_get()->px; g_player.cam_y = camera_get()->py;
 }
 
 void player_init(s16 spawn_px, s16 spawn_py) {
-    g_player.score = 0u;
-    g_player.dog_tags = 0u;
+    g_player.score = 0u; g_player.dog_tags = 0u;
     player_redeploy_next_loop(spawn_px, spawn_py);
     g_player.invuln_timer = 30u;
 }
@@ -124,11 +120,7 @@ void player_notify_aim_vec(s16 aim_dx, s16 aim_dy) {
     u8 want;
     if (aim_dx == 0 && aim_dy == 0) return;
     want = player_vec_to_octant(aim_dx, aim_dy);
-    /* Hystérésis d'orientation de 8 frames : supprime 100 % du clignotement gauche/droite ! */
-    if (g_player.aim_active_timer == 0u) {
-        g_player.aim_octant = want;
-        g_player.aim_hyst_timer = AIM_HYSTERESIS_FRAMES;
-    } else if (want != g_player.aim_octant && g_player.aim_hyst_timer == 0u) {
+    if (g_player.aim_active_timer == 0u || (want != g_player.aim_octant && g_player.aim_hyst_timer == 0u)) {
         g_player.aim_octant = want;
         g_player.aim_hyst_timer = AIM_HYSTERESIS_FRAMES;
     }
@@ -140,9 +132,7 @@ void player_notify_aim_vec(s16 aim_dx, s16 aim_dy) {
 void player_notify_shot(s8 target_dir_x) {
     g_player.shoot_anim_timer = 8u;
     g_player.shoot_alt ^= 1u;
-    if (target_dir_x != 0 && g_player.aim_active_timer == 0u) {
-        player_notify_aim_vec((s16)target_dir_x * 32, 0);
-    }
+    if (target_dir_x != 0 && g_player.aim_active_timer == 0u) player_notify_aim_vec((s16)target_dir_x * 32, 0);
 }
 
 void player_add_soft_push(s16 away_dx, s16 away_dy, s16 impulse_fp) {
@@ -155,13 +145,13 @@ void player_update(const arcade_input_t *in) {
     const squad_state_t *sq = squad_get();
     s8 move_dx, move_dy;
     s32 step_vx, step_vy;
-    u8 terrain, was_muddy = g_player.is_muddy;
-    u8 lv_boots = hunt_xp_get_level(UPG_BOOTS);
-    u8 lv_roll  = hunt_xp_get_level(UPG_ROLL);
+    u8 terrain, target_oct, was_muddy = g_player.is_muddy;
+    u8 lv_boots = hunt_xp_get_level(UPG_BOOTS), lv_roll = hunt_xp_get_level(UPG_ROLL);
     u8 lv_armor = hunt_xp_get_level(UPG_MUD_ARMOR);
 
     if (sq->alive_count == 0u || heli_extract_is_player_boarded() != 0u) return;
 
+    /* Cadence de foulée constante à 4 VBlanks/frame (15 fps) sans jamais reset lors d'un virage ! */
     g_player.is_moving = (u8)(in->dx != 0 || in->dy != 0);
     if (g_player.is_moving != 0u) {
         g_player.facing_dx = in->dx; g_player.facing_dy = in->dy;
@@ -184,6 +174,20 @@ void player_update(const arcade_input_t *in) {
 
     g_player.silent_magnet_mode = (u8)((in->held & INPUT_BTN_A) != 0u);
     if (g_player.silent_magnet_mode != 0u) g_player.aim_active_timer = 0u;
+
+    /* Interpolation de rotation progressive sur la rose 0..7 (+-1 cran toutes les 2 frames = 8f pour 180°) */
+    target_oct = (g_player.aim_active_timer > 0u) ? g_player.aim_octant : g_player.move_octant;
+    if (g_player.display_octant != target_oct) {
+        if (g_player.turn_tick > 0u) g_player.turn_tick--;
+        else {
+            u8 cw = (u8)((target_oct - g_player.display_octant) & 7u);
+            g_player.display_octant = (cw <= 4u) ? (u8)((g_player.display_octant + 1u) & 7u)
+                                                 : (u8)((g_player.display_octant + 7u) & 7u);
+            g_player.turn_tick = 1u;
+        }
+    } else {
+        g_player.turn_tick = 0u;
+    }
 
     /* Bouton B : Roulade tactique 6 frames x 3 ticks = 18 frames (ou déclenchement de piège) */
     if ((in->pressed & INPUT_BTN_B) != 0u) {
@@ -325,6 +329,12 @@ u8 pl_mud_ambush_bonus(void) {
     return (u8)(g_player.in_cover != 0u || squad_get()->post_mud_timer > 0u || g_player.ambush_boost_timer > 0u);
 }
 
+void player_render_shadow(s16 cam_x, s16 cam_y) {
+    if (squad_get()->alive_count == 0u || heli_extract_is_player_boarded() != 0u) return;
+    /* Ombre portée ovale constante 18x7 px centrée sur (x >> 8, y_feet >> 8) */
+    (void)video_draw_asset(CROM_ID_FX_SHADOW_OVAL, (s16)(g_player.px - cam_x - 16), (s16)(g_player.py - cam_y - 9), 0u);
+}
+
 void player_render(s16 cam_x, s16 cam_y) {
     const hero_def_t *def = squad_active_def();
     const squad_state_t *sq = squad_get();
@@ -332,9 +342,9 @@ void player_render(s16 cam_x, s16 cam_y) {
     s16 y_feet = (s16)(g_player.py - cam_y);
     s16 sx = (s16)(g_player.px - cam_x - 24);
     s16 sy = (s16)(y_feet - 46);
-    u8 oct = (g_player.aim_active_timer > 0u) ? g_player.aim_octant : g_player.move_octant;
-    u8 dir5 = k_oct_to_dir5[oct & 7u];
-    u8 hflip = k_oct_to_hflip[oct & 7u];
+    u8 oct = g_player.display_octant & 7u;
+    u8 dir5 = k_oct_to_dir5[oct];
+    u8 hflip = k_oct_to_hflip[oct];
     u8 pal_override = 0u;
     u16 asset;
 
@@ -343,25 +353,17 @@ void player_render(s16 cam_x, s16 cam_y) {
     if (heli_extract_is_player_boarded() != 0u) return;
 
     if (g_player.dash_timer > 0u) {
-        u8 idx18 = (g_player.dash_timer <= ROLL_TOTAL_FRAMES)
-                   ? (u8)(ROLL_TOTAL_FRAMES - g_player.dash_timer) : 17u;
-        u8 rf = k_roll_f18[idx18];
+        u8 idx18 = (g_player.dash_timer <= ROLL_TOTAL_FRAMES) ? (u8)(ROLL_TOTAL_FRAMES - g_player.dash_timer) : 17u;
         u16 base_roll = (hero == HERO_BLAIN) ? CROM_ID_D8_BLAIN_ROLL_0 : CROM_ID_D8_DUTCH_ROLL_0;
-        asset = (u16)(base_roll + rf);
+        asset = (u16)(base_roll + k_roll_f18[idx18]);
         hflip = (u8)(g_player.dash_dx < 0);
-        if (hero != HERO_DUTCH && hero != HERO_BLAIN && def->spr_down_0 < CROM_ASSET_COUNT) {
+        if (hero != HERO_DUTCH && hero != HERO_BLAIN && def->spr_down_0 < CROM_ASSET_COUNT)
             pal_override = g_crom_assets[def->spr_down_0].palette_slot;
-        }
     } else if (hero == HERO_BILLY && sq->machete_cd > 8u && g_player.is_moving == 0u) {
-        asset = CROM_ID_BILLY_MACH_0;
-        hflip = (u8)(g_player.shoot_dir_x < 0);
+        asset = CROM_ID_BILLY_MACH_0; hflip = (u8)(g_player.shoot_dir_x < 0);
     } else if (g_player.is_moving != 0u) {
-        /* Course-Tir 8-directions : ne coupe JAMAIS le cycle des jambes (15 fps, 6f sur profil) ! */
-        if (dir5 == 2u) {
-            asset = k_hero_prof6[hero][g_player.prof_frame];
-        } else {
-            asset = k_hero_run4[hero][dir5][(g_player.anim_tick >> 2) & 3u];
-        }
+        asset = (dir5 == 2u) ? k_hero_prof6[hero][g_player.prof_frame]
+                             : k_hero_run4[hero][dir5][(g_player.anim_tick >> 2) & 3u];
     } else if (g_player.recoil_timer > 0u && (hero == HERO_DUTCH || hero == HERO_BLAIN)) {
         u16 base_hit = (hero == HERO_BLAIN) ? CROM_ID_D8_BLAIN_HIT_0 : CROM_ID_D8_DUTCH_HIT_0;
         asset = (g_player.recoil_timer > 4u) ? base_hit : (u16)(base_hit + 1u);
@@ -372,10 +374,8 @@ void player_render(s16 cam_x, s16 cam_y) {
                 CROM_ID_D8_DUTCH_RG_SE, CROM_ID_D8_DUTCH_RG_S
             };
             asset = k_dutch_rg[dir5];
-        } else if (dir5 == 2u) {
-            asset = def->spr_shoot_1;
         } else {
-            asset = k_hero_run4[hero][dir5][0];
+            asset = (dir5 == 2u) ? def->spr_shoot_1 : k_hero_run4[hero][dir5][0];
         }
     } else {
         asset = (dir5 == 2u) ? k_hero_prof6[hero][0] : k_hero_run4[hero][dir5][0];
@@ -384,10 +384,10 @@ void player_render(s16 cam_x, s16 cam_y) {
     if (g_player.is_muddy != 0u && (g_player.mud_timer > 45u || (g_player.mud_timer & 4u) == 0u)) {
         pal_override = def->pal_mud;
     }
-    if (g_player.invuln_timer >= 28u) {
+    if (g_player.recoil_timer >= 7u) {
         pal_override = PAL_HIT_FLASH_WHITE;
     } else if (g_player.invuln_timer > 0u && ((g_player.invuln_timer & 4u) != 0u)) {
-        return;
+        pal_override = PAL_INVULN_TINT;
     }
     render_sort_add(asset, sx, sy, y_feet, pal_override, hflip);
 }

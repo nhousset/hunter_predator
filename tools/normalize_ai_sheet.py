@@ -72,22 +72,39 @@ def crop_and_matte(
         nx = (xx - cw * 0.5) / max(1.0, cw * 0.45)
         ny = (yy - ch * 0.54) / max(1.0, ch * 0.40)
         fg = (nx * nx + ny * ny) <= 1.0
+    elif name.startswith("prop_"):
+        # Strip faint outer JPEG shadow/smoke fringe on destructible hut, heli, jeep & crates
+        r, g, b = clean_rgb[:, :, 0].astype(np.int16), clean_rgb[:, :, 1].astype(np.int16), clean_rgb[:, :, 2].astype(np.int16)
+        mag_tint = (np.minimum(r, b) - g) >= 14
+        fg = fg & (~mag_tint)
     if not fg.any():
         raise RuntimeError(f"{name}: empty foreground after #FF00FF matting for crop {crop_xywh}")
     return clean_rgb, fg
 
 
 def estimate_torso_center_x(sub_fg: np.ndarray) -> float:
-    """Find torso centerline X, ignoring thin protruding rifle barrels & muzzle flashes."""
+    """Find medial head-to-pelvis axis X, 100% immune to protruding rifle/minigun barrels & forward boots."""
     bh, bw = sub_fg.shape
-    col_span = np.zeros(bw, dtype=np.int32)
-    for cx in range(bw):
-        ys = np.where(sub_fg[:, cx])[0]
-        if len(ys) > 0:
-            col_span[cx] = int(ys[-1] - ys[0] + 1)
-    core_cols = np.where(col_span >= max(4, int(bh * 0.36)))[0]
-    if len(core_cols) >= 4:
-        return float(np.median(core_cols))
+    y0, y1 = int(bh * 0.05), max(int(bh * 0.05) + 4, int(bh * 0.70))
+    col_fill = sub_fg[y0:y1, :].sum(axis=0)
+    peak = int(col_fill.max()) if bw > 0 else 0
+    if peak >= 4:
+        thresh = max(3, int(peak * 0.66))
+        mask = col_fill >= thresh
+        # Select longest contiguous dense horizontal run (the head-torso-pelvis trunk)
+        best_len, best_mid, cur_start = 0, float(bw * 0.5), -1
+        for x in range(bw + 1):
+            if x < bw and bool(mask[x]):
+                if cur_start < 0:
+                    cur_start = x
+            elif cur_start >= 0:
+                run_len = x - cur_start
+                if run_len > best_len:
+                    best_len = run_len
+                    best_mid = 0.5 * (cur_start + x - 1)
+                cur_start = -1
+        if best_len >= 2:
+            return best_mid
     ys, xs = np.where(sub_fg)
     return float(np.median(xs))
 
@@ -111,7 +128,6 @@ def build_opaque_radar_frame(clean_rgb: np.ndarray, fg: np.ndarray) -> Image.Ima
         out[6:42, gx, :3] = [13, 36, 20]
     for gy in (15, 24, 33):
         out[gy, 5:59, :3] = [13, 36, 20]
-    # Subtle abyssal crevasse trace down center-east of radar (col 8/16 -> x=32..33)
     out[6:42, 32:34, :3] = [2, 6, 4]
     out[6:42, 31, :3] = [18, 46, 26]
     out[6:42, 34, :3] = [18, 46, 26]
@@ -160,7 +176,6 @@ def normalize_hd_crop(
     sub_rgb, sub_fg = clean_rgb[by0:by1, bx0:bx1], fg[by0:by1, bx0:bx1]
 
     if fixed_scale is not None:
-        # STRICT UNIFORM CHARACTER SCALE (ZERO per-frame fit-to-box!)
         scale = fixed_scale
         nw = max(1, int(round(bw * scale)))
         nh = max(1, int(round(bh * scale)))
@@ -169,7 +184,7 @@ def normalize_hd_crop(
         nw = max(1, min(tw, int(round(bw * scale))))
         nh = max(1, min(th, int(round(bh * scale))))
 
-    bled_rgb = dilate_rgb_into_transparent(sub_rgb, sub_fg, passes=5)
+    bled_rgb = dilate_rgb_into_transparent(sub_rgb, sub_fg, passes=4)
     resized_rgb = np.array(Image.fromarray(bled_rgb, "RGB").resize((nw, nh), Image.Resampling.BOX), dtype=np.uint8)
     alpha_gray = np.array(Image.fromarray((sub_fg.astype(np.uint8)) * 255, "L").resize((nw, nh), Image.Resampling.BOX), dtype=np.uint8)
 
@@ -186,14 +201,14 @@ def normalize_hd_crop(
             blur = (np.abs(resized_rgb[:, :, 0].astype(np.int16) - resized_rgb[:, :, 1].astype(np.int16)) <= 12) & (resized_rgb[:, :, 1] >= 36)
             resized_mask[blur] &= chk[blur]
     else:
-        resized_mask = alpha_gray >= 84
+        # Tight silhouette threshold on props & characters so 2-frame white hit-flash has ZERO outer halo!
+        alpha_cut = 148 if name.startswith("prop_") else (120 if (fixed_scale is not None) else 92)
+        resized_mask = alpha_gray >= alpha_cut
 
     if fixed_scale is not None:
-        # Lock feet at Y = foot_y (46 in 48x48, 62 in 64x64) and center torso at X = tw // 2
+        # Surgical medial head-pelvis alignment at X = tw // 2 (24) & boots at Y = foot_y (46) — NEVER shifted by gun barrel!
         torso_cx = estimate_torso_center_x(sub_fg) * scale
         ox = int(round((tw * 0.5) - torso_cx))
-        if nw <= tw:
-            ox = max(0, min(tw - nw, ox))
         oy = (foot_y + 1) - nh
     else:
         ox = (tw - nw) // 2
@@ -214,8 +229,58 @@ def normalize_hd_crop(
     return Image.fromarray(out_rgba, mode="RGBA")
 
 
+def emit_8way_torso_alignment_debug(out_png: Path, norm_dir: str) -> None:
+    """Emit build/debug_8way_torse_alignment.png: 8 Dutch directions + overlay proving X=24 & Y=46 invariance."""
+    dirs = [
+        ("0:N",  "d8_dutch_n_0",  False), ("1:NE", "d8_dutch_ne_0", False),
+        ("2:E",  "d8_dutch_e_0",  False), ("3:SE", "d8_dutch_se_0", False),
+        ("4:S",  "d8_dutch_s_0",  False), ("5:SW", "d8_dutch_se_0", True),
+        ("6:W",  "d8_dutch_e_0",  True),  ("7:NW", "d8_dutch_ne_0", True),
+    ]
+    cell_w, pad = 56, 10
+    canvas = Image.new("RGB", (pad + 9 * cell_w + 8, 136), (20, 28, 18))
+    draw = ImageDraw.Draw(canvas)
+    overlay = np.zeros((48, 48, 3), dtype=np.int32)
+    ov_cnt = np.zeros((48, 48), dtype=np.int32)
+
+    for idx, (_lbl, sname, hflip) in enumerate(dirs):
+        arr = np.array(Image.open(os.path.join(norm_dir, f"{sname}.png")).convert("RGBA"), dtype=np.uint8)
+        if hflip:
+            arr = arr[:, ::-1, :]
+        fg = arr[:, :, 3] >= 128
+        trunk_c = estimate_torso_center_x(fg)
+        assert abs(trunk_c - 23.5) <= 2.0, f"Torso center drift on {_lbl} ({sname} flip={hflip}): {trunk_c:.1f} != 24!"
+        overlay[fg] += arr[fg, :3].astype(np.int32)
+        ov_cnt[fg] += 1
+        for row_i, flip_test in ((0, False), (1, True)):
+            x0, y0 = pad + idx * cell_w, 8 + row_i * 62
+            sub = arr[:, ::-1, :] if flip_test else arr
+            draw.rectangle([x0, y0, x0 + 47, y0 + 47], outline=(46, 62, 42))
+            for py in range(48):
+                for px in range(48):
+                    if sub[py, px, 3] >= 128:
+                        canvas.putpixel((x0 + px, y0 + py), tuple(int(v) for v in sub[py, px, :3]))
+            draw.line([(x0, y0 + 46), (x0 + 47, y0 + 46)], fill=(235, 36, 36))
+            draw.line([(x0 + 24, y0), (x0 + 24, y0 + 47)], fill=(235, 36, 36))
+
+    # Column 8: Superposed 8-direction composite + H-Flip mirror overlay at X=24, Y=46
+    for row_i in (0, 1):
+        x0, y0 = pad + 8 * cell_w, 8 + row_i * 62
+        draw.rectangle([x0, y0, x0 + 47, y0 + 47], outline=(90, 120, 76))
+        for py in range(48):
+            for px in range(48):
+                if ov_cnt[py, px] > 0:
+                    rgb_m = overlay[py, px] // ov_cnt[py, px]
+                    canvas.putpixel((x0 + px, y0 + py), (int(rgb_m[0]), int(rgb_m[1]), int(rgb_m[2])))
+        draw.line([(x0, y0 + 46), (x0 + 47, y0 + 46)], fill=(255, 40, 40))
+        draw.line([(x0 + 24, y0), (x0 + 24, y0 + 47)], fill=(255, 40, 40))
+    out_png.parent.mkdir(parents=True, exist_ok=True)
+    canvas.save(out_png)
+
+
 def emit_and_verify_scale_strip(out_png: Path, norm_dir: str) -> None:
-    """Render build/debug_sprite_scale_strip.png with Y=46 red baseline & assert constant body height."""
+    """Render build/debug_sprite_scale_strip.png & build/debug_8way_torse_alignment.png."""
+    emit_8way_torso_alignment_debug(out_png.parent / "debug_8way_torse_alignment.png", norm_dir)
     rows = [
         ("DUTCH 8W (40px)", 40, ["d8_dutch_s_0", "d8_dutch_se_0", "d8_dutch_e_0", "d8_dutch_e_2", "d8_dutch_e_4", "d8_dutch_ne_0", "d8_dutch_n_0", "d8_dutch_rg_e", "d8_dutch_roll_2"]),
         ("ROLLS 6F (40px)", 40, ["d8_dutch_roll_0", "d8_dutch_roll_1", "d8_dutch_roll_2", "d8_dutch_roll_3", "d8_dutch_roll_4", "d8_dutch_roll_5", "d8_blain_roll_1", "d8_blain_roll_3", "d8_blain_roll_5"]),
@@ -261,7 +326,7 @@ def emit_and_verify_scale_strip(out_png: Path, norm_dir: str) -> None:
 
     out_png.parent.mkdir(parents=True, exist_ok=True)
     strip.save(out_png)
-    print(f"[normalize_ai_sheet] Verified constant uniform scale -> {out_png}")
+    print(f"[normalize_ai_sheet] Verified X=24 torso alignment & uniform scale -> {out_png}")
 
 
 def run_batch(assets_dir: str, out_dir: str, entries: List[Dict[str, object]], debug_strip: Path) -> str:

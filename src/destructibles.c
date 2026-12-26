@@ -268,6 +268,35 @@ u8 destructibles_aabb_hits_solid(s16 left, s16 top, s16 right, s16 bottom) {
     return 0u;
 }
 
+void destructibles_push_circle(s32 *io_fx_fp, s32 *io_fy_fp, s16 rad_px) {
+    static const s16 k_seg_hw[5]  = { 4, 4,  9, 14, 14 };
+    static const s16 k_foot_cy[5] = { 7, 7, 11, 11, 11 };
+    static const s16 k_rad_p[5]   = { 5, 5,  6,  6,  6 };
+    u8 i;
+    for (i = 0u; i < MAX_DESTRUCT_PROPS; i++) {
+        const destruct_prop_t *p = &g_props[i];
+        s32 min_x, max_x, qx_fp, qy_fp;
+        s16 r_sum, r_q4, dx_q4, dy_q4;
+        if (p->destroyed != 0u) continue;
+        min_x = (s32)(p->wx - k_seg_hw[p->kind]) << 8;
+        max_x = (s32)(p->wx + k_seg_hw[p->kind]) << 8;
+        qx_fp = (*io_fx_fp < min_x) ? min_x : ((*io_fx_fp > max_x) ? max_x : *io_fx_fp);
+        qy_fp = (s32)(p->wy + k_foot_cy[p->kind]) << 8;
+        r_sum = (s16)(rad_px + k_rad_p[p->kind]);
+        r_q4 = (s16)(r_sum << 4);
+        dx_q4 = (s16)((*io_fx_fp - qx_fp) >> 4);
+        dy_q4 = (s16)((*io_fy_fp - qy_fp) >> 4);
+        if (iabs16(dx_q4) < r_q4 && iabs16(dy_q4) < r_q4 &&
+            ((s32)dx_q4 * (s32)dx_q4 + (s32)dy_q4 * (s32)dy_q4) < ((s32)r_q4 * (s32)r_q4)) {
+            s32 ux, uy;
+            if (dx_q4 == 0 && dy_q4 == 0) dy_q4 = 1;
+            math_unit_vec_fp(dx_q4, dy_q4, &ux, &uy);
+            *io_fx_fp = qx_fp + ux * (s32)r_sum;
+            *io_fy_fp = qy_fp + uy * (s32)r_sum;
+        }
+    }
+}
+
 void destructibles_render_ground(s16 cam_x, s16 cam_y) {
     static const u16 k_wreck_id[5] = {
         CROM_ID_PROP_CRATE_1, CROM_ID_PROP_CHEST_1, CROM_ID_PROP_JEEP_1, CROM_ID_PROP_HELI_1, CROM_ID_PROP_HUT_1
