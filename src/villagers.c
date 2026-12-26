@@ -56,7 +56,7 @@ void villagers_update(void) {
     u8 i;
     if (g_spawn_cd > 0u) g_spawn_cd--;
     else {
-        g_spawn_cd = 150u;
+        g_spawn_cd = 75u;
         try_spawn_villager();
     }
 

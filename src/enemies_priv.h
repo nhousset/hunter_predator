@@ -18,7 +18,7 @@
 
 typedef struct {
     s32 x_fp, y_fp;
-    s32 push_vx_fp, push_vy_fp;
+    s16 push_vx_fp, push_vy_fp;
     u16 spatial_cell;
     u16 decloak_timer;
     s8  wander_dx, wander_dy;
@@ -36,6 +36,7 @@ extern u8           g_enemy_slowmo_timer;
 extern u8           g_enemy_slowmo_sub;
 extern u8           g_enemy_frame_tick;
 
+void enemy_spawn_at(u8 kind, s16 wx, s16 wy, u8 is_elite);
 void enemy_apply_damage_ex(u8 idx, u8 dmg, u8 is_reveal, u8 is_trap);
 void laser_fx_draw_predator_triangle(u8 lock_timer, s16 cam_x, s16 cam_y);
 

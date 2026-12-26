@@ -147,7 +147,12 @@ class Lspc2Canvas:
             self.put_fix(tx + i, ty, pal, 0x08 + min(4, max(0, rem - i * 4)))
 
     def draw_clean_hud(self, hero_port: str, timer_str: str, skulls: int, tier_pct: int,
-                       rescued: int, req: int, score_str: str, tags_str: str, wpn_icons: List[str]) -> None:
+                       rescued: int, req: int, score_str: str, tags_str: str,
+                       rack_levels: List[int]) -> None:
+        rack_names = [
+            "hud_rack_machete", "hud_rack_rifle", "hud_rack_fire",
+            "hud_rack_plasma", "hud_rack_knives", "hud_rack_mortar",
+        ]
         for ty in (0, 1, 2):
             for tx in range(5, 40):
                 self.put_fix(tx, ty, 0, 0x17)
@@ -160,23 +165,24 @@ class Lspc2Canvas:
         self.puts(5, 2, 6, "OTAGES ", on_black=True)
         self.put_fix(12, 2, 6, ord(str(rescued))); self.put_fix(13, 2, 0, ord("/")); self.put_fix(14, 2, 3, ord(str(req)))
 
+        for i in range(6):
+            lv = rack_levels[i] if i < len(rack_levels) else 0
+            self.draw_asset(rack_names[i], 4 + i * 16, 24, pal_override=(0 if lv > 0 else 34))
+            self.put_fix(1 + i * 2, 5, (1 if lv >= 5 else 3) if lv > 0 else 5, ord(str(lv)) if lv > 0 else ord("-"))
+
         self.puts(17, 0, 0, timer_str, on_black=True); self.puts(23, 0, 3, "B2", on_black=True)
         self.puts(16, 1, 3, "PAL", on_black=True); self.draw_bar(19, 1, 7, 3, tier_pct)
         for s in range(5):
             self.put_fix(19 + s, 2, 2 if s < skulls else 5, 0x0E)
 
+        n_act = sum(1 for lv in rack_levels if lv > 0)
         self.puts(28, 0, 4, "SCR", on_black=True); self.puts(32, 0, 3, score_str, on_black=True)
-        self.put_fix(28, 1, 2, 0x0E); self.puts(29, 1, 0, "014", on_black=True)
+        self.put_fix(28, 1, 2, 0x0E); self.puts(29, 1, 0, "024", on_black=True)
         self.put_fix(33, 1, 3, 0x15); self.puts(35, 1, 3, tags_str, on_black=True)
-        self.puts(28, 2, 4, "BONUS", on_black=True); self.puts(34, 2, 3, f"0{len(wpn_icons)}", on_black=True); self.puts(36, 2, 4, "/12", on_black=True)
-
-        ix = 300
-        for wname in wpn_icons:
-            self.draw_asset(wname, ix, 25)
-            ix -= 17
+        self.puts(28, 2, 4, "BONUS", on_black=True); self.puts(34, 2, 3, f"{n_act:02d}", on_black=True); self.puts(36, 2, 4, "/12", on_black=True)
 
         self.puts(1, 26, 4, "THM", on_black=True); self.draw_bar(5, 26, 7, 3, 35)
-        self.puts(22, 26, 3, "SUR[C]", on_black=True); self.draw_bar(29, 26, 8, 4, 80)
+        self.puts(25, 26, 3, "[A/B]ROULADE", on_black=True)
         self.puts(25, 27, 5, "[START] CARTE", on_black=True)
 
     def save(self, out_path: Path, scene_label: str) -> Dict[str, int]:
@@ -200,7 +206,6 @@ class Lspc2Canvas:
 def build_pause_dungeon_map(cv: Lspc2Canvas) -> None:
     """Render the exact 32x12 S-ROM Tactical Dungeon Map (tx=4..35, ty=6..17, pal=15) as src/ui_pause_upg.c."""
     walk = np.zeros((24, 64), dtype=bool)
-    # West & East braided corridors + 5 open arenas (4096x2048 topology)
     for ry in (4, 10, 16, 20):
         walk[ry:ry + 3, 2:31] = True
         walk[ry:ry + 3, 34:62] = True
@@ -221,7 +226,6 @@ def build_pause_dungeon_map(cv: Lspc2Canvas) -> None:
                 code = 0xA5 if (q == 15 and (mc, mr) in ((5, 8), (11, 9), (26, 8))) else (0x90 + q)
             cv.put_fix(4 + mc, 6 + mr, 15, code)
 
-    # Hostages (cyan diamonds 0xA7), Player (white crosshair 0xA6), Boss (red skull 0xA8), Huey LZ (green [H] 0xA9)
     for hc, hr in ((6, 3), (12, 8), (14, 2)):
         cv.put_fix(4 + hc, 6 + hr, 15, 0xA7)
     cv.put_fix(4 + 9, 6 + 6, 15, 0xA6)
@@ -232,23 +236,21 @@ def build_pause_dungeon_map(cv: Lspc2Canvas) -> None:
 def render_all_previews(hw: NeoCdHardwareBanks, out_dir: Path) -> Dict[str, Dict[str, int]]:
     stats: Dict[str, Dict[str, int]] = {}
 
-    # 1. Splash Bellevue Studio & Le Bunker (hd_splash_studios)
+    # 1. Splash Bellevue Studio & Le Bunker
     c = Lspc2Canvas(hw, backdrop_ng=0x8000)
     c.draw_slices("ui_splash", 5, 0, 0)
     stats["preview_splash_bellevue.png"] = c.save(out_dir / "preview_splash_bellevue.png", "SplashBellevue")
 
-    # 2. START Tactical Pause Screen: Grande Carte Tactique (4096x2048) + Collected Medallions
+    # 2. START Tactical Pause Screen: Grande Carte Tactique + Collected Medallions
     c = Lspc2Canvas(hw, backdrop_ng=0x8000)
     c.draw_slices("ui_pause_map", 5, 0, 0)
     c.draw_asset("dutch_port", 22, 12)
     c.puts(10, 2, 3, "CARTE TACTIQUE DU DONJON")
     c.puts(10, 4, 6, "OTAGES:"); c.put_fix(17, 4, 6, ord("2")); c.put_fix(18, 4, 0, ord("/")); c.put_fix(19, 4, 3, ord("5"))
-    c.puts(21, 4, 2, "PONT:FERMÉ")
-    c.puts(34, 4, 3, "0038")
+    c.puts(21, 4, 2, "PONT:FERMÉ"); c.puts(34, 4, 3, "0038")
     build_pause_dungeon_map(c)
-    c.puts(3, 19, 4, "BONUS:"); c.puts(9, 19, 3, "05"); c.puts(11, 19, 0, "/12 ")
-    c.puts(15, 19, 3, "SALVE TRACANTE")
-    for idx, (uid, lv) in enumerate(((0, 4), (1, 3), (10, 3), (3, 2), (5, 2))):
+    c.puts(3, 19, 4, "BONUS:"); c.puts(9, 19, 3, "06"); c.puts(11, 19, 0, "/12 "); c.puts(15, 19, 3, "FUSIL AUTO")
+    for idx, (uid, lv) in enumerate(((0, 4), (1, 3), (10, 3), (2, 3), (9, 2))):
         c.draw_asset(f"upg_sm_{uid}", 24 + idx * 40, 160)
         c.puts(3 + idx * 5, 24, 1 if idx == 0 else 0, f">LV{lv}" if idx == 0 else f" LV{lv}")
     for idx in range(5, 7):
@@ -256,61 +258,60 @@ def render_all_previews(hw: NeoCdHardwareBanks, out_dir: Path) -> Dict[str, Dict
     c.puts_center(26, 4, "[START] REPRENDRE   [B] GRILLE 12 BONUS")
     stats["preview_pause_map_upgrades.png"] = c.save(out_dir / "preview_pause_map_upgrades.png", "PauseMapUpgrades")
 
-    # 3. Clean Gameplay Floor (#1A2615), 64x64 Seamless Cliffs, Organic Mud, Opaque Mini-Map Radar & Clean HUD
+    # 3. Clean Gameplay Floor, Seamless Cliffs, Hostage Bridge & 6-Weapon Rack
     c = Lspc2Canvas(hw, backdrop_ng=0xE121)
     for x in (0, 64, 128):
-        c.draw_asset("cliff_block_64", x, 0)
-        c.draw_asset("cliff_top_64", x, 32)
-    c.draw_asset("rav_left_64", 192, 32); c.draw_asset("rav_right_64", 256, 32)
-    c.draw_asset("rav_left_64", 192, 96); c.draw_asset("rav_right_64", 256, 96)
-    c.draw_asset("rav_left_64", 192, 160); c.draw_asset("rav_right_64", 256, 160)
+        c.draw_asset("cliff_block_64", x, 0); c.draw_asset("cliff_top_64", x, 32)
+    for y in (32, 96, 160):
+        c.draw_asset("rav_left_64", 192, y); c.draw_asset("rav_right_64", 256, y)
     c.draw_asset("ground_tuft_32", 24, 152); c.draw_asset("ground_pebble_16", 146, 86)
-    c.draw_asset("mud_patch_32", 104, 156)
-    c.draw_asset("bridge_susp_ov", 208, 98)
-    c.draw_asset("barricade_locked", 196, 98)
+    c.draw_asset("mud_patch_32", 104, 156); c.draw_asset("bridge_susp_ov", 208, 98); c.draw_asset("barricade_locked", 196, 98)
     c.draw_asset("fx_shadow_oval", 120, 145); c.draw_asset("fx_shadow_oval", 160, 183)
-    c.draw_asset("palm_intact_0", 16, 72)
-    c.draw_asset("hostage_tied_0", 46, 98); c.draw_asset("cage_intact", 46, 98)
-    c.draw_asset("prop_crate_0", 88, 108)
-    c.draw_asset("d8_dutch_se_1", 112, 108)
-    c.draw_asset("fx_tracer_2", 158, 132)
-    c.draw_asset("d8_nonla_e_2", 152, 146, hflip=True)
-    c.draw_asset("fx_dogtag", 92, 144)
-    c.draw_asset("radar_frame", 252, 158)
-    c.draw_asset("radar_pip_br_red", 281, 177)
-    c.draw_asset("radar_ping_1", 266, 170); c.draw_asset("radar_ping_1", 273, 185); c.draw_asset("radar_ping_1", 269, 191)
-    c.draw_asset("radar_ping_0", 274, 178)
-    c.draw_clean_hud("dutch_port", "07:45", 2, 55, 2, 5, "0094200", "0024",
-                     ["hud_wpn_salvo", "hud_wpn_pierce"])
-    c.puts(11, 3, 2, "OTAGES "); c.put_fix(18, 3, 6, ord("2")); c.put_fix(19, 3, 0, ord("/")); c.put_fix(20, 3, 3, ord("5")); c.puts(21, 3, 2, " !")
+    c.draw_asset("palm_intact_0", 16, 72); c.draw_asset("hostage_tied_0", 46, 98); c.draw_asset("cage_intact", 46, 98)
+    c.draw_asset("prop_crate_0", 88, 108); c.draw_asset("d8_dutch_se_1", 112, 108); c.draw_asset("fx_tracer_2", 158, 132)
+    c.draw_asset("d8_nonla_e_2", 152, 146, hflip=True); c.draw_asset("fx_dogtag", 92, 144)
+    c.draw_asset("radar_frame", 252, 158); c.draw_asset("radar_pip_br_red", 281, 177); c.draw_asset("radar_ping_0", 274, 178)
+    c.draw_clean_hud("dutch_port", "07:45", 2, 55, 2, 5, "0094200", "0024", [1, 2, 0, 1, 0, 0])
+    c.puts(14, 3, 2, "   OTAGES 2/5 !       ")
     stats["preview_clean_gameplay_radar.png"] = c.save(out_dir / "preview_clean_gameplay_radar.png", "CleanGameplayRadar")
 
-    # 4. Bullet-Heaven 8-Way Run-and-Gun, Cumulative Mega-Shots, Vietnam Waves, Predators & Y-Sorted Palms
+    # 4. Bullet-Heaven & Survivor Horde Bombs Showcase (~30 staggered enemies, C4 ready + mega-blast, 6-weapon arsenal)
+    horde = [
+        ("d8_nonla_s_1",    6,  38, False), ("viet_reg_0",     52,  34, False), ("d8_pred_s_2",   108,  30, False),
+        ("d8_nonla_sw" if False else "d8_nonla_se_1", 164, 32, True), ("viet_reg_1", 216, 34, True), ("d8_pred_se_1", 266, 36, True),
+        ("d8_nonla_e_1",   -4,  66, False), ("hound_1",        34,  74, False), ("d8_nonla_se_2", 240,  64, True),
+        ("viet_rpg",      274,  70, True),  ("d8_nonla_e_3",    2,  96, False), ("villager_1",     36, 102, False),
+        ("d8_pred_e_2",   232,  94, True),  ("d8_nonla_e_4",  272,  98, True),  ("d8_nonla_e_0",   -2, 126, False),
+        ("viet_reg_0",     34, 130, False), ("hound_2",       218, 134, True),  ("d8_nonla_se_3", 264, 124, True),
+        ("d8_pred_e_4",    12, 152, False), ("d8_nonla_ne_1" if False else "d8_nonla_n_1", 52, 156, False),
+        ("villager_2",    194, 152, True),  ("viet_gren",     230, 150, True),  ("d8_nonla_n_2",   22, 174, False),
+        ("d8_nonla_e_2",   66, 176, False), ("hound_0",       108, 182, False), ("d8_pred_n_1",   150, 172, False),
+        ("d8_nonla_n_0",  190, 174, True),  ("viet_reg_1",    224, 176, True),  ("d8_nonla_e_5",   88,  56, False),
+        ("d8_pred_se_3",  196,  54, True),
+    ]
     c = Lspc2Canvas(hw, backdrop_ng=0xE121)
-    c.draw_asset("cliff_top_64", 0, 24); c.draw_asset("cliff_top_64", 64, 24)
-    c.draw_asset("ground_tuft_32", 112, 172); c.draw_asset("ground_pebble_16", 198, 72)
-    c.draw_asset("water_patch_32", 36, 148)
-    c.draw_asset("trap_punji", 148, 162)
-    c.draw_asset("fx_shadow_oval", 86, 139); c.draw_asset("fx_shadow_oval", 212, 169)
-    c.draw_asset("fx_shadow_oval", 240, 129); c.draw_asset("fx_shadow_oval", 266, 107)
-    c.draw_asset("palm_intact_1", 62, 68)
-    c.draw_asset("d8_dutch_e_3", 78, 102)
-    c.draw_asset("orb_knife_0", 122, 118); c.draw_asset("orb_drone", 56, 116)
-    c.draw_asset("mega_fan5", 126, 108); c.draw_asset("mega_crescent", 172, 98)
-    c.draw_asset("mega_flames2", 144, 134); c.draw_asset("mega_rockets3", 156, 74)
-    c.draw_asset("shockwave_0", 214, 106); c.draw_asset("fx_expl_2", 210, 98)
-    c.draw_asset("d8_nonla_se_1", 204, 132, hflip=True)
-    c.draw_asset("d8_nonla_e_4", 232, 92, hflip=True); c.draw_asset("viet_rpg", 256, 122, hflip=True)
-    c.draw_asset("villager_1", 184, 148)
-    c.draw_asset("d8_pred_e_3", 258, 70, hflip=True)
-    c.draw_asset("dogtag_silver_0", 178, 128); c.draw_asset("dogtag_bronze", 204, 118)
-    c.draw_asset("dogtag_gold", 238, 112); c.draw_asset("dogtag_magnet", 136, 124)
-    c.draw_asset("radar_frame", 252, 158)
-    c.draw_asset("radar_pip_br_grn", 281, 177)
-    c.draw_asset("radar_pip_boss", 296, 171); c.draw_asset("radar_pip_lz", 300, 188)
-    c.draw_asset("radar_ping_0", 276, 180)
-    c.draw_clean_hud("dutch_port", "03:18", 4, 86, 5, 5, "0284900", "0067",
-                     ["hud_wpn_salvo", "hud_wpn_pierce", "hud_wpn_fire", "hud_wpn_gren", "orb_knife_0"])
+    c.draw_asset("ground_tuft_32", 96, 160); c.draw_asset("ground_pebble_16", 176, 84)
+    c.draw_asset("mud_patch_32", 124, 148); c.draw_asset("wpn_mortar_ret", 240, 108)
+    for _, ex, ey, _ in horde[:16]:
+        c.draw_asset("fx_shadow_oval", ex + 8, ey + 37)
+    c.draw_asset("fx_shadow_oval", 142, 135)
+    for ename, ex, ey, hf in sorted(horde, key=lambda it: it[2]):
+        c.draw_asset(ename, ex, ey, hflip=hf)
+    c.draw_asset("c4_loot_pack", 82, 138); c.draw_asset("c4_loot_gren", 198, 144)
+    c.draw_asset("c4_armed_4", 66, 98)  # Bombe C4 rouge vive prête à exploser !
+    c.draw_asset("d8_dutch_e_3", 134, 98)
+    c.draw_asset("wpn_slash_l", 84, 96); c.draw_asset("wpn_slash_r", 168, 98)
+    c.draw_asset("orb_knife_0", 154, 78); c.draw_asset("orb_knife_1", 118, 128); c.draw_asset("orb_knife_0", 176, 128)
+    c.draw_asset("fx_tracer_2", 192, 108); c.draw_asset("fx_tracer_1", 212, 102); c.draw_asset("fx_tracer_1", 212, 116)
+    c.draw_asset("wpn_fireball_fan", 176, 68); c.draw_asset("wpn_fireball_orb", 212, 64); c.draw_asset("wpn_fireball_orb", 210, 80)
+    c.draw_asset("wpn_plasma_bolt", 104, 72); c.draw_asset("wpn_plasma_spark", 2, 78); c.draw_asset("wpn_plasma_bolt", 34, 62)
+    c.draw_asset("wpn_mortar_shell", 246, 74)
+    c.draw_asset("c4_expl_1", 210, 38)  # Méga-explosion C4 tactique avec onde de choc !
+    c.draw_asset("dogtag_magnet", 118, 112); c.draw_asset("fx_dogtag", 216, 86); c.draw_asset("dogtag_gold", 238, 84)
+    c.draw_asset("radar_frame", 252, 158); c.draw_asset("radar_pip_br_grn", 281, 177); c.draw_asset("radar_ping_0", 276, 180)
+    c.draw_clean_hud("dutch_port", "04:12", 5, 88, 5, 5, "0468500", "0142", [4, 5, 3, 4, 3, 2])
+    c.puts(14, 3, 3, "  BOMBE C4 AMORCÉE !  ")
+    stats["preview_survivor_horde_bombs.png"] = c.save(out_dir / "preview_survivor_horde_bombs.png", "SurvivorHordeBombs")
     stats["preview_bullet_heaven.png"] = c.save(out_dir / "preview_bullet_heaven.png", "BulletHeaven")
 
     (out_dir / "preview_stats.json").write_text(json.dumps(stats, indent=2), encoding="utf-8")

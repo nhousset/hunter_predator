@@ -1,6 +1,6 @@
 /*
- * input.c — Native 4:3 Horizontal Arcade 8-Way Stick + 3 Tactical Buttons (A, B, C) + START
- * HUNTER PREDATOR — SNK Neo Geo CD / CDZ (4:3 Horizontal 320x224)
+ * input.c — Lecture Matérielle Stick 8 Directions + Boutons A/B (Roulade) + START
+ * HUNTER PREDATOR — SNK Neo Geo CD / CDZ (4:3 Horizontal 320x224, 100% Français)
  */
 
 #include "input.h"
@@ -18,11 +18,10 @@ void input_init(void) {
 }
 
 void input_update(void) {
-    /* Combine BIOS polled state with direct active-low hardware registers */
     u8 hw_p1 = (u8)(~(*REG_P1CNT));
     u8 hw_sys = (u8)((~(*REG_STATUS_B)) & 0x03u);
-    /* Mask off Button D (bit 7) so Button D remains strictly inactive */
-    u8 raw_p1 = (u8)((bios_p1current | hw_p1) & 0x7Fu);
+    /* Masque strictement les boutons C (bit 6) et D (bit 7) : seuls Stick + A/B sont actifs */
+    u8 raw_p1 = (u8)((bios_p1current | hw_p1) & 0x3Fu);
     u8 raw_sys = (u8)((bios_statcurnt & 0x03u) | hw_sys);
     u8 prev_held = g_input.held;
     u8 prev_sys = g_input.sys_held;

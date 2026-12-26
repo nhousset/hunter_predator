@@ -220,6 +220,39 @@ ANIM_8WAY_ENEMY_ENTRIES: List[Dict[str, object]] = [
     _e("d8_pred_n_3",      S8_ROLLS, [2110, 1459, 158, 260], [48, 48], "predator", sgroup="pred8", target_h=44.0),
 ]
 
+AUTO_BOMBS_ARSENAL_ENTRIES: List[Dict[str, object]] = [
+    # Ligne 1 : Sacoche C4 & Grappe Grenades + 5 frames Bombe C4 armée au compte à rebours
+    _e("c4_loot_pack",     "hd_auto_bombs_arsenal", [ 102,   94, 274, 278], [16, 16], "c4_bomb"),
+    _e("c4_loot_gren",     "hd_auto_bombs_arsenal", [ 412,  130, 222, 212], [16, 16], "c4_bomb"),
+    _e("c4_armed_0",       "hd_auto_bombs_arsenal", [ 708,  150, 196, 196], [16, 16], "c4_bomb"),
+    _e("c4_armed_1",       "hd_auto_bombs_arsenal", [ 952,  150, 196, 196], [16, 16], "c4_bomb"),
+    _e("c4_armed_2",       "hd_auto_bombs_arsenal", [1196,  108, 196, 238], [16, 16], "c4_bomb"),
+    _e("c4_armed_3",       "hd_auto_bombs_arsenal", [1428,  130, 220, 220], [32, 32], "fx_explosion"),
+    _e("c4_armed_4",       "hd_auto_bombs_arsenal", [1678,  120, 266, 240], [32, 32], "fx_explosion"),
+    # Ligne 2 : Grande explosion tactique en 4 frames avec anneau d'onde de choc au sol
+    _e("c4_expl_0",        "hd_auto_bombs_arsenal", [  74,  475, 429, 327], [64, 48], "fx_explosion", multi_pal=True),
+    _e("c4_expl_1",        "hd_auto_bombs_arsenal", [ 546,  465, 522, 347], [64, 48], "fx_explosion", multi_pal=True),
+    _e("c4_expl_2",        "hd_auto_bombs_arsenal", [1100,  430, 578, 414], [64, 48], "fx_explosion", multi_pal=True),
+    _e("c4_expl_3",        "hd_auto_bombs_arsenal", [1704,  448, 529, 375], [64, 48], "fx_explosion", multi_pal=True),
+    # Ligne 3 : Armes automatiques cumulatives (Taillade G/D, Boules de Feu, Plasma Ricochet, Mortier)
+    _e("wpn_slash_l",      "hd_auto_bombs_arsenal", [  72,  930, 316, 330], [48, 32], "fx_plasma"),
+    _e("wpn_slash_r",      "hd_auto_bombs_arsenal", [ 382,  948, 316, 330], [48, 32], "fx_plasma"),
+    _e("wpn_fireball_orb", "hd_auto_bombs_arsenal", [ 784, 1036, 284, 132], [16, 16], "fx_explosion"),
+    _e("wpn_fireball_fan", "hd_auto_bombs_arsenal", [ 756,  901, 313, 405], [32, 32], "fx_explosion"),
+    _e("wpn_plasma_bolt",  "hd_auto_bombs_arsenal", [1122, 1040, 194, 173], [16, 16], "fx_plasma"),
+    _e("wpn_plasma_spark", "hd_auto_bombs_arsenal", [1338, 1126, 136, 146], [16, 16], "fx_plasma"),
+    _e("wpn_mortar_shell", "hd_auto_bombs_arsenal", [1694,  930, 202, 146], [16, 16], "c4_bomb"),
+    _e("wpn_mortar_ret",   "hd_auto_bombs_arsenal", [1790, 1078, 220, 216], [32, 32], "fx_laser"),
+    _e("wpn_mortar_blast", "hd_auto_bombs_arsenal", [1995,  996, 249, 297], [32, 32], "fx_explosion"),
+    # Ligne 4 : 6 icônes carrées rivetées 16x16 pour le Rack d'Armes Cumulées du HUD
+    _e("hud_rack_machete", "hd_auto_bombs_arsenal", [ 166, 1426, 196, 194], [16, 16], "roul_gold", opaque=True, multi_pal=True),
+    _e("hud_rack_rifle",   "hd_auto_bombs_arsenal", [ 522, 1426, 196, 194], [16, 16], "roul_gold", opaque=True, multi_pal=True),
+    _e("hud_rack_fire",    "hd_auto_bombs_arsenal", [ 878, 1426, 194, 194], [16, 16], "roul_gold", opaque=True, multi_pal=True),
+    _e("hud_rack_plasma",  "hd_auto_bombs_arsenal", [1234, 1426, 194, 194], [16, 16], "roul_gold", opaque=True, multi_pal=True),
+    _e("hud_rack_knives",  "hd_auto_bombs_arsenal", [1588, 1426, 196, 194], [16, 16], "roul_gold", opaque=True, multi_pal=True),
+    _e("hud_rack_mortar",  "hd_auto_bombs_arsenal", [1942, 1426, 196, 194], [16, 16], "roul_gold", opaque=True, multi_pal=True),
+]
+
 EXT_SPRITE_PRESETS: List[Dict[str, object]] = (
     LOGO_ANIM_ENTRIES
     + HOSTAGE_GATE_RADAR_ENTRIES
@@ -227,4 +260,5 @@ EXT_SPRITE_PRESETS: List[Dict[str, object]] = (
     + ANIM_WAVES_ENTRIES
     + ANIM_8WAY_SQUAD_ENTRIES
     + ANIM_8WAY_ENEMY_ENTRIES
+    + AUTO_BOMBS_ARSENAL_ENTRIES
 )

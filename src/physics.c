@@ -11,13 +11,14 @@
 #include "hostages.h"
 #include "math_rng.h"
 
-/* Courbe sous-pixel 24.8 sur 15 ticks (6 frames) : impulsion vive (< 6.0 px/f) -> reprise nerveuse */
+/* Courbe sous-pixel 24.8 sur 18 frames (6 poses * 3 ticks) : impulsion vive -> glisse fluide */
 static const u16 k_roll_curve_fp[ROLL_TOTAL_FRAMES] = {
-    1380u, 1480u, 1500u,
-    1460u, 1380u, 1280u,
-    1160u, 1020u,  880u,
-     720u,  580u,  440u,
-     340u,  260u,  200u
+    1260u, 1380u, 1420u,
+    1400u, 1340u, 1260u,
+    1160u, 1060u,  960u,
+     860u,  760u,  660u,
+     560u,  470u,  390u,
+     330u,  280u,  240u
 };
 
 u8 physics_foot_hits_world(s16 px, s16 py, u8 check_props) {

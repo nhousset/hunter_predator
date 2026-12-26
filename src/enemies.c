@@ -4,6 +4,7 @@
  */
 
 #include "enemies_priv.h"
+#include "spawner.h"
 #include "director.h"
 #include "player.h"
 #include "physics.h"
@@ -20,7 +21,8 @@
 #include "crom_assets.h"
 
 typedef struct {
-    s32 x_fp, y_fp, vx_fp, vy_fp;
+    s32 x_fp, y_fp;
+    s16 vx_fp, vy_fp;
     u8  ttl, dmg, is_plasma, active;
 } enemy_bullet_t;
 
@@ -29,10 +31,22 @@ u8                    g_enemy_spatial_head[ENEMY_SPATIAL_CELLS];
 static enemy_bullet_t enemy_bullets[MAX_ENEMY_BULLETS];
 
 u8 g_enemy_slowmo_timer, g_enemy_slowmo_sub, g_enemy_frame_tick;
-static u8 g_spawn_timer, g_active_enemies, g_laser_locking, g_laser_urgent;
+static u8 g_active_enemies, g_laser_locking, g_laser_urgent;
 
 static const u8 k_e_dir5[8]  = { 0u, 1u, 2u, 3u, 4u, 3u, 2u, 1u };
 static const u8 k_e_hflip[8] = { 0u, 0u, 0u, 0u, 0u, 1u, 1u, 1u };
+
+static void add_enemy_repel(enemy_slot_t *e, s16 dx, s16 dy, s16 imp) {
+    s32 pvx = (s32)e->push_vx_fp, pvy = (s32)e->push_vy_fp;
+    physics_add_soft_repel_24_8(&pvx, &pvy, dx, dy, imp);
+    e->push_vx_fp = (s16)pvx; e->push_vy_fp = (s16)pvy;
+}
+
+static void damp_enemy_push(enemy_slot_t *e) {
+    s32 pvx = (s32)e->push_vx_fp, pvy = (s32)e->push_vy_fp;
+    physics_damp_pushback_24_8(&pvx, &pvy);
+    e->push_vx_fp = (s16)pvx; e->push_vy_fp = (s16)pvy;
+}
 
 static void rebuild_enemy_spatial_grid(void) {
     u8 i;
@@ -55,10 +69,10 @@ static void step_octant_progressive(u8 *io_cur, u8 target, u8 *io_tick) {
     *io_cur = (cw <= 4u) ? (u8)((cur + 1u) & 7u) : (u8)((cur + 7u) & 7u);
 }
 
-static void spawn_enemy_at(u8 kind, s16 wx, s16 wy, u8 is_elite) {
+void enemy_spawn_at(u8 kind, s16 wx, s16 wy, u8 is_elite) {
     u8 i, loop = rpg_get_run()->current_loop, skulls = hunt_xp_get_threat_skulls();
     u8 bonus_hp = (u8)(((loop > 1u) ? ((loop - 1u) << 1) : 0u) + ((skulls > 1u) ? (skulls - 1u) : 0u));
-    if (bonus_hp > 12u) bonus_hp = 12u;
+    if (bonus_hp > 10u) bonus_hp = 10u;
     if (map_blocks_move_px(wx, wy) != 0u) return;
     for (i = 0u; i < MAX_ENEMIES; i++) {
         if (g_enemy_pool[i].active == 0u) {
@@ -66,14 +80,14 @@ static void spawn_enemy_at(u8 kind, s16 wx, s16 wy, u8 is_elite) {
             u16 cell = ENEMY_SPATIAL_IDX(wx, wy);
             e->x_fp = PX_TO_FP(wx); e->y_fp = PX_TO_FP(wy); e->push_vx_fp = 0; e->push_vy_fp = 0;
             e->kind = kind; e->state = STATE_CHASE; e->is_elite = is_elite;
-            e->hp = (is_elite != 0u) ? (u8)(20u + bonus_hp) :
-                    ((kind == ENEMY_PREDATOR_SCOUT) ? (u8)(9u + bonus_hp) :
-                     ((kind == ENEMY_GUERRILLA) ? (u8)(4u + (bonus_hp >> 1)) : 3u));
-            e->attack_cd = (u8)(18u + (rng_u8() & 23u));
+            e->hp = (is_elite != 0u) ? (u8)(18u + bonus_hp) :
+                    ((kind == ENEMY_PREDATOR_SCOUT) ? (u8)(8u + bonus_hp) :
+                     ((kind == ENEMY_GUERRILLA) ? (u8)(3u + (bonus_hp >> 1)) : 2u));
+            e->attack_cd = (u8)(24u + (rng_u8() & 31u));
             e->lock_timer = 0u; e->hit_flash = 0u; e->stun_timer = 0u; e->shoot_flash = 0u;
             e->anim_phase = (u8)(i << 4); e->prof_frame = (u8)(i & 3u);
             e->move_octant = OCT_S; e->target_octant = OCT_S; e->turn_tick = 0u; e->facing_x = 1;
-            e->decloak_timer = (is_elite != 0u) ? 160u : 75u;
+            e->decloak_timer = (is_elite != 0u) ? 160u : 85u;
             e->wander_dx = 0; e->wander_dy = 1; e->wander_timer = 1u;
             e->spatial_cell = cell; e->next_spatial = g_enemy_spatial_head[cell];
             g_enemy_spatial_head[cell] = i; e->active = 1u;
@@ -87,7 +101,7 @@ void enemies_spawn_elite_predator(s16 wx, s16 wy) {
     if (wx < 64) wx = 64; else if (wx > (WORLD_WIDTH_PX - 64)) wx = (s16)(WORLD_WIDTH_PX - 64);
     if (wy < 64) wy = 64; else if (wy > (WORLD_HEIGHT_PX - 64)) wy = (s16)(WORLD_HEIGHT_PX - 64);
     if (map_blocks_move_px(wx, wy) != 0u) wy = (s16)(wy + 32);
-    spawn_enemy_at(ENEMY_PREDATOR_SCOUT, wx, wy, 1u);
+    enemy_spawn_at(ENEMY_PREDATOR_SCOUT, wx, wy, 1u);
 }
 
 void enemies_spawn_enemy_shot(s16 sx, s16 sy, s16 dx, s16 dy, u8 is_plasma) {
@@ -97,7 +111,7 @@ void enemies_spawn_enemy_shot(s16 sx, s16 sy, s16 dx, s16 dy, u8 is_plasma) {
             s32 mul = (is_plasma != 0u) ? 27 : 18;
             math_unit_vec_fp(dx, dy, &ux, &uy);
             enemy_bullets[i].x_fp = PX_TO_FP(sx); enemy_bullets[i].y_fp = PX_TO_FP(sy - 10);
-            enemy_bullets[i].vx_fp = (ux * mul) >> 2; enemy_bullets[i].vy_fp = (uy * mul) >> 2;
+            enemy_bullets[i].vx_fp = (s16)((ux * mul) >> 2); enemy_bullets[i].vy_fp = (s16)((uy * mul) >> 2);
             enemy_bullets[i].ttl = (is_plasma != 0u) ? 54u : 58u;
             enemy_bullets[i].dmg = (is_plasma != 0u) ? 2u : 1u;
             enemy_bullets[i].is_plasma = is_plasma; enemy_bullets[i].active = 1u;
@@ -111,30 +125,9 @@ void enemies_init(s16 start_px, s16 start_py) {
     for (c = 0u; c < ENEMY_SPATIAL_CELLS; c++) g_enemy_spatial_head[c] = ENEMY_SPATIAL_NONE;
     for (i = 0u; i < MAX_ENEMIES; i++) { g_enemy_pool[i].active = 0u; g_enemy_pool[i].spatial_cell = 0u; }
     for (i = 0u; i < MAX_ENEMY_BULLETS; i++) enemy_bullets[i].active = 0u;
-    g_spawn_timer = 28u; g_enemy_slowmo_timer = 0u; g_enemy_slowmo_sub = 0u; g_enemy_frame_tick = 0u;
+    g_enemy_slowmo_timer = 0u; g_enemy_slowmo_sub = 0u; g_enemy_frame_tick = 0u;
     g_active_enemies = 0u; g_laser_locking = 0u; g_laser_urgent = 0u;
-    spawn_enemy_at(ENEMY_GUERRILLA,      (s16)(start_px - 96), (s16)(start_py + 68), 0u);
-    spawn_enemy_at(ENEMY_GUERRILLA,      (s16)(start_px + 92), (s16)(start_py + 64), 0u);
-    spawn_enemy_at(ENEMY_HOUND,          (s16)(start_px - 96), (s16)(start_py - 68), 0u);
-    spawn_enemy_at(ENEMY_PREDATOR_SCOUT, (s16)(start_px + 96), (s16)(start_py - 64), 0u);
-}
-
-static void director_try_threat_spawn(const player_t *pl) {
-    u8 r = rng_u8(), side = (u8)(r & 3u), kind, roll, is_elite = 0u;
-    u8 skulls = hunt_xp_get_threat_skulls(), pred_thresh = (u8)(205u - (u8)(skulls * 26u));
-    s16 jit = (s16)((r >> 2) << 2), sx, sy;
-    if (side == 0u)      { sx = (s16)(pl->cam_x + jit); sy = (s16)(pl->cam_y - 24); }
-    else if (side == 1u) { sx = (s16)(pl->cam_x + jit); sy = (s16)(pl->cam_y + SCREEN_H + 24); }
-    else if (side == 2u) { sx = (s16)(pl->cam_x - 24);  sy = (s16)(pl->cam_y + jit); }
-    else                 { sx = (s16)(pl->cam_x + SCREEN_W + 24); sy = (s16)(pl->cam_y + jit); }
-    if (sx < 40) sx = 40; else if (sx > (WORLD_WIDTH_PX - 40))  sx = (s16)(WORLD_WIDTH_PX - 40);
-    if (sy < 40) sy = 40; else if (sy > (WORLD_HEIGHT_PX - 40)) sy = (s16)(WORLD_HEIGHT_PX - 40);
-    roll = rng_u8();
-    if (roll >= pred_thresh) {
-        kind = ENEMY_PREDATOR_SCOUT;
-        if (skulls >= 3u && (rng_u8() < (u8)(skulls * 18u))) is_elite = 1u;
-    } else kind = (roll < (u8)(50u + skulls * 10u)) ? ENEMY_HOUND : ENEMY_GUERRILLA;
-    spawn_enemy_at(kind, sx, sy, is_elite);
+    spawner_init(start_px, start_py);
 }
 
 static void pick_lfsr_wander_dir(enemy_slot_t *e) {
@@ -157,8 +150,8 @@ static void repel_neighbors_spatial(u8 idx, enemy_slot_t *e, s16 ex, s16 ey) {
                 if (j > idx && o->active != 0u) {
                     s16 odx = (s16)(ex - FP_TO_PX(o->x_fp)), ody = (s16)(ey - FP_TO_PX(o->y_fp));
                     if (iabs16(odx) < 12 && iabs16(ody) < 12 && (odx * odx + ody * ody) < 144) {
-                        physics_add_soft_repel_24_8(&e->push_vx_fp, &e->push_vy_fp, odx, ody, 72);
-                        physics_add_soft_repel_24_8(&o->push_vx_fp, &o->push_vy_fp, (s16)-odx, (s16)-ody, 72);
+                        add_enemy_repel(e, odx, ody, 72);
+                        add_enemy_repel(o, (s16)-odx, (s16)-ody, 72);
                     }
                 }
                 j = o->next_spatial;
@@ -171,11 +164,7 @@ void enemies_update(void) {
     const player_t *pl = player_get();
     u8 loop = rpg_get_run()->current_loop, skulls = hunt_xp_get_threat_skulls();
     u8 max_locks = (skulls >= 3u || loop >= 2u) ? 2u : 1u;
-    u8 max_cap = (director_get_phase() == DIR_PHASE_BOSS_CRATER) ? 14u : (u8)(MAX_ENEMIES - 2u);
     u8 i, live = 0u, lock_cnt = 0u, urgent = 0u, freeze_step = 0u;
-    u8 base_period = (u8)(62u - (u8)(skulls * 7u));
-    u8 cut = (u8)((pl->heat >> 2) + ((loop > 1u) ? ((loop - 1u) * 5u) : 0u));
-    u8 spawn_period = (base_period > (u8)(cut + 15u)) ? (u8)(base_period - cut) : 15u;
 
     g_enemy_frame_tick++;
     if (squad_get()->alive_count == 0u || director_is_run_ended() != 0u) return;
@@ -184,8 +173,7 @@ void enemies_update(void) {
         g_enemy_slowmo_timer--; g_enemy_slowmo_sub++;
         if (g_enemy_slowmo_sub >= 3u) g_enemy_slowmo_sub = 0u; else freeze_step = 1u;
     }
-    if (g_spawn_timer > 0u) g_spawn_timer--;
-    else { g_spawn_timer = spawn_period; if (g_active_enemies < max_cap) director_try_threat_spawn(pl); }
+    spawner_tick(pl, g_active_enemies);
 
     for (i = 0u; i < MAX_ENEMIES; i++) {
         enemy_slot_t *e = &g_enemy_pool[i];
@@ -204,8 +192,8 @@ void enemies_update(void) {
         }
         if (e->stun_timer > 0u) {
             e->stun_timer--;
-            physics_move_enemy_24_8(&e->x_fp, &e->y_fp, e->push_vx_fp, e->push_vy_fp, &blk);
-            physics_damp_pushback_24_8(&e->push_vx_fp, &e->push_vy_fp);
+            physics_move_enemy_24_8(&e->x_fp, &e->y_fp, (s32)e->push_vx_fp, (s32)e->push_vy_fp, &blk);
+            damp_enemy_push(e);
             continue;
         }
         if (e->attack_cd > 0u) e->attack_cd--;
@@ -271,13 +259,13 @@ void enemies_update(void) {
 
         repel_neighbors_spatial(i, e, ex, ey);
         if (iabs16(dx) < 13 && iabs16(dy) < 13 && (dx * dx + dy * dy) < 169) {
-            physics_add_soft_repel_24_8(&e->push_vx_fp, &e->push_vy_fp, (s16)-dx, (s16)-dy, 160);
+            add_enemy_repel(e, (s16)-dx, (s16)-dy, 160);
             player_add_soft_push(dx, dy, 110);
             player_try_damage(1u);
         }
 
-        physics_move_enemy_24_8(&e->x_fp, &e->y_fp, vx_fp + e->push_vx_fp, vy_fp + e->push_vy_fp, &blk);
-        physics_damp_pushback_24_8(&e->push_vx_fp, &e->push_vy_fp);
+        physics_move_enemy_24_8(&e->x_fp, &e->y_fp, vx_fp + (s32)e->push_vx_fp, vy_fp + (s32)e->push_vy_fp, &blk);
+        damp_enemy_push(e);
         if (blk != 0u) e->wander_timer = 1u;
     }
 
@@ -288,7 +276,7 @@ void enemies_update(void) {
             enemy_bullet_t *b = &enemy_bullets[i];
             s16 bx, by;
             if (b->active == 0u) continue;
-            b->x_fp += b->vx_fp; b->y_fp += b->vy_fp;
+            b->x_fp += (s32)b->vx_fp; b->y_fp += (s32)b->vy_fp;
             bx = FP_TO_PX(b->x_fp); by = FP_TO_PX(b->y_fp);
             if (b->ttl == 0u || map_blocks_bullet_px(bx, by) != 0u ||
                 (b->is_plasma != 0u && palm_grid_hit_bullet(bx, by, 2u) != 0u)) {
@@ -363,9 +351,16 @@ void enemies_render(s16 cam_x, s16 cam_y) {
         } else {
             sx = (s16)(ex - cam_x - 24); sy = (s16)(y_feet - 46);
             if (e->hit_flash > 0u) { sprite_id = CROM_ID_GUERRILLA_HIT; hflip = (u8)(e->facing_x < 0); }
-            else if ((i & 3u) == 2u && e->shoot_flash > 0u) { sprite_id = CROM_ID_VIET_RPG; hflip = (u8)(e->facing_x < 0); }
-            else if (e->shoot_flash > 0u && dir5 == 2u) { sprite_id = CROM_ID_GUERRILLA_SHOOT; hflip = (u8)(e->facing_x < 0); }
-            else if (dir5 == 2u) sprite_id = (u16)(CROM_ID_D8_NONLA_E_0 + e->prof_frame);
+            else if ((i & 7u) == 5u) {
+                sprite_id = ((step4 & 1u) != 0u) ? CROM_ID_VIET_REG_1 : CROM_ID_VIET_REG_0;
+                hflip = (u8)(e->facing_x < 0);
+            } else if ((i & 7u) == 7u && e->shoot_flash > 0u) {
+                sprite_id = CROM_ID_VIET_GREN; hflip = (u8)(e->facing_x < 0);
+            } else if ((i & 3u) == 2u && e->shoot_flash > 0u) {
+                sprite_id = CROM_ID_VIET_RPG; hflip = (u8)(e->facing_x < 0);
+            } else if (e->shoot_flash > 0u && dir5 == 2u) {
+                sprite_id = CROM_ID_GUERRILLA_SHOOT; hflip = (u8)(e->facing_x < 0);
+            } else if (dir5 == 2u) sprite_id = (u16)(CROM_ID_D8_NONLA_E_0 + e->prof_frame);
             else if (dir5 == 3u) sprite_id = (u16)(CROM_ID_D8_NONLA_SE_0 + step4);
             else if (dir5 <= 1u) sprite_id = (u16)(CROM_ID_D8_NONLA_N_0 + step4);
             else                 sprite_id = (u16)(CROM_ID_D8_NONLA_S_0 + step4);

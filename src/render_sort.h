@@ -17,7 +17,7 @@
 #define YSORT_SCREEN_LINES      224
 #define YSORT_BOTTOM_MARGIN     64
 #define YSORT_BUCKET_COUNT      (YSORT_SCREEN_LINES + YSORT_BOTTOM_MARGIN)
-#define YSORT_MAX_ITEMS         160u
+#define YSORT_MAX_ITEMS         184u
 
 void render_sort_begin(void);
 void render_sort_add(u16 asset_id, s16 sx, s16 sy, s16 y_feet_screen, u8 pal_override, u8 hflip);

@@ -9,18 +9,22 @@
 #include "neogeo_hw.h"
 #include "input.h"
 
-#define UPG_SALVO           0u  /* Salve Traçante (Simple -> Double -> Triple + Eventail) */
-#define UPG_PIERCE          1u  /* Trait Perforant Cyan (Perce + Brise Camouflage)        */
-#define UPG_GATLING         2u  /* Cadence Gatling (+Cadence + Tir Arrière Couverture)    */
-#define UPG_GRENADE         3u  /* Grenades Auto M203 (Tir en Cloche AOE)                 */
+#define UPG_SALVO           0u  /* Arme 2 : Tir Fusil Auto (5->3f, Simple->Eventail+Dos)  */
+#define UPG_PIERCE          1u  /* Arme 1 : Taillade Machette Auto (36->16f, G/D Cumulé)  */
+#define UPG_MACHETE         UPG_PIERCE
+#define UPG_GATLING         2u  /* Arme 4 : Laser Plasma Ricochet (11 px/f, 2..6 Rebonds) */
+#define UPG_PLASMA          UPG_GATLING
+#define UPG_GRENADE         3u  /* Arme 6 : Mortier Auto Ciblé (1..4 Réticules + Cloche)  */
+#define UPG_MORTAR          UPG_GRENADE
 #define UPG_BOOTS           4u  /* Bottes de Marais (+Vitesse & Traversée Fluide)         */
 #define UPG_ROLL            5u  /* Roulade Commando (+Invulnérabilité & Recharge)         */
 #define UPG_MUD_ARMOR       6u  /* Armure de Boue (+Durée Couvert & Embuscade +50%)       */
 #define UPG_MEDKIT          7u  /* Trousse Médicale (Soin/Réanimation & Régénération)     */
 #define UPG_RADAR           8u  /* Radar Thermique (+Portée Auto & Alerte Laser)          */
-#define UPG_MINES           9u  /* Mines Automatiques (Pose Proximité Anti-Meute)         */
-#define UPG_FIREBALL        10u /* Obus Incendiaire (Boules de Feu & Pièges x2)           */
-#define UPG_MAGNET          11u /* Aimant Tactique (+Rayon Aimant & +25% XP Chasse)       */
+#define UPG_MINES           9u  /* Arme 5 : Couteaux Orbitaux (1..5 Lames Rotatives)      */
+#define UPG_KNIVES          UPG_MINES
+#define UPG_FIREBALL        10u /* Arme 3 : Salve Boules de Feu (3..5 Perforantes + Onde) */
+#define UPG_MAGNET          11u /* Aimant Permanent (+Rayon Aimant & +25% XP Chasse)      */
 #define UPG_COUNT           12u
 #define UPG_MAX_LV          5u
 

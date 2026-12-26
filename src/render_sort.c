@@ -9,13 +9,11 @@
 #define YSORT_NIL   0xFFu
 
 typedef struct {
-    u16 asset_id;
+    u16 asset_flip;
     s16 sx;
     s16 sy;
     u8  pal_override;
-    u8  hflip;
     u8  next;
-    u8  pad;
 } ysort_item_t;
 
 static ysort_item_t g_items[YSORT_MAX_ITEMS];
@@ -51,11 +49,10 @@ void render_sort_add(u16 asset_id, s16 sx, s16 sy, s16 y_feet_screen, u8 pal_ove
 
     idx = g_item_count++;
     it = &g_items[idx];
-    it->asset_id = asset_id;
+    it->asset_flip = (u16)((asset_id & 0x7FFFu) | ((hflip != 0u) ? 0x8000u : 0u));
     it->sx = sx;
     it->sy = sy;
     it->pal_override = pal_override;
-    it->hflip = hflip;
     it->next = YSORT_NIL;
 
     if (heads[b] == YSORT_NIL) {
@@ -75,7 +72,8 @@ void render_sort_flush(void) {
         u8 idx = heads[b];
         while (idx != YSORT_NIL) {
             const ysort_item_t *it = &g_items[idx];
-            (void)video_draw_asset_ex(it->asset_id, it->sx, it->sy, it->pal_override, it->hflip);
+            (void)video_draw_asset_ex((u16)(it->asset_flip & 0x7FFFu), it->sx, it->sy,
+                                      it->pal_override, (u8)((it->asset_flip >> 15) & 1u));
             idx = it->next;
         }
     }

@@ -94,6 +94,10 @@ void squad_set_banner(u8 kind, u8 duration) {
     g_squad.banner_timer = duration;
 }
 
+void squad_trigger_warm_flash(u8 duration) {
+    if (duration > g_squad.thermal_flash_timer) g_squad.thermal_flash_timer = duration;
+}
+
 u8 squad_try_mud_switch(s16 px, s16 py) {
     /* Zéro switch d'escouade en jeu : Bouton B = toujours Roulade / Esquive ! */
     (void)px; (void)py;

@@ -21,6 +21,7 @@
 #include "squad.h"
 #include "player.h"
 #include "weapons.h"
+#include "timed_bombs.h"
 #include "enemies.h"
 #include "hostages.h"
 #include "villagers.h"
@@ -65,6 +66,7 @@ static void start_fresh_deployment(void) {
     player_init(di->spawn_x, di->spawn_y);
     director_init();
     weapons_init();
+    timed_bombs_init();
     enemies_init(di->spawn_x, di->spawn_y);
     fix_hud_init_gameplay();
 }
@@ -83,6 +85,7 @@ static void start_endless_next_loop(void) {
     player_redeploy_next_loop(di->spawn_x, di->spawn_y);
     director_init();
     weapons_init();
+    timed_bombs_init();
     enemies_init(di->spawn_x, di->spawn_y);
     fix_hud_init_gameplay();
 }
@@ -170,6 +173,7 @@ int main(void) {
                             director_update(0u);
                             enemies_update();
                             weapons_update();
+                            timed_bombs_update();
                         }
 
                         pl = player_get();
@@ -195,16 +199,18 @@ int main(void) {
                             hostages_render(rcam_x, rcam_y);
                             villagers_render(rcam_x, rcam_y);
                             weapons_render(rcam_x, rcam_y);
+                            timed_bombs_render(rcam_x, rcam_y);
                             enemies_render(rcam_x, rcam_y);
                             player_render(rcam_x, rcam_y);
                             palm_grid_render(rcam_x, rcam_y, pl->px, pl->py);
                             director_render(rcam_x, rcam_y);
                             render_sort_flush();
 
-                            /* 3. Couche Aérienne & FX (tirs, lasers, explosions, Huey UH-1 en vol) */
+                            /* 3. Couche Aérienne & FX (tirs, lasers, méga-explosions C4, Huey UH-1) */
                             weapons_render_fx(rcam_x, rcam_y);
                             enemies_render_fx(rcam_x, rcam_y);
                             destructibles_render_fx(rcam_x, rcam_y);
+                            timed_bombs_render_fx(rcam_x, rcam_y);
                             heli_extract_render(rcam_x, rcam_y);
                         }
 

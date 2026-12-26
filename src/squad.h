@@ -82,6 +82,7 @@ void squad_register_kill_ex(u16 base_pts, u8 is_counter_kill, u8 is_trap);
 u16  squad_get_total_kills(void);
 void squad_on_perfect_dodge(void);
 void squad_set_banner(u8 kind, u8 duration);
+void squad_trigger_warm_flash(u8 duration);
 u8   squad_get_damage_mult(u8 is_muddy);
 const hero_def_t    *squad_active_def(void);
 const squad_state_t *squad_get(void);

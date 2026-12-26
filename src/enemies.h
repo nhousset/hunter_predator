@@ -8,8 +8,8 @@
 
 #include "neogeo_hw.h"
 
-#define MAX_ENEMIES             28u
-#define MAX_ENEMY_BULLETS       22u
+#define MAX_ENEMIES             44u
+#define MAX_ENEMY_BULLETS       24u
 
 #define ENEMY_GUERRILLA         0u
 #define ENEMY_HOUND             1u

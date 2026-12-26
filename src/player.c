@@ -24,7 +24,7 @@
 /* Directions canoniques avant H-Flip matériel SCB1 : 0=N, 1=NE, 2=E, 3=SE, 4=S */
 static const u8 k_oct_to_dir5[8]  = { 0u, 1u, 2u, 3u, 4u, 3u, 2u, 1u };
 static const u8 k_oct_to_hflip[8] = { 0u, 0u, 0u, 0u, 0u, 1u, 1u, 1u };
-static const u8 k_roll_f15[15]    = { 0u,0u,0u, 1u,1u,1u, 2u,2u,2u, 3u,3u, 4u,4u, 5u,5u };
+static const u8 k_roll_f18[18]    = { 0u,0u,0u, 1u,1u,1u, 2u,2u,2u, 3u,3u,3u, 4u,4u,4u, 5u,5u,5u };
 
 /* Cycles de course 4 frames (N, NE, E-fallback, SE, S) à 15 fps (4 VBlanks/frame) */
 static const u16 k_hero_run4[HERO_COUNT][5][4] = {
@@ -173,8 +173,8 @@ void player_update(const arcade_input_t *in) {
     if (g_player.invuln_timer > 0u)       g_player.invuln_timer--;
     if (g_player.dash_cooldown > 0u)      g_player.dash_cooldown--;
 
-    g_player.silent_magnet_mode = (u8)((in->held & INPUT_BTN_A) != 0u);
-    if (g_player.silent_magnet_mode != 0u) g_player.aim_active_timer = 0u;
+    /* Tir 100 % automatique continu & aimant permanent (aucun bouton ne coupe jamais le tir !) */
+    g_player.silent_magnet_mode = 0u;
 
     /* Rotation progressive ultra-réactive sur la rose 0..7 (+-1 cran par frame = 4f / 0.066s pour 180°) */
     target_oct = (g_player.aim_active_timer > 0u) ? g_player.aim_octant : g_player.move_octant;
@@ -184,20 +184,18 @@ void player_update(const arcade_input_t *in) {
                                              : (u8)((g_player.display_octant + 7u) & 7u);
     }
 
-    /* Bouton B : Roulade tactique nerveuse 6 frames / 15 ticks (ou déclenchement de piège) */
-    if ((in->pressed & INPUT_BTN_B) != 0u) {
-        u8 handled = (g_player.is_muddy != 0u)
-                     ? squad_try_mud_switch(g_player.px, g_player.py)
-                     : traps_try_context_trigger(g_player.px, g_player.py);
+    /* Bouton A ou Bouton B : Roulade d'esquive 18 frames avec invincibilité & léger boost de vitesse */
+    if ((in->pressed & INPUT_BTN_ROLL) != 0u) {
+        u8 handled = traps_try_context_trigger(g_player.px, g_player.py);
         if (handled == 0u && g_player.dash_timer == 0u && g_player.dash_cooldown == 0u) {
             u8 cd_cut = (lv_roll > 0u) ? (u8)(lv_roll << 1) : 0u;
-            u8 bonus_inv = (u8)((rpg_get_dash_frames() > 15u ? 6u : 0u) + (lv_roll << 2));
+            u8 bonus_inv = (u8)(2u + (lv_roll * 3u));
             g_player.dash_timer = ROLL_TOTAL_FRAMES;
-            g_player.dash_cooldown = (u8)(ROLL_TOTAL_FRAMES + MUD_DASH_COOLDOWN -
-                                          ((cd_cut < MUD_DASH_COOLDOWN) ? cd_cut : 8u));
+            g_player.dash_cooldown = (u8)(MUD_DASH_COOLDOWN - ((cd_cut < MUD_DASH_COOLDOWN) ? cd_cut : 8u));
             g_player.dash_dx = (in->dx != 0 || in->dy != 0) ? in->dx : g_player.facing_dx;
             g_player.dash_dy = (in->dx != 0 || in->dy != 0) ? in->dy : g_player.facing_dy;
-            if (bonus_inv > 0u) player_grant_invuln((u8)(ROLL_TOTAL_FRAMES + bonus_inv));
+            if (g_player.dash_dx == 0 && g_player.dash_dy == 0) g_player.dash_dy = 1;
+            player_grant_invuln((u8)(ROLL_TOTAL_FRAMES + bonus_inv));
             sound_play_sfx(SND_SFX_MUD_SWITCH);
             if (lv_roll >= 2u) {
                 weapons_fire_angle32(g_player.px, g_player.py, 0u,  4u, 2u, 0u);
@@ -207,29 +205,16 @@ void player_update(const arcade_input_t *in) {
         }
     }
 
-    if ((in->pressed & INPUT_BTN_C) != 0u &&
-        squad_try_overdrive(g_player.px, g_player.py) == 0u && g_player.in_cover != 0u) {
-        g_player.is_muddy = 0u; g_player.mud_timer = 0u; g_player.ambush_boost_timer = 150u;
-        destructibles_spawn_explosion(g_player.px, g_player.py);
-        enemies_aoe_blast(g_player.px, g_player.py, 76, 5u, 240u);
-        sound_play_sfx(SND_SFX_LOG_EXPLODE);
-    }
-
     def = squad_active_def();
     if (g_player.dash_timer > 0u) {
         physics_calc_roll_vel_24_8(g_player.dash_timer, g_player.dash_dx, g_player.dash_dy,
                                    lv_roll, &g_player.vx_fp, &g_player.vy_fp);
         g_player.dash_timer--;
         move_dx = g_player.dash_dx; move_dy = g_player.dash_dy;
-    } else if (sq->active_idx == HERO_BILLY && sq->ovr_timer > 0u) {
-        move_dx = (in->dx != 0 || in->dy != 0) ? in->dx : g_player.facing_dx;
-        move_dy = (in->dx != 0 || in->dy != 0) ? in->dy : g_player.facing_dy;
-        physics_step_inertia_24_8(&g_player.vx_fp, &g_player.vy_fp, move_dx, move_dy, 1248);
     } else {
         u16 walk_spd = (u16)(rpg_modify_walk_speed(def->speed_fp) + (u16)lv_boots * 64u);
-        s32 max_spd = (g_player.silent_magnet_mode != 0u) ? (PLAYER_SPEED_FOCUS + (s32)lv_boots * 48) : (s32)walk_spd;
         move_dx = in->dx; move_dy = in->dy;
-        physics_step_inertia_24_8(&g_player.vx_fp, &g_player.vy_fp, move_dx, move_dy, max_spd);
+        physics_step_inertia_24_8(&g_player.vx_fp, &g_player.vy_fp, move_dx, move_dy, (s32)walk_spd);
     }
 
     step_vx = g_player.vx_fp + g_player.push_vx_fp;
@@ -240,7 +225,7 @@ void player_update(const arcade_input_t *in) {
     g_player.py = FP_TO_PX(g_player.y_fp);
 
     g_player.under_palm = palm_grid_is_under_intact(g_player.px, g_player.py);
-    if (g_player.under_palm != 0u && g_player.silent_magnet_mode != 0u) {
+    if (g_player.under_palm != 0u) {
         if (g_player.cover_charge < 45u) g_player.cover_charge++;
         g_player.heat = (g_player.heat > 2u) ? (u8)(g_player.heat - 2u) : 0u;
     } else {
@@ -265,11 +250,10 @@ void player_update(const arcade_input_t *in) {
     }
 
     g_player.in_cover = (u8)((g_player.is_muddy != 0u) ||
-                             (g_player.under_palm != 0u && g_player.silent_magnet_mode != 0u));
+                             (g_player.under_palm != 0u && g_player.is_moving == 0u));
     if (g_player.heat > 0u && g_player.in_cover == 0u) {
-        u8 cool_period = (g_player.silent_magnet_mode != 0u) ? 4u : 22u;
         g_player.cool_tick++;
-        if (g_player.cool_tick >= cool_period) { g_player.cool_tick = 0u; g_player.heat--; }
+        if (g_player.cool_tick >= 16u) { g_player.cool_tick = 0u; g_player.heat--; }
     } else {
         g_player.cool_tick = 0u;
     }
@@ -348,9 +332,9 @@ void player_render(s16 cam_x, s16 cam_y) {
     if (heli_extract_is_player_boarded() != 0u) return;
 
     if (g_player.dash_timer > 0u) {
-        u8 idx15 = (g_player.dash_timer <= ROLL_TOTAL_FRAMES) ? (u8)(ROLL_TOTAL_FRAMES - g_player.dash_timer) : 14u;
+        u8 idx18 = (g_player.dash_timer <= ROLL_TOTAL_FRAMES) ? (u8)(ROLL_TOTAL_FRAMES - g_player.dash_timer) : 17u;
         u16 base_roll = (hero == HERO_BLAIN) ? CROM_ID_D8_BLAIN_ROLL_0 : CROM_ID_D8_DUTCH_ROLL_0;
-        asset = (u16)(base_roll + k_roll_f15[idx15]);
+        asset = (u16)(base_roll + k_roll_f18[idx18]);
         hflip = (u8)(g_player.dash_dx < 0);
         if (hero != HERO_DUTCH && hero != HERO_BLAIN && def->spr_down_0 < CROM_ASSET_COUNT)
             pal_override = g_crom_assets[def->spr_down_0].palette_slot;

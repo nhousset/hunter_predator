@@ -15,8 +15,8 @@
 /* Vitesse arcade nerveuse : 3.125 px/frame = 0x0320 (diagonale * 181 >> 8 = 0x0235) */
 #define PLAYER_WALK_SPEED_FP    0x0320
 
-/* Roulade tactique nerveuse 6 frames sur 15 ticks avec impulsion vive */
-#define ROLL_TOTAL_FRAMES       15u
+/* Roulade d'esquive 6 frames sur 18 ticks avec invincibilité et boost de vitesse */
+#define ROLL_TOTAL_FRAMES       18u
 
 u8   physics_foot_hits_world(s16 px, s16 py, u8 check_props);
 

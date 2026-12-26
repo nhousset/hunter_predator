@@ -88,6 +88,9 @@ OBJS            := $(CRT0_OBJ) \
                    $(OBJ_DIR)/render_sort.o \
                    $(OBJ_DIR)/player.o \
                    $(OBJ_DIR)/weapons.o \
+                   $(OBJ_DIR)/weapons_arsenal.o \
+                   $(OBJ_DIR)/timed_bombs.o \
+                   $(OBJ_DIR)/spawner.o \
                    $(OBJ_DIR)/enemies.o \
                    $(OBJ_DIR)/laser_fx.o \
                    $(OBJ_DIR)/crom_assets.o

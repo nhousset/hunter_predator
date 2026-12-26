@@ -7,6 +7,7 @@
 #include "proc_map.h"
 #include "hunt_xp.h"
 #include "weapons.h"
+#include "timed_bombs.h"
 #include "enemies.h"
 #include "director.h"
 #include "squad.h"
@@ -125,9 +126,11 @@ static void destroy_prop(destruct_prop_t *p) {
         hunt_xp_spawn_golden_capsule(p->wx, (s16)(p->wy + 8));
     } else if (p->kind == PROP_CHEST || p->kind == PROP_HELI_WRECK) {
         hunt_xp_spawn_med_capsule(p->wx, (s16)(p->wy + 6));
+        timed_bombs_try_drop((s16)(p->wx + 10), (s16)(p->wy + 8), 255u, 1u);
         weapons_drop_dog_tag(p->wx, p->wy, -8);
         weapons_drop_dog_tag(p->wx, p->wy,  8);
     } else {
+        timed_bombs_try_drop((s16)(p->wx - 8), (s16)(p->wy + 6), 140u, (u8)(p->wx & 1));
         weapons_drop_dog_tag(p->wx, p->wy, -4);
         hunt_xp_spawn_trophy(TROPHY_SHARD, (s16)(p->wx + 6), p->wy);
     }

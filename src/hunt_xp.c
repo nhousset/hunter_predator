@@ -27,27 +27,28 @@ static hunt_drop_t  g_drops[MAX_HUNT_DROPS];
 static s8           g_modal_prev_dx;
 
 static const char *const k_upg_titles[UPG_COUNT] = {
-    "SALVE TRACANTE",   "TRAIT PERFORANT",  "CADENCE GATLING",  "GRENADES M203",
-    "BOTTES DE MARAIS", "ROULADE COMMANDO", "ARMURE DE BOUE",   "TROUSSE MEDICALE",
-    "RADAR THERMIQUE",  "MINES AUTO",       "OBUS INCENDIAIRE", "AIMANT TACTIQUE"
+    "FUSIL AUTO",       "TAILLADE MACHETTE","PLASMA RICOCHET",  "MORTIER CIBLE",
+    "BOTTES DE MARAIS", "ROULADE ESQUIVE",  "ARMURE DE BOUE",   "TROUSSE MEDICALE",
+    "RADAR THERMIQUE",  "COUTEAUX ORBITAUX","BOULES DE FEU",    "AIMANT PERMANENT"
 };
 
 static const char *const k_upg_descs[UPG_COUNT] = {
-    "TIR COMPOSITE X2/X3 + CONES",
-    "LASER CYAN PERCE + DEVOILE",
-    "CADENCE +20% & TIR ARRIERE",
-    "OBUS M203 EN CLOCHE AUTO",
+    "RAFALE RAPIDE X2..X5 + DOS",
+    "GRAND ARC G/D PERFORANT",
+    "RAYON CYAN 2..6 REBONDS",
+    "1..4 OBUS EN CLOCHE AUTO",
     "VITESSE +15% EAU & BOUE",
-    "ROULADE LONGUE + CONTRE-TIR",
+    "ROULADE 18F + CONTRE-TIR",
     "COUVERT +3S & EMBUSCADE +50%",
-    "SOIGNE/REANIME L'ESCOUADE",
+    "SOIGNE L'ESCOUADE (+40 PV)",
     "PORTEE +32PX & ALERTE LASER",
-    "POSE DES MINES DE PROXIMITE",
-    "BALLES DE FEU EXPLOSIVES",
+    "1..5 LAMES TOURNANTES AUTO",
+    "EVENTAIL 3..5 FEUX EXPLOSIFS",
     "AIMANT LARGE & XP CHASSE +25%"
 };
 
-static const u16 k_trophy_xp[5] = { 10u, 25u, 120u, 180u, 400u };
+static const u8  k_rack_wpns[6] = { UPG_MACHETE, UPG_SALVO, UPG_FIREBALL, UPG_PLASMA, UPG_KNIVES, UPG_MORTAR };
+static const u16 k_trophy_xp[5] = { 12u, 30u, 130u, 190u, 400u };
 
 static void count_active_upgrades(void) {
     u8 i, cnt = 0u;
@@ -66,12 +67,23 @@ static void apply_upgrade_grant(u8 upg_id) {
     if (upg_id == UPG_MEDKIT) {
         squad_revive_or_heal_medevac(4u);
     }
-    squad_add_overdrive(25u);
     player_add_score32(rpg_calc_score(1000u, 1u, 0u));
 }
 
 static u8 pick_available_upgrade(u8 avoid_a, u8 avoid_b) {
     u8 start = (u8)(rng_u8() & 15u), k;
+    /* Favorise à 65 % le déblocage/cumul des 6 armes automatiques du Rack Survivor */
+    if ((rng_u8() & 3u) != 0u) {
+        u8 ws = (u8)(rng_u8() & 7u);
+        while (ws >= 6u) ws = (u8)(ws - 6u);
+        for (k = 0u; k < 6u; k++) {
+            u8 wi = (u8)(ws + k);
+            u8 id;
+            if (wi >= 6u) wi = (u8)(wi - 6u);
+            id = k_rack_wpns[wi];
+            if (id != avoid_a && id != avoid_b && g_hunt.levels[id] < UPG_MAX_LV) return id;
+        }
+    }
     while (start >= UPG_COUNT) start = (u8)(start - UPG_COUNT);
     for (k = 0u; k < UPG_COUNT; k++) {
         u8 id = (u8)(start + k);
@@ -96,12 +108,12 @@ void hunt_xp_reset_map_caches(void) {
 void hunt_xp_init_run(void) {
     u8 i;
     for (i = 0u; i < UPG_COUNT; i++) g_hunt.levels[i] = 0u;
-    g_hunt.levels[UPG_SALVO] = 1u; /* LV.1 Salve Traçante de base */
+    g_hunt.levels[UPG_SALVO] = 1u; /* Arme de Base du Commando LV.1 dès 00:00 */
     g_hunt.active_upg_count = 1u;
     g_hunt.threat_skulls = 1u;
     g_hunt.predator_kills = 0u;
     g_hunt.xp_cur = 0u;
-    g_hunt.xp_next = 100u;
+    g_hunt.xp_next = 90u;
     g_hunt.tier_num = 0u;
     g_hunt.roul_timer = 0u;
     g_hunt.roul_cur_icon = 0u;
@@ -198,8 +210,8 @@ void hunt_xp_grant_dogtag(void) {
 void hunt_xp_update_drops(s16 pl_x, s16 pl_y, u8 magnet_held) {
     u8 i;
     u8 mag_lv = g_hunt.levels[UPG_MAGNET];
-    s16 passive_r = (s16)(36 + (s16)mag_lv * 24);
-    s16 active_r  = (s16)(160 + (s16)mag_lv * 32);
+    s16 magnet_r = (s16)(88 + (s16)mag_lv * 34);
+    (void)magnet_held;
 
     for (i = 0u; i < MAX_HUNT_DROPS; i++) {
         hunt_drop_t *d = &g_drops[i];
@@ -213,7 +225,7 @@ void hunt_xp_update_drops(s16 pl_x, s16 pl_y, u8 magnet_held) {
         dy = (s16)(pl_y - FP_TO_PX(d->y_fp));
         dist = manhattan16(dx, dy);
 
-        if (dist <= 18) {
+        if (dist <= (s16)(18 + (s16)(mag_lv << 1))) {
             u8 kind = d->kind;
             d->active = 0u;
             sound_play_sfx(SND_SFX_UI_BLIP);
@@ -228,11 +240,11 @@ void hunt_xp_update_drops(s16 pl_x, s16 pl_y, u8 magnet_held) {
             continue;
         }
 
-        if (d->kind != DROP_CAP_GOLD && (dist <= passive_r || (magnet_held != 0u && dist <= active_r))) {
+        if (d->kind != DROP_CAP_GOLD && dist <= magnet_r) {
             s32 ux, uy;
             math_unit_vec_fp(dx, dy, &ux, &uy);
-            d->x_fp += ux * 9;
-            d->y_fp += uy * 9;
+            d->x_fp += ux * 10;
+            d->y_fp += uy * 10;
         }
     }
 }
@@ -257,7 +269,7 @@ void hunt_xp_render_drops(s16 cam_x, s16 cam_y) {
         wy = FP_TO_PX(d->y_fp);
         dx = (s16)(pl->px - wx); if (dx < 0) dx = (s16)-dx;
         dy = (s16)(pl->py - wy); if (dy < 0) dy = (s16)-dy;
-        spr = (d->kind <= TROPHY_SKULL && (pl->silent_magnet_mode != 0u || (dx + dy) < 64))
+        spr = (d->kind <= TROPHY_SKULL && (dx + dy) < 72)
               ? CROM_ID_DOGTAG_MAGNET
               : ((d->kind == TROPHY_SHARD && (d->ttl & 8u) != 0u) ? CROM_ID_DOGTAG_SILVER_1 : k_spr[k]);
         render_sort_add(spr, (s16)(wx - cam_x - 8), (s16)(wy - cam_y - 8),
@@ -279,7 +291,7 @@ u8 hunt_xp_update_modal(const arcade_input_t *in) {
                 if (g_hunt.roul_cur_icon >= UPG_COUNT) g_hunt.roul_cur_icon = 0u;
                 sound_play_sfx(SND_SFX_UI_BLIP);
             }
-            if (g_hunt.roul_timer > 14u && ((in->pressed & INPUT_BTN_A) != 0u)) {
+            if (g_hunt.roul_timer > 14u && ((in->pressed & INPUT_BTN_ROLL) != 0u)) {
                 g_hunt.roul_timer = 72u;
             }
         }
@@ -288,7 +300,7 @@ u8 hunt_xp_update_modal(const arcade_input_t *in) {
             apply_upgrade_grant(g_hunt.roul_winner);
             sound_play_sfx(SND_SFX_SHOT_HEAVY);
         } else if (g_hunt.roul_timer > 84u) {
-            if ((in->pressed & (INPUT_BTN_A | INPUT_BTN_B | INPUT_BTN_C)) != 0u ||
+            if ((in->pressed & INPUT_BTN_ROLL) != 0u ||
                 (in->sys_pressed & SYS_BTN_START) != 0u || g_hunt.roul_timer >= 132u) {
                 g_hunt.modal_mode = MODAL_NONE;
                 sound_pop_overlay_bgm();
@@ -300,7 +312,6 @@ u8 hunt_xp_update_modal(const arcade_input_t *in) {
 
     if (g_hunt.modal_mode == MODAL_CAPSULE_3) {
         u8 edge_x = (u8)(in->dx != 0 && in->dx != g_modal_prev_dx);
-        u8 picked = 0xFFu;
         g_modal_prev_dx = in->dx;
         g_hunt.roul_timer++;
         if (edge_x != 0u) {
@@ -308,14 +319,9 @@ u8 hunt_xp_update_modal(const arcade_input_t *in) {
             else            g_hunt.cap_sel = (g_hunt.cap_sel >= 2u) ? 0u : (u8)(g_hunt.cap_sel + 1u);
             sound_play_sfx(SND_SFX_UI_BLIP);
         }
-        if (g_hunt.roul_timer > 10u) {
-            if ((in->pressed & INPUT_BTN_A) != 0u)      picked = (edge_x == 0u && g_hunt.cap_sel != 0u) ? g_hunt.cap_sel : 0u;
-            else if ((in->pressed & INPUT_BTN_B) != 0u) picked = 1u;
-            else if ((in->pressed & INPUT_BTN_C) != 0u) picked = 2u;
-            else if ((in->sys_pressed & SYS_BTN_START) != 0u) picked = g_hunt.cap_sel;
-        }
-        if (picked <= 2u) {
-            apply_upgrade_grant(g_hunt.cap_choices[picked]);
+        if (g_hunt.roul_timer > 10u &&
+            (((in->pressed & INPUT_BTN_ROLL) != 0u) || ((in->sys_pressed & SYS_BTN_START) != 0u))) {
+            apply_upgrade_grant(g_hunt.cap_choices[g_hunt.cap_sel]);
             g_hunt.modal_mode = MODAL_NONE;
             sound_play_sfx(SND_SFX_SHOT_HEAVY);
             sound_pop_overlay_bgm();

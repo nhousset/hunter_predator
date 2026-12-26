@@ -9,6 +9,7 @@
 #include "physics.h"
 #include "squad.h"
 #include "weapons.h"
+#include "timed_bombs.h"
 #include "proc_map.h"
 #include "destructibles.h"
 #include "hunt_xp.h"
@@ -62,14 +63,16 @@ void enemy_apply_damage_ex(u8 idx, u8 dmg, u8 is_reveal, u8 is_trap) {
             destructibles_spawn_explosion(ex, (s16)(ey - 10));
         }
 
-        /* Drop Predator Hunt Trophies (+50/+100/+120) or Minor Shard + Dog-Tag! */
+        /* Drop Predator Hunt Trophies (+50/+100/+120) or Minor Shard + Dog-Tag + C4/Grenades (~12% / 38%)! */
         if (is_pred != 0u) {
             hunt_xp_on_predator_killed(e->is_elite, 0u, ex, ey);
             weapons_drop_dog_tag(ex, ey, 8);
+            timed_bombs_try_drop(ex, (s16)(ey + 6), (e->is_elite != 0u) ? 255u : 96u, 1u);
             if (e->is_elite != 0u) player_add_dog_tags_bulk(12u);
         } else {
             hunt_xp_spawn_trophy(TROPHY_SHARD, ex, ey);
             weapons_drop_dog_tag(ex, ey, -5);
+            timed_bombs_try_drop(ex, (s16)(ey + 4), 31u, (u8)(idx & 1u));
         }
 
         e->active = 0u;
@@ -255,7 +258,9 @@ void enemies_repel_radius(s16 cx, s16 cy, s16 radius_m, u8 stun_frames) {
         ex = FP_TO_PX(e->x_fp); ey = FP_TO_PX(e->y_fp);
         dx = (s16)(ex - cx);    dy = (s16)(ey - cy);
         if (manhattan16(dx, dy) <= radius_m) {
-            physics_add_soft_repel_24_8(&e->push_vx_fp, &e->push_vy_fp, dx, dy, 640);
+            s32 pvx = (s32)e->push_vx_fp, pvy = (s32)e->push_vy_fp;
+            physics_add_soft_repel_24_8(&pvx, &pvy, dx, dy, 640);
+            e->push_vx_fp = (s16)pvx; e->push_vy_fp = (s16)pvy;
             if (stun_frames > e->stun_timer) e->stun_timer = stun_frames;
         }
     }
