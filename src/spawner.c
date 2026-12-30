@@ -1,5 +1,5 @@
 /*
- * spawner.c — Densification Survivor (32..44 Ennemis, Escouades 5..9 @ 25..35f, <12/Scanline)
+ * spawner.c — Spawner Survivor @ 60 FPS sur Pool Compact active_enemy_ids (<12/Scanline)
  * HUNTER PREDATOR — SNK Neo Geo CD / CDZ (4:3 Horizontal 320x224, 100% Français)
  */
 
@@ -15,12 +15,10 @@ static u8 g_wave_timer;
 static u8 g_wave_side;
 static u8 g_recycle_tick;
 
-/* Vérifie qu'une bande horizontale de 32 px ne dépasse jamais 11 ennemis (< 80 sprites/scanline LSPC2 !) */
 static u8 y_band_is_safe(s16 wy) {
-    u8 i, same_band = 0u;
-    for (i = 0u; i < MAX_ENEMIES; i++) {
-        const enemy_slot_t *e = &g_enemy_pool[i];
-        if (e->active == 0u || e->state == ENEMY_DYING_BLEED) continue;
+    u8 k, same_band = 0u;
+    for (k = 0u; k < g_active_enemies; k++) {
+        const enemy_slot_t *e = &g_enemy_pool[active_enemy_ids[k]];
         if (iabs16((s16)(FP_TO_PX(e->y_fp) - wy)) < 18) {
             same_band++;
             if (same_band >= 11u) return 0u;
@@ -30,13 +28,17 @@ static u8 y_band_is_safe(s16 wy) {
 }
 
 static void recycle_stragglers(const player_t *pl) {
-    u8 i;
-    for (i = 0u; i < MAX_ENEMIES; i++) {
-        enemy_slot_t *e = &g_enemy_pool[i];
-        if (e->active == 0u || e->is_elite != 0u || e->state == ENEMY_DYING_BLEED) continue;
+    u8 k;
+    for (k = g_active_enemies; k > 0u; ) {
+        u8 idx;
+        const enemy_slot_t *e;
+        k--;
+        idx = active_enemy_ids[k];
+        e = &g_enemy_pool[idx];
+        if (enemy_is_elite(e)) continue;
         if (iabs16((s16)(FP_TO_PX(e->x_fp) - pl->px)) > 296 ||
             iabs16((s16)(FP_TO_PX(e->y_fp) - pl->py)) > 228) {
-            e->active = 0u;
+            enemy_kill_slot(idx);
         }
     }
 }
@@ -70,7 +72,7 @@ static void spawn_platoon(const player_t *pl, u8 avail_slots, u8 elapsed_min, u8
     g_wave_side = (u8)((side + 1u) & 3u);
 
     for (k = 0u; k < squad_sz; k++) {
-        s16 dist = (s16)(182 + (s16)(rng_u8() & 31u)); /* dist = 182..213 px hors-écran */
+        s16 dist = (s16)(182 + (s16)(rng_u8() & 31u));
         s16 sx, sy;
         u8 kind = ENEMY_GUERRILLA, is_elite = 0u;
 
@@ -96,7 +98,6 @@ static void spawn_platoon(const player_t *pl, u8 avail_slots, u8 elapsed_min, u8
             if (sy < 44 || sy > (WORLD_HEIGHT_PX - 44) || y_band_is_safe(sy) == 0u) continue;
         }
 
-        /* Soldats Nón lá & coloniaux encadrant le Predator au coeur du peloton */
         if (has_pred != 0u && k == (u8)(squad_sz >> 1)) {
             kind = ENEMY_PREDATOR_SCOUT;
             if (skulls >= 3u && (rng_u8() < (u8)(skulls * 16u))) is_elite = 1u;
@@ -113,12 +114,12 @@ void spawner_tick(const player_t *pl, u8 active_count) {
     u8 loop = rpg_get_run()->current_loop;
     u8 elapsed_min = (dir->rem_min <= 10u) ? (u8)(10u - dir->rem_min) : 0u;
     u8 tier = ht->tier_num, skulls = ht->threat_skulls;
-    u8 target_cap = (u8)(40u + (elapsed_min << 1) + (tier << 1) + ((loop > 1u) ? 6u : 0u));
+    u8 target_cap = (u8)(36u + (elapsed_min << 1) + (tier << 1) + ((loop > 1u) ? 4u : 0u));
     u8 cut = (u8)((elapsed_min >> 1) + (tier >> 1) + ((skulls > 1u) ? (skulls - 1u) : 0u));
-    u8 period = (cut < 12u) ? (u8)(32u - cut) : 20u; /* Hordes denses 40..52 ennemis compacts 32x32 */
+    u8 period = (cut < 12u) ? (u8)(32u - cut) : 20u;
 
-    if (target_cap > 52u) target_cap = 52u;
-    if (dir->phase == DIR_PHASE_BOSS_CRATER && target_cap > 34u) target_cap = 34u;
+    if (target_cap > 46u) target_cap = 46u;
+    if (dir->phase == DIR_PHASE_BOSS_CRATER && target_cap > 30u) target_cap = 30u;
 
     g_recycle_tick++;
     if ((g_recycle_tick & 15u) == 0u) {

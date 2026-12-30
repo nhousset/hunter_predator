@@ -1,5 +1,5 @@
 /*
- * weapons.c — Fusil Auto Ultra-Nerveux (5->3f), Salve Boules de Feu & Laser Plasma Ricochet (11 px/f)
+ * weapons.c — Arsenal Auto @ 60 FPS : Pool Compact active_bullet_ids O(1) & Math 16-bit muls.w
  * HUNTER PREDATOR — SNK Neo Geo CD / CDZ (4:3 Horizontal 320x224, 100% Français)
  */
 
@@ -26,10 +26,14 @@
 #define BKIND_FLARE         4u
 #define BKIND_GRENADE_ARC   5u
 
+/* Structure strictement de 16 octets : indexation player_bullets[idx] en 1 décalage (idx << 4) ! */
 typedef struct {
     s32 x_fp, y_fp;
     s16 vx_fp, vy_fp;
-    u8  ttl, total_ttl, dmg, pierce, kind, bounces, last_hit_enemy, active;
+    u8  ttl, total_ttl;
+    u8  dmg, pierce;
+    u8  kind, bounces;
+    u8  last_hit_enemy, active;
 } bullet_t;
 
 static const u16 k_bullet_spr[6] = {
@@ -39,30 +43,46 @@ static const u16 k_bullet_spr[6] = {
 static const u8 k_bullet_rad[6] = { 13u, 16u, 16u, 16u, 16u, 16u };
 
 static bullet_t player_bullets[MAX_PLAYER_BULLETS];
+static u8       active_bullet_ids[MAX_PLAYER_BULLETS];
+static u8       free_bullet_ids[MAX_PLAYER_BULLETS];
+static u8       g_active_bullet_count;
+static u8       g_free_bullet_top;
+
 static u8 g_rifle_cd, g_fire_cd, g_plasma_cd, g_burst_cycle, g_sticky_lock_timer;
 static s8 g_locked_t1, g_locked_t2;
-static u8 g_active_bullet_count;
 
 static void spawn_bullet_ex(s16 px, s16 py, s16 vx_fp, s16 vy_fp, u8 ttl,
                             u8 dmg, u8 pierce, u8 kind, u8 bounces) {
-    u8 i;
-    for (i = 0u; i < MAX_PLAYER_BULLETS; i++) {
-        if (player_bullets[i].active == 0u) {
-            bullet_t *b = &player_bullets[i];
-            b->x_fp = PX_TO_FP(px); b->y_fp = PX_TO_FP(py - 10);
-            b->vx_fp = vx_fp; b->vy_fp = vy_fp;
-            b->ttl = ttl; b->total_ttl = ttl;
-            b->dmg = dmg; b->pierce = pierce;
-            b->kind = kind; b->bounces = bounces;
-            b->last_hit_enemy = 0xFFu; b->active = 1u;
-            return;
-        }
-    }
+    u8 slot;
+    bullet_t *b;
+    if (g_free_bullet_top == 0u) return;
+    slot = free_bullet_ids[--g_free_bullet_top];
+    b = &player_bullets[slot];
+    b->x_fp = PX_TO_FP(px);
+    b->y_fp = PX_TO_FP(py - 10);
+    b->vx_fp = vx_fp;
+    b->vy_fp = vy_fp;
+    b->ttl = ttl;
+    b->total_ttl = ttl;
+    b->dmg = dmg;
+    b->pierce = pierce;
+    b->kind = kind;
+    b->bounces = bounces;
+    b->last_hit_enemy = 0xFFu;
+    b->active = 1u;
+    active_bullet_ids[g_active_bullet_count++] = slot;
+}
+
+static inline void kill_bullet_at(u8 active_k, u8 slot) {
+    player_bullets[slot].active = 0u;
+    free_bullet_ids[g_free_bullet_top++] = slot;
+    g_active_bullet_count--;
+    active_bullet_ids[active_k] = active_bullet_ids[g_active_bullet_count];
 }
 
 void weapons_fire_angle32(s16 px, s16 py, u8 angle32, u8 dmg, u8 pierce, u8 is_explosive) {
     u8 a = (u8)(angle32 & 31u);
-    s32 ux = (s32)g_cos32[a], uy = (s32)g_sin32[a];
+    s16 ux = g_cos32[a], uy = g_sin32[a];
     s16 spd = (is_explosive != 0u) ? 9 : 14;
     spawn_bullet_ex(px, py, (s16)(ux * spd), (s16)(uy * spd), (is_explosive != 0u) ? 20u : 22u,
                     dmg, pierce, (is_explosive != 0u) ? BKIND_GRENADE_ARC : BKIND_TRACER_2, 0u);
@@ -77,32 +97,33 @@ void weapons_spawn_anna_flare(s16 px, s16 py) {
     player_notify_shot(pl->facing_dx);
 }
 
-static void get_aim_unit_vec(const player_t *pl, s8 t1, s32 *out_ux, s32 *out_uy, s16 *out_dx, s16 *out_dy) {
+static void get_aim_unit_vec16(const player_t *pl, s8 t1, s16 *out_ux, s16 *out_uy, s16 *out_dx, s16 *out_dy) {
     s16 tx = 0, ty = 0, dx, dy;
+    s32 ux32, uy32;
     if (t1 >= 0 && enemies_get_pos((u8)t1, &tx, &ty)) {
         dx = (s16)(tx - pl->px);
         dy = (s16)(ty - pl->py);
     } else {
-        dx = (s16)((s16)pl->facing_dx * 64);
-        dy = (s16)((s16)pl->facing_dy * 64);
+        dx = (s16)((s16)pl->facing_dx << 6);
+        dy = (s16)((s16)pl->facing_dy << 6);
         if (dx == 0 && dy == 0) dy = 64;
     }
     *out_dx = dx; *out_dy = dy;
-    math_unit_vec_fp(dx, dy, out_ux, out_uy);
+    math_unit_vec_fp(dx, dy, &ux32, &uy32);
+    *out_ux = (s16)ux32;
+    *out_uy = (s16)uy32;
 }
 
-/* Arme 2 (LV.1..5, actif dès 00:00) : Fusil Auto Ultra-Nerveux (cooldown 5 -> 3 frames !) */
 static void fire_base_commando_rifle(const player_t *pl, const hero_def_t *def, u8 hero, s8 t1, s8 t2) {
-    s16 dx, dy;
-    s32 ux, uy, px_p, py_p;
+    s16 dx, dy, ux, uy, px_p, py_p;
     u8 lv = hunt_xp_get_level(UPG_SALVO);
     u8 dmg = (u8)(def->base_dmg + rpg_get_bonus_bullet_dmg() + (lv >> 1));
     if (lv == 0u) lv = 1u;
     dmg = (u8)(dmg * squad_get_damage_mult(pl->is_muddy));
     if (pl_mud_ambush_bonus() != 0u) dmg = (u8)(dmg + ((dmg + 1u) >> 1));
 
-    get_aim_unit_vec(pl, t1, &ux, &uy, &dx, &dy);
-    px_p = -uy; py_p = ux;
+    get_aim_unit_vec16(pl, t1, &ux, &uy, &dx, &dy);
+    px_p = (s16)(-uy); py_p = ux;
     g_burst_cycle++;
     if (t1 >= 0) player_notify_aim_vec(dx, dy);
     player_notify_shot((dx < 0) ? (s8)(-1) : (s8)1);
@@ -118,7 +139,6 @@ static void fire_base_commando_rifle(const player_t *pl, const hero_def_t *def, 
         spawn_bullet_ex((s16)(pl->px - (px_p >> 6)), (s16)(pl->py - (py_p >> 6)),
                         (s16)(ux * 15), (s16)(uy * 15), 21u, dmg, 1u, BKIND_TRACER_1, 0u);
     } else {
-        /* LV.3 = Triple, LV.4 = Eventail 5 balles, LV.5 = Eventail 5 balles + Tir arrière */
         spawn_bullet_ex(pl->px, pl->py, (s16)(ux * 15), (s16)(uy * 15), 21u, dmg, 2u, BKIND_TRACER_2, 0u);
         spawn_bullet_ex(pl->px, pl->py, (s16)(ux * 14 + px_p * 3), (s16)(uy * 14 + py_p * 3), 20u, dmg, 1u, BKIND_TRACER_1, 0u);
         spawn_bullet_ex(pl->px, pl->py, (s16)(ux * 14 - px_p * 3), (s16)(uy * 14 - py_p * 3), 20u, dmg, 1u, BKIND_TRACER_1, 0u);
@@ -136,37 +156,33 @@ static void fire_base_commando_rifle(const player_t *pl, const hero_def_t *def, 
         if (enemies_get_pos((u8)t2, &tx2, &ty2)) {
             s32 ux2, uy2;
             math_unit_vec_fp((s16)(tx2 - pl->px), (s16)(ty2 - pl->py), &ux2, &uy2);
-            spawn_bullet_ex(pl->px, pl->py, (s16)(ux2 * 15), (s16)(uy2 * 15), 20u, dmg, 1u, BKIND_TRACER_2, 0u);
+            spawn_bullet_ex(pl->px, pl->py, (s16)((s16)ux2 * 15), (s16)((s16)uy2 * 15), 20u, dmg, 1u, BKIND_TRACER_2, 0u);
         }
     }
 }
 
-/* Arme 3 (LV.1..5) : Salve de 3 à 5 Boules de Feu perforantes (40 -> 20 frames) */
 static void fire_fireball_fan(const player_t *pl, s8 t1, u8 lv) {
     static const s8 k_fan5[5] = { 0, -3, 3, -6, 6 };
-    s16 dx, dy;
-    s32 ux, uy, px_p, py_p;
+    s16 dx, dy, ux, uy, px_p, py_p;
     u8 k, count = (lv >= 5u) ? 5u : ((lv >= 3u) ? 4u : 3u);
     u8 dmg = (u8)(4u + lv), pierce = (u8)(2u + (lv >> 1));
 
-    get_aim_unit_vec(pl, t1, &ux, &uy, &dx, &dy);
-    px_p = -uy; py_p = ux;
+    get_aim_unit_vec16(pl, t1, &ux, &uy, &dx, &dy);
+    px_p = (s16)(-uy); py_p = ux;
     sound_play_sfx(SND_SFX_SHOT_HEAVY);
     for (k = 0u; k < count; k++) {
-        s32 sp = (s32)k_fan5[k];
+        s16 sp = (s16)k_fan5[k];
         spawn_bullet_ex(pl->px, pl->py, (s16)(ux * 11 + px_p * sp), (s16)(uy * 11 + py_p * sp),
                         24u, dmg, pierce, BKIND_FIREBALL_ORB, 0u);
     }
 }
 
-/* Arme 4 (LV.1..5) : Laser Plasma Cyan à Ricochets 11 px/frame (38 -> 18f, 2..6 rebonds !) */
 static void fire_ricochet_plasma(const player_t *pl, s8 t1, u8 lv) {
-    s16 dx, dy;
-    s32 ux, uy;
-    u8 bounces = (u8)(1u + lv); /* LV.1=2 rebonds .. LV.5=6 rebonds */
+    s16 dx, dy, ux, uy;
+    u8 bounces = (u8)(1u + lv);
     u8 dmg = (u8)(3u + lv);
 
-    get_aim_unit_vec(pl, t1, &ux, &uy, &dx, &dy);
+    get_aim_unit_vec16(pl, t1, &ux, &uy, &dx, &dy);
     if (ux == 0) ux = 96;
     if (uy == 0) uy = -96;
     spawn_bullet_ex(pl->px, pl->py, (s16)(ux * 11), (s16)(uy * 11),
@@ -175,11 +191,16 @@ static void fire_ricochet_plasma(const player_t *pl, s8 t1, u8 lv) {
 
 void weapons_init(void) {
     u8 i;
-    for (i = 0u; i < MAX_PLAYER_BULLETS; i++) player_bullets[i].active = 0u;
+    g_active_bullet_count = 0u;
+    g_free_bullet_top = 0u;
+    for (i = MAX_PLAYER_BULLETS; i > 0u; ) {
+        i--;
+        player_bullets[i].active = 0u;
+        free_bullet_ids[g_free_bullet_top++] = i;
+    }
     g_rifle_cd = 0u; g_fire_cd = 12u; g_plasma_cd = 18u;
     g_burst_cycle = 0u; g_sticky_lock_timer = 0u;
     g_locked_t1 = -1; g_locked_t2 = -1;
-    g_active_bullet_count = 0u;
     arsenal_fx_init();
 }
 
@@ -213,41 +234,54 @@ static u8 step_plasma_ricochet(bullet_t *b, s16 cam_x, s16 cam_y) {
 }
 
 static void update_bullets(const player_t *pl) {
-    u8 i, live = 0u;
-    for (i = 0u; i < MAX_PLAYER_BULLETS; i++) {
-        bullet_t *b = &player_bullets[i];
+    u8 k;
+    /* Parcours strictement compact O(N_balles_actives) sur active_bullet_ids[0..n-1] ! */
+    for (k = g_active_bullet_count; k > 0u; ) {
+        u8 slot;
+        bullet_t *b;
         s16 bx, by;
         u8 is_aoe, reveal, rad;
-        if (b->active == 0u) continue;
+
+        k--;
+        slot = active_bullet_ids[k];
+        b = &player_bullets[slot];
         if (b->ttl == 0u) {
             if (b->kind == BKIND_FIREBALL_ORB || b->kind == BKIND_GRENADE_ARC) {
                 detonate_fireball_aoe(b, FP_TO_PX(b->x_fp), FP_TO_PX(b->y_fp));
             }
-            b->active = 0u; continue;
+            kill_bullet_at(k, slot);
+            continue;
         }
         b->ttl--;
 
         if (b->kind == BKIND_PLASMA_BOUNCE) {
-            if (step_plasma_ricochet(b, pl->cam_x, pl->cam_y) == 0u) { b->active = 0u; continue; }
+            if (step_plasma_ricochet(b, pl->cam_x, pl->cam_y) == 0u) {
+                kill_bullet_at(k, slot);
+                continue;
+            }
             bx = FP_TO_PX(b->x_fp); by = FP_TO_PX(b->y_fp);
         } else {
-            b->x_fp += (s32)b->vx_fp; b->y_fp += (s32)b->vy_fp;
+            b->x_fp += (s32)b->vx_fp;
+            b->y_fp += (s32)b->vy_fp;
             bx = FP_TO_PX(b->x_fp); by = FP_TO_PX(b->y_fp);
             is_aoe = (u8)(b->kind == BKIND_FIREBALL_ORB || b->kind == BKIND_GRENADE_ARC);
             if (map_blocks_bullet_px(bx, by) != 0u) {
                 if (is_aoe != 0u) detonate_fireball_aoe(b, bx, by);
-                b->active = 0u; continue;
+                kill_bullet_at(k, slot);
+                continue;
             }
         }
 
         is_aoe = (u8)(b->kind == BKIND_FIREBALL_ORB || b->kind == BKIND_GRENADE_ARC);
         if (b->kind != BKIND_GRENADE_ARC) {
             if (hostages_damage_at(bx, by, b->dmg) != 0u && b->kind != BKIND_PLASMA_BOUNCE) {
-                b->active = 0u; continue;
+                kill_bullet_at(k, slot);
+                continue;
             }
             if (destructibles_hit_bullet(bx, by, b->dmg) != 0u && b->kind != BKIND_PLASMA_BOUNCE) {
                 if (is_aoe != 0u) detonate_fireball_aoe(b, bx, by);
-                b->active = 0u; continue;
+                kill_bullet_at(k, slot);
+                continue;
             }
         }
 
@@ -258,14 +292,13 @@ static void update_bullets(const player_t *pl) {
         if (enemies_hit_point_ex(bx, by, rad, b->dmg, reveal, (u8)(b->vx_fp < 0), &b->last_hit_enemy) != 0u) {
             if (b->pierce <= 1u) {
                 if (is_aoe != 0u) detonate_fireball_aoe(b, bx, by);
-                b->active = 0u; continue;
+                kill_bullet_at(k, slot);
+                continue;
             }
             b->pierce--;
             if (b->kind == BKIND_FIREBALL_ORB) detonate_fireball_aoe(b, bx, by);
         }
-        live++;
     }
-    g_active_bullet_count = live;
 }
 
 void weapons_update(void) {
@@ -275,7 +308,7 @@ void weapons_update(void) {
     const player_t *pl = player_get();
     const squad_state_t *sq = squad_get();
     const hero_def_t *def = squad_active_def();
-    u8 lv_salvo, lv_fire, lv_plasma, lv_radar;
+    u8 lv_salvo, lv_fire, lv_plasma;
     s16 eff_range;
 
     if (sq->alive_count == 0u || heli_extract_is_player_boarded() != 0u) return;
@@ -283,15 +316,14 @@ void weapons_update(void) {
     lv_salvo  = hunt_xp_get_level(UPG_SALVO);
     lv_fire   = hunt_xp_get_level(UPG_FIREBALL);
     lv_plasma = hunt_xp_get_level(UPG_PLASMA);
-    lv_radar  = hunt_xp_get_level(UPG_RADAR);
-    eff_range = (s16)(def->range_m + 32 + rpg_get_bonus_range() + (s16)lv_radar * 28);
+    eff_range = (s16)(def->range_m + 36 + rpg_get_bonus_range());
 
     if (g_sticky_lock_timer > 0u && g_locked_t1 >= 0 &&
         enemies_is_valid_auto_target((u8)g_locked_t1, pl->px, pl->py, eff_range) != 0u) {
         g_sticky_lock_timer--;
     } else {
         enemies_find_auto_targets(pl->px, pl->py, eff_range, &g_locked_t1, &g_locked_t2);
-        g_sticky_lock_timer = (g_locked_t1 >= 0) ? 12u : 0u;
+        g_sticky_lock_timer = (g_locked_t1 >= 0) ? 14u : 0u;
     }
 
     if (g_locked_t1 >= 0) {
@@ -306,7 +338,6 @@ void weapons_update(void) {
         u8 cd = k_rifle_cds[(lv_salvo <= 5u) ? lv_salvo : 5u];
         if (sq->active_idx == HERO_BLAIN && cd > 3u) cd = 3u;
         fire_base_commando_rifle(pl, def, sq->active_idx, g_locked_t1, g_locked_t2);
-        if ((g_burst_cycle & 1u) == 0u) player_add_heat(1u);
         g_rifle_cd = cd;
     }
 
@@ -341,23 +372,22 @@ void weapons_render(s16 cam_x, s16 cam_y) {
 }
 
 void weapons_render_fx(s16 cam_x, s16 cam_y) {
-    u8 i;
+    u8 k;
     s16 tx, ty;
     if (g_locked_t1 >= 0 && enemies_get_pos((u8)g_locked_t1, &tx, &ty)) {
         (void)video_draw_asset(CROM_ID_FX_RETICLE, (s16)(tx - cam_x - 8), (s16)(ty - cam_y - 18), 0u);
     }
-    for (i = 0u; i < MAX_PLAYER_BULLETS; i++) {
-        if (player_bullets[i].active != 0u) {
-            const bullet_t *b = &player_bullets[i];
-            s16 sx = (s16)(FP_TO_PX(b->x_fp) - cam_x - 8);
-            s16 sy = (s16)(FP_TO_PX(b->y_fp) - cam_y - 8);
-            if (b->kind == BKIND_GRENADE_ARC) {
-                u8 mid = (u8)(b->total_ttl >> 1);
-                u8 d = (b->ttl > mid) ? (u8)(b->ttl - mid) : (u8)(mid - b->ttl);
-                sy = (s16)(sy - (s16)(14u - ((u16)(d * d) >> 3)));
-            }
-            (void)video_draw_asset_ex(k_bullet_spr[b->kind], sx, sy, 0u, (u8)(b->vx_fp < 0));
+    for (k = 0u; k < g_active_bullet_count; k++) {
+        const bullet_t *b = &player_bullets[active_bullet_ids[k]];
+        s16 sx = (s16)(FP_TO_PX(b->x_fp) - cam_x - 8);
+        s16 sy = (s16)(FP_TO_PX(b->y_fp) - cam_y - 8);
+        if (sx <= -16 || sx >= SCREEN_W || sy <= -24 || sy >= SCREEN_H) continue;
+        if (b->kind == BKIND_GRENADE_ARC) {
+            u8 mid = (u8)(b->total_ttl >> 1);
+            u8 d = (b->ttl > mid) ? (u8)(b->ttl - mid) : (u8)(mid - b->ttl);
+            sy = (s16)(sy - (s16)(14u - ((u16)(d * d) >> 3)));
         }
+        (void)video_draw_asset_ex(k_bullet_spr[b->kind], sx, sy, 0u, (u8)(b->vx_fp < 0));
     }
     arsenal_fx_render_air(cam_x, cam_y);
 }

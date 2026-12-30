@@ -1,5 +1,5 @@
 /*
- * video.h — Pipeline LSPC2 Double-Buffer RAM -> Commit Atomique VBlank Ligne 0
+ * video.h — Pipeline LSPC2 @ 60 FPS : Slots Fixes Murs [1..64], Mares [65..80], Cache SCB1/SCB2
  * HUNTER PREDATOR — SNK Neo Geo CD / CDZ (4:3 Horizontal 320x224, 100% Français)
  */
 
@@ -11,10 +11,19 @@
 #define SCREEN_W                    320
 #define SCREEN_H                    224
 
-/* Partitionnement strict et étanche des slots LSPC2 : Monde [1..299], HUD [300..360] */
-#define NEO_WORLD_FIRST_SLOT        1u
+/* Partitionnement matériel LSPC2 : Murs Fixes [1..64], Mares 16x16 [65..80], Monde [81..299], HUD [300..360] */
+#define NEO_WALL_FIRST_SLOT         1u
+#define NEO_WALL_MAX_SLOT           64u
+#define NEO_WALL_BUCKETS            16u
+
+#define NEO_PUDDLE_FIRST_SLOT       65u
+#define NEO_PUDDLE_MAX_SLOT         80u
+
+#define NEO_FIXED_LAST_SLOT         80u
+
+#define NEO_WORLD_FIRST_SLOT        81u
 #define NEO_WORLD_MAX_SLOT          299u
-#define NEO_WORLD_CAPACITY          299u
+#define NEO_WORLD_CAPACITY          219u
 
 #define NEO_HUD_FIRST_SLOT          300u
 #define NEO_HUD_MAX_SLOT            360u
@@ -51,9 +60,13 @@ void video_set_bg_enabled(u8 enabled);
 void video_invalidate_bg_cache(void);
 void video_scroll_bg(s16 cam_x, s16 cam_y);
 
+void video_stage_fixed_wall(u16 base_slot_1_64, u16 asset_id, s16 sx, s16 sy);
+void video_stage_fixed_1x1(u16 slot_65_80, u16 asset_id, s16 sx, s16 sy);
+
 u8   video_draw_asset_ex(u16 asset_id, s16 sx, s16 sy, u8 pal_override, u8 hflip);
 u8   video_draw_asset(u16 asset_id, s16 sx, s16 sy, u8 pal_override);
 u8   video_draw_hud_asset(u16 asset_id, s16 sx, s16 sy, u8 pal_override, u8 hflip);
+void video_discard_hud_sprites(void);
 
 #define PAL_BELLEVUE_URL    80u
 #define PAL_LOGO_HUNTER     81u

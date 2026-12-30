@@ -130,7 +130,7 @@ u8 squad_try_overdrive(s16 px, s16 py) {
     if (g_squad.overdrive < OVERDRIVE_MAX || g_squad.alive_count == 0u) return 0u;
 
     g_squad.overdrive = 0u;
-    g_squad.thermal_flash_timer = 10u;
+    g_squad.thermal_flash_timer = 0u;
     g_squad.ovr_angle32 = 0u;
     squad_set_banner(4u, 65u);
     sound_play_sfx(SND_SFX_LOG_EXPLODE);
@@ -179,7 +179,7 @@ void squad_tick(u8 is_muddy, u8 was_muddy, s16 px, s16 py) {
         }
     }
 
-    if (g_squad.combo > 1u && enemies_get_slowmo() == 0u) {
+    if (g_squad.combo > 1u) {
         if (g_squad.combo_timer > 0u) g_squad.combo_timer--;
         else                          g_squad.combo = 1u;
     }

@@ -1,5 +1,5 @@
 /*
- * proc_map.h — Grandes Clairières Ouvertes 3072x2048 (192x128), Murs Palmiers Fixes, Arches & Pont
+ * proc_map.h — Grandes Clairières Ouvertes 3072x2048 (192x128), Murs Palmiers Fixes [1..64] & Collisions Inline O(1)
  * HUNTER PREDATOR — SNK Neo Geo CD / CDZ (4:3 Horizontal 320x224, 100% Français)
  */
 
@@ -19,16 +19,14 @@
 #define CAM_MAX_X           2752    /* 3072 - 320 */
 #define CAM_MAX_Y           1824    /* 2048 - 224 */
 
-/* 6 Grandes Clairières Ouvertes (768x640 px chacune) reliées par des arches larges (192 px) */
 #define ARENA_COUNT         6u
 
-/* Collision & terrain attributes (O(1) binary/attribute lookup in RAM) */
 #define TILE_GROUND         0u
-#define TILE_SOLID          1u      /* Murs de palmiers denses fixes : indestructibles & opaques */
-#define TILE_MUD            2u      /* Boue : camouflage thermique                               */
-#define TILE_WATER          3u      /* Eau  : lave la boue                                       */
-#define TILE_RAVINE         4u      /* Crevasse : bloque marche, balles traversent               */
-#define TILE_BRIDGE         5u      /* Pont verrouillé menant au Boss Elder au Nord              */
+#define TILE_SOLID          1u
+#define TILE_MUD            2u
+#define TILE_WATER          3u
+#define TILE_RAVINE         4u
+#define TILE_BRIDGE         5u
 
 #define MT_JUNGLE_0         0u
 #define MT_JUNGLE_1         1u
@@ -71,10 +69,32 @@ void proc_map_init_tables(void);
 void proc_map_generate(u16 seed_mix);
 const dungeon_info_t *proc_map_get_info(void);
 
-u8   map_get_attr_tile(s16 tx, s16 ty);
-u8   map_get_attr_px(s16 wx, s16 wy);
-u8   map_blocks_move_px(s16 wx, s16 wy);
-u8   map_blocks_bullet_px(s16 wx, s16 wy);
+static inline u8 map_get_attr_tile(s16 tx, s16 ty) {
+    u8 mt;
+    if ((u16)tx >= WORLD_MAP_COLS || (u16)ty >= WORLD_MAP_ROWS) return TILE_SOLID;
+    mt = g_world_map[(u16)ty][(u16)tx];
+    return (mt < MT_COUNT) ? g_metatile_attr[mt] : TILE_GROUND;
+}
+
+static inline u8 map_get_attr_px(s16 wx, s16 wy) {
+    if ((u16)wx >= (u16)WORLD_WIDTH_PX || (u16)wy >= (u16)WORLD_HEIGHT_PX) return TILE_SOLID;
+    return g_metatile_attr[g_world_map[(u16)wy >> 4][(u16)wx >> 4]];
+}
+
+static inline u8 map_blocks_move_px(s16 wx, s16 wy) {
+    u8 mt;
+    if ((u16)wx >= (u16)WORLD_WIDTH_PX || (u16)wy >= (u16)WORLD_HEIGHT_PX) return 1u;
+    mt = g_world_map[(u16)wy >> 4][(u16)wx >> 4];
+    return (u8)((u8)(mt - MT_CLIFF_TOP) <= (u8)(MT_RAV_ABYSS - MT_CLIFF_TOP));
+}
+
+static inline u8 map_blocks_bullet_px(s16 wx, s16 wy) {
+    u8 mt;
+    if ((u16)wx >= (u16)WORLD_WIDTH_PX || (u16)wy >= (u16)WORLD_HEIGHT_PX) return 1u;
+    mt = g_world_map[(u16)wy >> 4][(u16)wx >> 4];
+    return (u8)((u8)(mt - MT_CLIFF_TOP) <= (u8)(MT_CLIFF_MOS - MT_CLIFF_TOP));
+}
+
 u8   map_aabb_hits_solid(s16 left, s16 top, s16 right, s16 bottom);
 u8   map_sample_foot_terrain(s16 center_x, s16 foot_y);
 

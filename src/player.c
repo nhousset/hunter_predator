@@ -80,10 +80,10 @@ static const u16 k_hero_prof6[HERO_COUNT][6] = {
 static player_t g_player;
 
 u8 player_vec_to_octant(s16 dx, s16 dy) {
-    s32 ax = (dx < 0) ? -(s32)dx : (s32)dx;
-    s32 ay = (dy < 0) ? -(s32)dy : (s32)dy;
-    if ((ax << 8) < (ay * 106)) return (dy < 0) ? OCT_N : OCT_S;
-    if ((ay << 8) < (ax * 106)) return (dx >= 0) ? OCT_E : OCT_W;
+    s16 ax = (dx < 0) ? (s16)(-dx) : dx;
+    s16 ay = (dy < 0) ? (s16)(-dy) : dy;
+    if (((s32)ax << 8) < ((s32)ay * 106)) return (dy < 0) ? OCT_N : OCT_S;
+    if (((s32)ay << 8) < ((s32)ax * 106)) return (dx >= 0) ? OCT_E : OCT_W;
     if (dx >= 0) return (dy < 0) ? OCT_NE : OCT_SE;
     return (dy < 0) ? OCT_NW : OCT_SW;
 }
@@ -198,7 +198,6 @@ void player_update(const arcade_input_t *in) {
                 weapons_fire_angle32(g_player.px, g_player.py, 0u,  4u, 2u, 0u);
                 weapons_fire_angle32(g_player.px, g_player.py, 16u, 4u, 2u, 0u);
             }
-            if (g_player.in_cover == 0u) (void)enemies_try_perfect_dodge();
         }
     }
 
@@ -217,7 +216,9 @@ void player_update(const arcade_input_t *in) {
     step_vx = g_player.vx_fp + g_player.push_vx_fp;
     step_vy = g_player.vy_fp + g_player.push_vy_fp;
     physics_move_with_corner_slide(&g_player.x_fp, &g_player.y_fp, step_vx, step_vy);
-    physics_damp_pushback_24_8(&g_player.push_vx_fp, &g_player.push_vy_fp);
+    if ((g_player.push_vx_fp | g_player.push_vy_fp) != 0) {
+        physics_damp_pushback_24_8(&g_player.push_vx_fp, &g_player.push_vy_fp);
+    }
     g_player.px = FP_TO_PX(g_player.x_fp);
     g_player.py = FP_TO_PX(g_player.y_fp);
 
@@ -240,19 +241,7 @@ void player_update(const arcade_input_t *in) {
         }
     }
 
-    g_player.in_cover = (u8)((g_player.is_muddy != 0u) ||
-                             (g_player.under_palm != 0u && g_player.is_moving == 0u));
-    if (g_player.heat > 0u && g_player.in_cover == 0u) {
-        g_player.cool_tick++;
-        if (g_player.cool_tick >= 16u) { g_player.cool_tick = 0u; g_player.heat--; }
-    } else {
-        g_player.cool_tick = 0u;
-    }
-
-    if (rpg_get_bonus_range() > 0 || hunt_xp_get_level(UPG_RADAR) >= 2u) {
-        enemies_aoe_blast(g_player.px, g_player.py, 72, 0u, 90u);
-    }
-
+    g_player.in_cover = g_player.is_muddy;
     squad_tick(g_player.in_cover, was_muddy, g_player.px, g_player.py);
     camera_update(g_player.x_fp, g_player.y_fp, move_dx, move_dy);
     g_player.cam_x = camera_get()->px;

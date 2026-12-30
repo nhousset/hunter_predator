@@ -174,40 +174,39 @@ int main(void) {
                             gore_fx_update();
                         }
 
+                        /* Relit modal après weapons_update() pour masquer immédiatement le monde + HUD [300..360] ! */
+                        modal = (scr == SCR_GAMEPLAY) ? hunt_xp_is_modal_active() : 0u;
                         pl = player_get();
                         sq = squad_get();
                         camera_get_render_px(&rcam_x, &rcam_y);
 
                         if (modal == 0u) {
-                            video_set_thermal_flash(
-                                director_get_bg_pal_mode((u8)(sq->thermal_flash_timer > 0u)));
+                            video_set_thermal_flash(director_get_bg_pal_mode(0u));
                             video_scroll_bg(rcam_x, rcam_y);
 
-                            /* Couche 1 : Détails sol espacés 128 px & Mares de sang (SOUS les Plaques !) */
-                            proc_map_render_ground(rcam_x, rcam_y);
+                            /* Slots Fixes [1..64] : Murs de Palmiers | Slots Fixes [65..80] : 16 Mares 16x16 */
+                            proc_map_render_walls(rcam_x, rcam_y);
                             gore_fx_render_puddles(rcam_x, rcam_y);
+
+                            /* Slots Dynamiques [81..299] : Sol, Plaques, Ombres, Horde Vivante, Joueur & FX */
+                            proc_map_render_ground(rcam_x, rcam_y);
                             destructibles_render_ground(rcam_x, rcam_y);
                             heli_extract_render_ground(rcam_x, rcam_y);
 
-                            /* Couche 2 : Plaques Militaires 1x1, Ombres Ovales 1x1 & Bombes C4 1x1 */
                             weapons_render_ground(rcam_x, rcam_y);
                             weapons_render(rcam_x, rcam_y);
                             enemies_render_shadows(rcam_x, rcam_y);
                             player_render_shadow(rcam_x, rcam_y);
                             timed_bombs_render(rcam_x, rcam_y);
 
-                            /* Couche 3 : Cadavres 90f, Ennemis compacts 2x2, Villageois & Otages SOS */
                             destructibles_render(rcam_x, rcam_y);
                             hostages_render(rcam_x, rcam_y);
                             villagers_render(rcam_x, rcam_y);
                             enemies_render(rcam_x, rcam_y);
 
-                            /* Couche 4 : Boss Elder 3x3, Joueur 2x2 & Murs Palmiers Fixes Indestructibles */
                             director_render(rcam_x, rcam_y);
                             player_render(rcam_x, rcam_y);
-                            proc_map_render_walls(rcam_x, rcam_y);
 
-                            /* Couche 5 : Gerbes & Geysers de Sang, Projectiles, Explosions & Huey UH-1 */
                             gore_fx_render_bursts(rcam_x, rcam_y);
                             weapons_render_fx(rcam_x, rcam_y);
                             enemies_render_fx(rcam_x, rcam_y);
@@ -215,7 +214,7 @@ int main(void) {
                             timed_bombs_render_fx(rcam_x, rcam_y);
                             heli_extract_render(rcam_x, rcam_y);
 
-                            /* Couche 6 : HUD Tactique (Slots réservés >= 300) */
+                            /* Slots HUD [300..360] : Rack 6 Armes, Mini-Carte Radar & Flèches */
                             fix_hud_render_tactical_sprites(pl);
                             fix_hud_update_gameplay(pl, video_get_stats(), fps_display);
                         }

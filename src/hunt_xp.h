@@ -20,7 +20,7 @@
 #define UPG_ROLL            5u  /* Roulade Commando (+Invulnérabilité & Recharge)         */
 #define UPG_MUD_ARMOR       6u  /* Armure de Boue (+Durée Couvert & Embuscade +50%)       */
 #define UPG_MEDKIT          7u  /* Trousse Médicale (Soin/Réanimation & Régénération)     */
-#define UPG_RADAR           8u  /* Radar Thermique (+Portée Auto & Alerte Laser)          */
+#define UPG_TAG_MAGNET      8u  /* Aimant à Plaques (+40% Rayon de Collecte Passif)       */
 #define UPG_MINES           9u  /* Arme 5 : Couteaux Orbitaux (1..5 Lames Rotatives)      */
 #define UPG_KNIVES          UPG_MINES
 #define UPG_FIREBALL        10u /* Arme 3 : Salve Boules de Feu (3..5 Perforantes + Onde) */

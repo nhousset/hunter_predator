@@ -37,20 +37,30 @@ typedef struct {
 static destruct_prop_t g_props[MAX_DESTRUCT_PROPS];
 static expl_fx_t       g_expls[MAX_ACTIVE_EXPLOSIONS];
 static trap_slot_t     g_traps[MAX_TRAPS];
+static u16             g_prop_bits[32][3];
 static u8              g_hitstop_frames;
 static u8              g_shake_frames;
 
 static const u8  k_prop_hp[5]    = { 6u, 10u, 16u, 22u, 18u };
 static const s16 k_prop_half[5]  = { 14, 15,  22,  28,  26  };
 
+static void mark_prop_cells(s16 wx, s16 wy, s16 pad) {
+    s16 c0 = (s16)((wx - pad) >> 6), c1 = (s16)((wx + pad) >> 6);
+    s16 r0 = (s16)((wy - pad) >> 6), r1 = (s16)((wy + pad) >> 6), r, c;
+    for (r = r0; r <= r1; r++) {
+        if ((u16)r >= 32u) continue;
+        for (c = c0; c <= c1; c++) {
+            if ((u16)c < 48u) g_prop_bits[r][(u16)c >> 4] |= (u16)(1u << ((u16)c & 15u));
+        }
+    }
+}
+
 void destructibles_spawn_explosion(s16 wx, s16 wy) {
     u8 i;
     for (i = 0u; i < MAX_ACTIVE_EXPLOSIONS; i++) {
         if (g_expls[i].active == 0u) {
-            g_expls[i].wx = wx;
-            g_expls[i].wy = wy;
-            g_expls[i].tick = 0u;
-            g_expls[i].active = 1u;
+            g_expls[i].wx = wx; g_expls[i].wy = wy;
+            g_expls[i].tick = 0u; g_expls[i].active = 1u;
             return;
         }
     }
@@ -63,41 +73,28 @@ void traps_trigger_impact(u8 hitstop_f, u8 shake_f) {
 
 void destructibles_init(void) {
     const dungeon_info_t *di = proc_map_get_info();
-    static const s16 ar_offs[3][2] = {
-        { -292, -236 }, {  292, -236 }, {  284,  232 }
-    };
+    static const s16 ar_offs[3][2] = { { -292, -236 }, { 292, -236 }, { 284, 232 } };
     u8 a, k, idx = 0u, gold_cnt = 0u;
 
-    g_hitstop_frames = 0u;
-    g_shake_frames = 0u;
+    g_hitstop_frames = 0u; g_shake_frames = 0u;
+    for (k = 0u; k < 32u; k++) { g_prop_bits[k][0] = 0u; g_prop_bits[k][1] = 0u; g_prop_bits[k][2] = 0u; }
     for (k = 0u; k < MAX_ACTIVE_EXPLOSIONS; k++) g_expls[k].active = 0u;
     for (k = 0u; k < MAX_DESTRUCT_PROPS; k++) g_props[k].destroyed = 1u;
 
-    /* Quantité mesurée (15 structures, 3 par arène) uniquement en périphérie, centre 100 % dégagé */
     for (a = 0u; a < ARENA_COUNT; a++) {
         for (k = 0u; k < 3u && idx < MAX_DESTRUCT_PROPS; k++) {
             destruct_prop_t *p = &g_props[idx];
-            u8 kind = (k == 0u) ? PROP_CRATE :
-                      ((k == 1u) ? PROP_CHEST :
-                       ((a & 1u) != 0u ? PROP_JEEP : PROP_BAMBOO_HUT));
+            u8 kind = (k == 0u) ? PROP_CRATE : ((k == 1u) ? PROP_CHEST : ((a & 1u) != 0u ? PROP_JEEP : PROP_BAMBOO_HUT));
             p->wx = (s16)(di->arena_cx[a] + ar_offs[k][0]);
             p->wy = (s16)(di->arena_cy[a] + ar_offs[k][1]);
-            p->kind = kind;
-            p->hp = k_prop_hp[kind];
-            p->flash = 0u;
-            p->destroyed = 0u;
-            /* 6 Capsules Dorées réparties dans les structures périphériques */
-            if (gold_cnt < 6u && (k == 2u || (a == 4u && k == 1u))) {
-                p->has_gold = 1u;
-                gold_cnt++;
-            } else {
-                p->has_gold = 0u;
-            }
+            p->kind = kind; p->hp = k_prop_hp[kind]; p->flash = 0u; p->destroyed = 0u;
+            p->has_gold = (u8)(gold_cnt < 6u && (k == 2u || (a == 4u && k == 1u)));
+            if (p->has_gold != 0u) gold_cnt++;
+            mark_prop_cells(p->wx, p->wy, 32);
             idx++;
         }
     }
 
-    /* Pièges tactiques placés en retrait périphérique sans obstruer le centre des arènes */
     for (k = 0u; k < MAX_TRAPS; k++) {
         trap_slot_t *tr = &g_traps[k];
         s16 bx = (k < 4u) ? di->boss_x : ((k < 8u) ? di->arena_cx[1] : di->arena_cx[2]);
@@ -108,8 +105,8 @@ void destructibles_init(void) {
         tr->zone_y = (s16)(by + ((sub < 2u) ? -64 : 68));
         tr->trig_x = (tr->kind == TRAP_BARREL) ? tr->zone_x : (s16)(tr->zone_x - 32);
         tr->trig_y = (s16)(tr->zone_y + 12);
-        tr->cooldown = 0u;
-        tr->anim_timer = 0u;
+        tr->cooldown = 0u; tr->anim_timer = 0u;
+        if (tr->kind == TRAP_BARREL) mark_prop_cells(tr->zone_x, tr->zone_y, 16);
     }
 }
 
@@ -163,7 +160,9 @@ static void execute_trap(trap_slot_t *tr) {
 }
 
 u8 destructibles_hit_bullet(s16 bx, s16 by, u8 dmg) {
+    u16 bc = (u16)bx >> 6, br = (u16)by >> 6;
     u8 i;
+    if (br >= 32u || bc >= 48u || (g_prop_bits[br][bc >> 4] & (u16)(1u << (bc & 15u))) == 0u) return 0u;
     for (i = 0u; i < MAX_DESTRUCT_PROPS; i++) {
         destruct_prop_t *p = &g_props[i];
         s16 hw;
@@ -275,7 +274,9 @@ void destructibles_push_circle(s32 *io_fx_fp, s32 *io_fy_fp, s16 rad_px) {
     static const s16 k_seg_hw[5]  = { 4, 4,  9, 14, 14 };
     static const s16 k_foot_cy[5] = { 7, 7, 11, 11, 11 };
     static const s16 k_rad_p[5]   = { 5, 5,  6,  6,  6 };
+    u16 bc = (u16)(*io_fx_fp >> 14), br = (u16)(*io_fy_fp >> 14);
     u8 i;
+    if (br >= 32u || bc >= 48u || (g_prop_bits[br][bc >> 4] & (u16)(1u << (bc & 15u))) == 0u) return;
     for (i = 0u; i < MAX_DESTRUCT_PROPS; i++) {
         const destruct_prop_t *p = &g_props[i];
         s32 min_x, max_x, qx_fp, qy_fp;
@@ -294,8 +295,8 @@ void destructibles_push_circle(s32 *io_fx_fp, s32 *io_fy_fp, s16 rad_px) {
             s32 ux, uy;
             if (dx_q4 == 0 && dy_q4 == 0) dy_q4 = 1;
             math_unit_vec_fp(dx_q4, dy_q4, &ux, &uy);
-            *io_fx_fp = qx_fp + ux * (s32)r_sum;
-            *io_fy_fp = qy_fp + uy * (s32)r_sum;
+            *io_fx_fp = qx_fp + (s32)(s16)ux * (s32)r_sum;
+            *io_fy_fp = qy_fp + (s32)(s16)uy * (s32)r_sum;
         }
     }
 }

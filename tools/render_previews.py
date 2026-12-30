@@ -183,7 +183,6 @@ class Lspc2Canvas:
         self.puts(31, 1, 3, f"PLQ:{tags_str}", on_black=True)
         self.puts(28, 2, 4, "BONUS", on_black=True); self.puts(34, 2, 3, f"{n_act:02d}", on_black=True); self.puts(36, 2, 4, "/12", on_black=True)
 
-        self.puts(1, 26, 4, "THM", on_black=True); self.draw_bar(5, 26, 7, 3, 35)
         self.puts(25, 26, 3, "[A/B]ROULADE", on_black=True)
         self.puts(25, 27, 5, "[START] CARTE", on_black=True)
 
@@ -235,20 +234,25 @@ def build_pause_dungeon_map(cv: Lspc2Canvas) -> None:
 
 
 def render_crimson_gore_arena(hw: NeoCdHardwareBanks, out_dir: Path) -> Dict[str, Dict[str, int]]:
-    """60.0 FPS Open Glade (#58523A soil), Fixed Palm Walls & Arch, SOS Cage, ~40 32x32 Enemies & Crimson Gore."""
+    """60.0 FPS Fast Combat: Fixed Palm Walls [1..64], 16x16 Blood Puddles [65..80], Geysers, ZERO Corpses, ZERO Laser/THM."""
     c = Lspc2Canvas(hw, backdrop_ng=0x5553)
-    for dname, dx, dy in (("decal_dirt", 48, 86), ("decal_fern", 176, 82), ("decal_rock", 92, 168), ("decal_leaf", 222, 146)):
-        c.draw_asset(dname, dx, dy)
-    for pname, px, py in (("gore_pool_big", 66, 114), ("gore_pool_0", 118, 86), ("gore_pool_1", 198, 122),
-                          ("gore_pool_2", 142, 168), ("gore_pool_big", 232, 82), ("gore_pool_0", 78, 170), ("gore_alien_pl_0", 172, 92)):
+    c.draw_asset("pwall_c_tl", 0, 18); c.draw_asset("pwall_h_1", 40, 18); c.draw_asset("pwall_arch_l", 96, 6)
+    c.draw_asset("pwall_arch_r", 172, 6); c.draw_asset("pwall_h_0", 214, 18); c.draw_asset("pwall_c_tr", 274, 18)
+    for wy, wv in ((66, 0), (130, 1)):
+        c.draw_asset(f"pwall_v_{wv}", -22, wy); c.draw_asset(f"pwall_v_{1 - wv}", 294, wy, hflip=True)
+
+    for pname, px, py in (("gore_pool_big", 74, 110), ("gore_pool_0", 122, 88), ("gore_pool_1", 202, 120),
+                          ("gore_pool_2", 146, 168), ("gore_pool_big", 240, 88), ("gore_pool_0", 84, 170),
+                          ("gore_alien_pl_0", 176, 94), ("gore_pool_1", 108, 134), ("gore_alien_pl_1", 156, 152)):
         c.draw_asset(pname, px, py)
 
-    for tname, tx, ty in (("dogtag_silver_0", 82, 116), ("dogtag_gold", 126, 90), ("dogtag_silver_1", 204, 126),
-                          ("dogtag_magnet", 138, 132), ("dogtag_silver_0", 242, 86), ("dogtag_silver_1", 90, 172)):
+    for dname, dx, dy in (("decal_dirt", 48, 86), ("decal_fern", 176, 82), ("decal_rock", 92, 168), ("decal_leaf", 222, 146)):
+        c.draw_asset(dname, dx, dy)
+    for tname, tx, ty in (("dogtag_silver_0", 76, 108), ("dogtag_gold", 178, 92), ("dogtag_silver_1", 204, 118),
+                          ("dogtag_magnet", 138, 132), ("dogtag_silver_0", 242, 86), ("dogtag_silver_1", 86, 168)):
         c.draw_asset(tname, tx, ty)
     c.draw_asset("wpn_mortar_ret", 226, 126)
 
-    corpses = (("viet_sniper_0", 68, 102, False), ("guerrilla_hit", 116, 74, True), ("viet_sniper_0", 196, 110, True), ("pred_nuke_kneel", 170, 78, True))
     horde = [
         ("d8_nonla_s_1", 30, 52, False), ("viet_reg_0", 62, 54, False), ("d8_pred_s_2", 88, 48, False), ("d8_nonla_s_2", 114, 42, False),
         ("d8_nonla_se_1", 168, 50, True), ("viet_reg_1", 204, 52, True), ("d8_nonla_se_2", 258, 54, True), ("d8_nonla_e_1", 26, 78, False),
@@ -264,19 +268,13 @@ def render_crimson_gore_arena(hw: NeoCdHardwareBanks, out_dir: Path) -> Dict[str
         c.draw_asset("fx_shadow_oval", ex + 8, ey + 22)
     c.draw_asset("fx_shadow_oval", 140, 132); c.draw_asset("c4_loot_pack", 108, 146); c.draw_asset("c4_armed_4", 98, 98)
 
-    for cname, cx, cy, hf in corpses:
-        c.draw_asset(cname, cx, cy, hflip=hf)
     c.draw_asset("prop_crate_0", 26, 58); c.draw_asset("hostage_tied_0", 136, 62); c.draw_asset("cage_intact", 136, 62); c.draw_asset("sos_beacon_0", 144, 47)
     for ename, ex, ey, hf in horde:
         c.draw_asset(ename, ex, ey, hflip=hf)
 
     c.draw_asset("d8_dutch_e_3", 132, 110)
-    c.draw_asset("pwall_c_tl", 0, 18); c.draw_asset("pwall_h_1", 40, 18); c.draw_asset("pwall_arch_l", 96, 6)
-    c.draw_asset("pwall_arch_r", 172, 6); c.draw_asset("pwall_h_0", 214, 18); c.draw_asset("pwall_c_tr", 274, 18)
-    for wy, wv in ((66, 0), (130, 1)):
-        c.draw_asset(f"pwall_v_{wv}", -22, wy); c.draw_asset(f"pwall_v_{1 - wv}", 294, wy, hflip=True)
 
-    c.draw_asset("gore_geyser_1", 68, 86); c.draw_asset("gore_geyser_2", 196, 94); c.draw_asset("gore_geyser_3", 236, 66)
+    c.draw_asset("gore_geyser_1", 66, 86); c.draw_asset("gore_geyser_2", 194, 94); c.draw_asset("gore_geyser_3", 232, 64)
     c.draw_asset("gore_spray_1", 86, 96); c.draw_asset("gore_spray_2", 218, 108, hflip=True); c.draw_asset("gore_alien_sp_1", 174, 82, hflip=True)
     c.draw_asset("wpn_slash_l", 92, 108); c.draw_asset("wpn_slash_r", 156, 110); c.draw_asset("orb_knife_0", 148, 94); c.draw_asset("orb_knife_1", 120, 138)
     c.draw_asset("fx_tracer_2", 176, 118); c.draw_asset("wpn_fireball_orb", 194, 84); c.draw_asset("wpn_plasma_bolt", 108, 82)
@@ -287,9 +285,16 @@ def render_crimson_gore_arena(hw: NeoCdHardwareBanks, out_dir: Path) -> Dict[str
     c.draw_clean_hud("dutch_port", "06:18", 4, 82, 3, 5, "0542800", "0148", [4, 5, 3, 4, 3, 2], fps_val=60)
     c.puts(14, 3, 3, "  BOMBE C4 AMORCÉE !  ")
 
-    st_main = c.save(out_dir / "preview_60fps_crimson_gore_arena.png", "CrimsonGoreArena60FPS")
-    (out_dir / "preview_survivor_horde_bombs.png").write_bytes((out_dir / "preview_60fps_crimson_gore_arena.png").read_bytes())
-    return {"preview_60fps_crimson_gore_arena.png": st_main, "preview_survivor_horde_bombs.png": st_main}
+    out_fast = out_dir / "preview_fast_no_corpses_no_laser.png"
+    st_main = c.save(out_fast, "FastNoCorpsesNoLaser60FPS")
+    raw_png = out_fast.read_bytes()
+    (out_dir / "preview_60fps_crimson_gore_arena.png").write_bytes(raw_png)
+    (out_dir / "preview_survivor_horde_bombs.png").write_bytes(raw_png)
+    return {
+        "preview_fast_no_corpses_no_laser.png": st_main,
+        "preview_60fps_crimson_gore_arena.png": st_main,
+        "preview_survivor_horde_bombs.png": st_main,
+    }
 
 
 def render_all_previews(hw: NeoCdHardwareBanks, out_dir: Path) -> Dict[str, Dict[str, int]]:

@@ -1,5 +1,5 @@
 /*
- * enemies.h — Hordes Compactes 32x32 (40..55 Actifs), Grille Spatiale 64x64 O(1) & Cadavres 90f
+ * enemies.h — Hordes Compactes 32x32 @ 60 FPS (Pool Compact Actif, Zéro Cadavre, Zéro Laser)
  * HUNTER PREDATOR — SNK Neo Geo CD / CDZ (4:3 Horizontal 320x224, 100% Français)
  */
 
@@ -9,7 +9,7 @@
 #include "neogeo_hw.h"
 
 #define MAX_ENEMIES             56u
-#define MAX_ENEMY_BULLETS       24u
+#define MAX_ENEMY_BULLETS       20u
 
 #define ENEMY_GUERRILLA         0u
 #define ENEMY_HOUND             1u
@@ -17,14 +17,8 @@
 
 #define STATE_CHASE             0u
 #define STATE_WANDER            1u
-#define STATE_LASER_LOCK        2u
-#define ENEMY_DYING_BLEED       3u
 
-#define ENEMY_BLEED_FRAMES      90u
-#define PRED_LASER_LOCK_FRAMES  72u
-#define PRED_PERFECT_WINDOW_F   18u
 #define PRED_DECLOAK_FRAMES     300u
-#define PERFECT_SLOWMO_FRAMES   30u
 
 void enemies_init(s16 start_px, s16 start_py);
 void enemies_update(void);
@@ -50,10 +44,7 @@ u8   enemies_any_near(s16 cx, s16 cy, s16 radius_m);
 
 void enemies_repel_radius(s16 cx, s16 cy, s16 radius_m, u8 stun_frames);
 void enemies_reveal_all_onscreen(u16 decloak_frames, u8 stun_frames);
-u8   enemies_try_perfect_dodge(void);
 
-u8   enemies_is_laser_locking(u8 *out_urgent);
-u8   enemies_get_slowmo(void);
 u8   enemies_get_active_count(void);
 
 #endif /* HUNTER_ENEMIES_H */

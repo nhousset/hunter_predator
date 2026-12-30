@@ -1,5 +1,5 @@
 /*
- * fix_hud.c — HUD Tactique Propre (Y=2..29, Zéro S1P0G0F0M0, Icônes d'Armes Visuelles & Mini-Carte Opaque)
+ * fix_hud.c — HUD Tactique @ 60 FPS (Cache Différentiel Zéro-Réécriture, Zéro Laser, Zéro THM)
  * HUNTER PREDATOR — SNK Neo Geo CD / CDZ (4:3 Horizontal 320x224, 100% Français)
  */
 
@@ -17,18 +17,21 @@
 #include "crom_assets.h"
 
 #define FIX_ENTRY(pal, tile) ((u16)((((u16)(pal) & 0x0Fu) << 12) | ((u16)(tile) & 0x0FFFu)))
-
-#define FIX_DIRTY_MAX       128u
+#define FIX_DIRTY_MAX        128u
 
 static u16 g_fix_shadow[FIX_ROWS][FIX_COLS];
 static u16 g_dirty_addr[FIX_DIRTY_MAX];
 static u16 g_dirty_val[FIX_DIRTY_MAX];
 static u16 g_dirty_count;
-static u8  g_full_sync_pending;
-static u8  g_full_clear_pending;
-static u8  g_hud_blink;
-static u8  g_boss_row_drawn;
-static u8  g_show_perf;
+static u8  g_full_sync_pending, g_full_clear_pending, g_hud_blink, g_boss_row_drawn, g_show_perf;
+
+/* Cache différentiel des valeurs HUD : ZÉRO écriture FIX si la valeur est inchangée ! */
+static u8  g_c_hero, g_c_hp, g_c_resc, g_c_req, g_c_min, g_c_sec, g_c_tpal, g_c_loop;
+static u8  g_c_gauge, g_c_skulls, g_c_fps, g_c_upgs, g_c_perf, g_c_rack[6];
+static u16 g_c_pk, g_c_tags, g_c_alert_sig, g_c_spr;
+static u32 g_c_score;
+static s16 g_edge_wx[3], g_edge_wy[3];
+static u8  g_edge_valid[3];
 
 static const u16 g_pow10_u16[5] = { 10000u, 1000u, 100u, 10u, 1u };
 static const u32 g_pow10_u32[7] = { 1000000u, 100000u, 10000u, 1000u, 100u, 10u, 1u };
@@ -60,9 +63,8 @@ static u8 decode_utf8_glyph(const char **io_str) {
 void fix_hud_clear(void) {
     u8 r, c;
     u16 blank = FIX_ENTRY(0u, HUD_GLYPH_EMPTY);
-    for (r = 0u; r < FIX_ROWS; r++) {
+    for (r = 0u; r < FIX_ROWS; r++)
         for (c = 0u; c < FIX_COLS; c++) g_fix_shadow[r][c] = blank;
-    }
     g_dirty_count = 0u;
     g_full_sync_pending = 1u;
 }
@@ -88,9 +90,7 @@ void fix_hud_put_tile(u8 tx, u8 ty, u8 pal, u8 tile) {
                 g_dirty_addr[g_dirty_count] = FIX_VRAM_ADDR(tx, ty);
                 g_dirty_val[g_dirty_count]  = val;
                 g_dirty_count++;
-            } else {
-                g_full_sync_pending = 1u;
-            }
+            } else g_full_sync_pending = 1u;
         }
     }
 }
@@ -110,17 +110,14 @@ static void hud_puts_on_black(u8 tx, u8 ty, u8 pal, const char *str) {
 }
 
 void fix_hud_puts_centered(u8 ty, u8 pal, const char *str) {
-    u8 len = 0u;
-    const char *p = str;
+    u8 len = 0u; const char *p = str;
     if (str == (const char *)0 || ty >= FIX_ROWS) return;
     while (*p != '\0' && len < FIX_COLS) { (void)decode_utf8_glyph(&p); len++; }
     fix_hud_puts((u8)((FIX_COLS - len) >> 1), ty, pal, str);
 }
 
 void fix_hud_put_u16(u8 tx, u8 ty, u8 pal, u16 value, u8 digits) {
-    u8 i, start_idx;
-    if (digits == 0u || digits > 5u) digits = 5u;
-    start_idx = (u8)(5u - digits);
+    u8 i, start_idx = (digits == 0u || digits > 5u) ? 0u : (u8)(5u - digits);
     for (i = start_idx; i < 5u; i++) {
         u16 step = g_pow10_u16[i]; u8 d = (u8)'0';
         while (value >= step) { value = (u16)(value - step); d++; }
@@ -164,7 +161,7 @@ void fix_hud_draw_box(u8 tx, u8 ty, u8 w, u8 h, u8 pal) {
 void fix_hud_draw_bar(u8 tx, u8 ty, u8 width_tiles, u8 pal, u8 pct_0_100) {
     u16 quarters; u8 i;
     if (pct_0_100 > 100u) pct_0_100 = 100u;
-    quarters = (u16)(((u32)pct_0_100 * (u32)(width_tiles << 2) * 205u) >> 11);
+    quarters = (u16)(((u16)(pct_0_100 * (width_tiles << 2)) * 205u) >> 11);
     for (i = 0u; i < width_tiles; i++) {
         u8 tile = (quarters >= 4u) ? HUD_GLYPH_BAR_100 : (u8)(HUD_GLYPH_BAR_0 + (u8)quarters);
         quarters = (quarters >= 4u) ? (u16)(quarters - 4u) : 0u;
@@ -173,59 +170,84 @@ void fix_hud_draw_bar(u8 tx, u8 ty, u8 width_tiles, u8 pal, u8 pct_0_100) {
 }
 
 void fix_hud_init_gameplay(void) {
+    u8 i;
     g_boss_row_drawn = 0u;
+    g_c_hero = 0xFFu; g_c_hp = 0xFFu; g_c_resc = 0xFFu; g_c_req = 0xFFu;
+    g_c_min = 0xFFu;  g_c_sec = 0xFFu; g_c_tpal = 0xFFu; g_c_loop = 0xFFu;
+    g_c_gauge = 0xFFu; g_c_skulls = 0xFFu; g_c_fps = 0xFFu; g_c_upgs = 0xFFu;
+    g_c_perf = 0xFFu; g_c_pk = 0xFFFFu; g_c_tags = 0xFFFFu; g_c_alert_sig = 0xFFFFu;
+    g_c_spr = 0xFFFFu; g_c_score = 0xFFFFFFFFu;
+    for (i = 0u; i < 6u; i++) g_c_rack[i] = 0xFFu;
+    for (i = 0u; i < 3u; i++) g_edge_valid[i] = 0u;
+
     fix_hud_clear();
-    /* Bandeaux opaques noirs (Y=2..4 haut -> ty=0..2 avec tx=0..4 ouvert pour Portrait 32x32 ; Y=28..29 -> ty=26..27) */
     fix_hud_fill_rect(5u, 0u, (u8)(FIX_COLS - 5u), 3u, HUD_PAL_WHITE, HUD_GLYPH_BLACK_BG);
     fix_hud_fill_rect(0u, 26u, FIX_COLS, 2u, HUD_PAL_WHITE, HUD_GLYPH_BLACK_BG);
     hud_puts_on_black(5u, 1u, HUD_PAL_STEEL, "PV");
+    hud_puts_on_black(5u, 2u, HUD_PAL_CYAN, "OTAGES ");
+    fix_hud_put_tile(13u, 2u, HUD_PAL_WHITE, (u8)'/');
     hud_puts_on_black(16u, 1u, HUD_PAL_GOLD, "PAL");
+    hud_puts_on_black(18u, 0u, HUD_PAL_GOLD, "B");
     hud_puts_on_black(21u, 0u, HUD_PAL_STEEL, "SCR");
     fix_hud_put_tile(27u, 1u, HUD_PAL_RED, HUD_GLYPH_SKULL);
     hud_puts_on_black(31u, 1u, HUD_PAL_GOLD, "PLQ:");
     hud_puts_on_black(28u, 2u, HUD_PAL_STEEL, "BONUS");
-    hud_puts_on_black(1u, 26u, HUD_PAL_STEEL, "THM");
+    hud_puts_on_black(36u, 2u, HUD_PAL_STEEL, "/12");
     hud_puts_on_black(25u, 26u, HUD_PAL_GOLD, "[A/B]ROULADE");
+    hud_puts_on_black(25u, 27u, HUD_PAL_DIM, "[START] CARTE");
 }
 
-static void render_center_alert(const player_t *pl, const squad_state_t *sq,
-                                const director_state_t *dir, u8 locking, u8 urgent) {
+static void render_center_alert_cached(const player_t *pl, const squad_state_t *sq, const director_state_t *dir) {
     static const char *const k_banners[13] = {
-        "  TIR AUTO EN CHASSE  ", " RELAIS D'ESCOUADE !  ", "  ESQUIVE PARFAITE !  ",
-        "  CONTRE-TIR +1000 !  ", "  BOMBE C4 AMORCÉE !  ", "  ZONE SÉCURISÉE !    ",
+        "  TIR AUTO EN CHASSE  ", " RELAIS D'ESCOUADE !  ", "  ROULADE COMMANDO !  ",
+        "  TIR PERFORANT !!    ", "  BOMBE C4 AMORCÉE !  ", "  ZONE SÉCURISÉE !    ",
         " CAPSULE SOIN +3 PV ! ", " PISTE PRÉDATEUR !!   ", " PIÈGE MORTEL +2500 ! ",
         " REJOINS L'HÉLICO !!  ", "  ELDER PRÉDATEUR !!  ", " ELDER ENRAGÉ: PIÈGE! ",
         "  CAPSULE DORÉE !!    "
     };
+    u16 sig = 0u;
+    u8 blink4 = (u8)((g_hud_blink >> 2) & 1u);
 
     if (hostages_get_open_banner_timer() > 0u) {
-        fix_hud_puts(14u, 3u, ((g_hud_blink & 4u) != 0u) ? HUD_PAL_GREEN : HUD_PAL_GOLD, " PONT OUVERT -> BOSS !");
+        sig = (u16)(0x0100u | blink4);
+        if (sig != g_c_alert_sig) {
+            g_c_alert_sig = sig;
+            fix_hud_puts(14u, 3u, (blink4 != 0u) ? HUD_PAL_GREEN : HUD_PAL_GOLD, " PONT OUVERT -> BOSS !");
+        }
     } else if (dir->phase == DIR_PHASE_CHOPPER) {
         u8 hst = heli_extract_get_state();
-        const char *msg = (hst == HELI_CLIMB_AWAY) ? " EXTRACTION EN COURS! " :
-                          ((hst == HELI_HOVER_LADDER) ? " SAISIS L'ÉCHELLE !!  " : " HÉLICO EN APPROCHE ! ");
-        fix_hud_puts(14u, 3u, ((g_hud_blink & 4u) != 0u) ? HUD_PAL_GREEN : HUD_PAL_GOLD, msg);
+        sig = (u16)(0x0200u | ((u16)hst << 1) | blink4);
+        if (sig != g_c_alert_sig) {
+            g_c_alert_sig = sig;
+            fix_hud_puts(14u, 3u, (blink4 != 0u) ? HUD_PAL_GREEN : HUD_PAL_GOLD,
+                         (hst == HELI_CLIMB_AWAY) ? " EXTRACTION EN COURS! " :
+                         ((hst == HELI_HOVER_LADDER) ? " SAISIS L'ÉCHELLE !!  " : " HÉLICO EN APPROCHE ! "));
+        }
     } else if (hostages_is_bridge_locked() != 0u &&
                pl->px >= (s16)(proc_map_get_info()->bridge_x - 140) &&
                pl->py >= (s16)(proc_map_get_info()->bridge_y - 90) &&
                pl->py <= (s16)(proc_map_get_info()->bridge_y + 90)) {
-        fix_hud_puts(14u, 3u, HUD_PAL_RED, "   OTAGES ");
-        fix_hud_put_tile(24u, 3u, HUD_PAL_CYAN, (u8)((u8)'0' + hostages_get_rescued()));
-        fix_hud_put_tile(25u, 3u, HUD_PAL_WHITE, (u8)'/');
-        fix_hud_put_tile(26u, 3u, HUD_PAL_GOLD, (u8)((u8)'0' + hostages_get_required()));
-        fix_hud_puts(27u, 3u, HUD_PAL_RED, " !       ");
-    } else if (locking != 0u) {
-        u8 lpal = ((g_hud_blink & (urgent != 0u ? 2u : 4u)) != 0u) ? HUD_PAL_RED : HUD_PAL_GOLD;
-        fix_hud_puts(14u, 3u, lpal, (urgent != 0u) ? " ESQUIVE [A/B] VITE ! " : " VISÉE LASER ENNEMIE! ");
+        u8 r = hostages_get_rescued();
+        sig = (u16)(0x0300u | r);
+        if (sig != g_c_alert_sig) {
+            g_c_alert_sig = sig;
+            fix_hud_puts(14u, 3u, HUD_PAL_RED, "   OTAGES ");
+            fix_hud_put_tile(24u, 3u, HUD_PAL_CYAN, (u8)((u8)'0' + r));
+            fix_hud_put_tile(25u, 3u, HUD_PAL_WHITE, (u8)'/');
+            fix_hud_put_tile(26u, 3u, HUD_PAL_GOLD, (u8)((u8)'0' + hostages_get_required()));
+            fix_hud_puts(27u, 3u, HUD_PAL_RED, " !       ");
+        }
     } else if (pl->is_muddy != 0u) {
-        fix_hud_puts(14u, 3u, HUD_PAL_GREEN, "     COUVERT BOUE     ");
+        if (g_c_alert_sig != 0x0400u) { g_c_alert_sig = 0x0400u; fix_hud_puts(14u, 3u, HUD_PAL_GREEN, "     COUVERT BOUE     "); }
     } else if (pl->ambush_boost_timer > 0u) {
-        fix_hud_puts(14u, 3u, HUD_PAL_GOLD, " TIR D'EMBUSCADE +50% ");
+        if (g_c_alert_sig != 0x0500u) { g_c_alert_sig = 0x0500u; fix_hud_puts(14u, 3u, HUD_PAL_GOLD, " TIR D'EMBUSCADE +50% "); }
     } else if (sq->banner_timer > 0u && sq->banner_kind <= 12u) {
-        fix_hud_puts(14u, 3u, HUD_PAL_GOLD, k_banners[sq->banner_kind]);
-    } else if (traps_is_prompt_nearby(pl->px, pl->py) != 0u) {
-        fix_hud_puts(14u, 3u, HUD_PAL_GREEN, " [A/B] ACTIVER PIÈGE! ");
-    } else {
+        sig = (u16)(0x0600u | sq->banner_kind);
+        if (sig != g_c_alert_sig) { g_c_alert_sig = sig; fix_hud_puts(14u, 3u, HUD_PAL_GOLD, k_banners[sq->banner_kind]); }
+    } else if ((g_hud_blink & 3u) == 0u && traps_is_prompt_nearby(pl->px, pl->py) != 0u) {
+        if (g_c_alert_sig != 0x0700u) { g_c_alert_sig = 0x0700u; fix_hud_puts(14u, 3u, HUD_PAL_GREEN, " [A/B] ACTIVER PIÈGE! "); }
+    } else if (g_c_alert_sig != 0u && (g_c_alert_sig != 0x0700u || (g_hud_blink & 3u) == 0u)) {
+        g_c_alert_sig = 0u;
         fix_hud_puts(14u, 3u, HUD_PAL_WHITE, "                      ");
     }
 }
@@ -236,63 +258,56 @@ void fix_hud_update_gameplay(const player_t *pl, const video_stats_t *st, u8 fps
     const director_state_t *dir = director_get();
     const hunt_state_t *ht = hunt_xp_get();
     const run_meta_t *rm = rpg_get_run();
-    u8 i, urgent = 0u;
-    u8 locking = enemies_is_laser_locking(&urgent);
-    u8 cur_hp = sq->hp[sq->active_idx];
-    u8 hp_pct = (cur_hp >= def->max_hp) ? 100u :
-                (u8)(((u32)cur_hp * (u32)g_rcp100_hp[def->max_hp & 15u]) >> 8);
+    u8 i, cur_hp = sq->hp[sq->active_idx], resc = hostages_get_rescued(), req = hostages_get_required();
     u8 tpal = (dir->phase == DIR_PHASE_CHOPPER)
               ? (((g_hud_blink & 4u) != 0u) ? HUD_PAL_RED : HUD_PAL_GOLD)
               : ((dir->rem_min == 0u) ? HUD_PAL_RED : HUD_PAL_WHITE);
-    u8 fpal = (fps >= 58u) ? HUD_PAL_GREEN : ((fps >= 45u) ? HUD_PAL_GOLD : HUD_PAL_RED);
+    u8 gauge = hunt_xp_get_gauge_pct();
     u16 pk = (ht->predator_kills > 99u) ? 99u : ht->predator_kills;
 
     g_hud_blink++;
-
-    /* 1. Haut-Gauche : Nom Héros + PV + OTAGES + Niveaux FIX (1..5) sous le Rack de 6 Armes */
-    hud_puts_on_black(5u, 0u, HUD_PAL_GREEN, def->name);
-    fix_hud_draw_bar(7u, 1u, 5u, (cur_hp <= 3u) ? HUD_PAL_RED : HUD_PAL_GREEN, hp_pct);
-    fix_hud_put_u16(12u, 1u, (cur_hp <= 3u) ? HUD_PAL_RED : HUD_PAL_WHITE, (u16)((u16)cur_hp * 10u), 3u);
-    hud_puts_on_black(5u, 2u, HUD_PAL_CYAN, "OTAGES ");
-    fix_hud_put_tile(12u, 2u, HUD_PAL_CYAN, (u8)((u8)'0' + hostages_get_rescued()));
-    fix_hud_put_tile(13u, 2u, HUD_PAL_WHITE, (u8)'/');
-    fix_hud_put_tile(14u, 2u, HUD_PAL_GOLD, (u8)((u8)'0' + hostages_get_required()));
-
+    if (sq->active_idx != g_c_hero) { g_c_hero = sq->active_idx; hud_puts_on_black(5u, 0u, HUD_PAL_GREEN, def->name); }
+    if (cur_hp != g_c_hp) {
+        u8 hp_pct = (cur_hp >= def->max_hp) ? 100u : (u8)(((u16)cur_hp * g_rcp100_hp[def->max_hp & 15u]) >> 8);
+        g_c_hp = cur_hp;
+        fix_hud_draw_bar(7u, 1u, 5u, (cur_hp <= 3u) ? HUD_PAL_RED : HUD_PAL_GREEN, hp_pct);
+        fix_hud_put_u16(12u, 1u, (cur_hp <= 3u) ? HUD_PAL_RED : HUD_PAL_WHITE, (u16)((u16)cur_hp * 10u), 3u);
+    }
+    if (resc != g_c_resc || req != g_c_req) {
+        g_c_resc = resc; g_c_req = req;
+        fix_hud_put_tile(12u, 2u, HUD_PAL_CYAN, (u8)((u8)'0' + resc));
+        fix_hud_put_tile(14u, 2u, HUD_PAL_GOLD, (u8)((u8)'0' + req));
+    }
     for (i = 0u; i < 6u; i++) {
         u8 lv = weapons_get_rack_level(i);
-        u8 tx = (u8)(1u + (i << 1));
-        if (lv > 0u) {
-            fix_hud_put_tile(tx, 5u, (lv >= 5u) ? HUD_PAL_GREEN : HUD_PAL_GOLD, (u8)((u8)'0' + lv));
-        } else {
-            fix_hud_put_tile(tx, 5u, HUD_PAL_DIM, (u8)'-');
+        if (lv != g_c_rack[i]) {
+            u8 tx = (u8)(1u + (i << 1)); g_c_rack[i] = lv;
+            fix_hud_put_tile(tx, 5u, (lv > 0u) ? ((lv >= 5u) ? HUD_PAL_GREEN : HUD_PAL_GOLD) : HUD_PAL_DIM,
+                             (lv > 0u) ? (u8)((u8)'0' + lv) : (u8)'-');
         }
     }
-
-    /* 2. Haut-Centre : Chrono MM:SS + Boucle, Jauge Palier Predator & 1..5 Crânes Menace */
-    fix_hud_put_u16(12u, 0u, tpal, dir->rem_min, 2u);
-    fix_hud_put_tile(14u, 0u, tpal, (u8)':');
-    fix_hud_put_u16(15u, 0u, tpal, dir->rem_sec, 2u);
-    hud_puts_on_black(18u, 0u, HUD_PAL_GOLD, "B");
-    fix_hud_put_u16(19u, 0u, HUD_PAL_GOLD, rm->current_loop, 1u);
-
-    fix_hud_draw_bar(19u, 1u, 7u, HUD_PAL_GOLD, hunt_xp_get_gauge_pct());
-    for (i = 0u; i < 5u; i++) {
-        u8 active_sk = (u8)(i < ht->threat_skulls);
-        fix_hud_put_tile((u8)(19u + i), 2u, active_sk ? HUD_PAL_RED : HUD_PAL_DIM, HUD_GLYPH_SKULL);
+    if (dir->rem_min != g_c_min || dir->rem_sec != g_c_sec || tpal != g_c_tpal) {
+        g_c_min = dir->rem_min; g_c_sec = dir->rem_sec; g_c_tpal = tpal;
+        fix_hud_put_u16(12u, 0u, tpal, dir->rem_min, 2u);
+        fix_hud_put_tile(14u, 0u, tpal, (u8)':');
+        fix_hud_put_u16(15u, 0u, tpal, dir->rem_sec, 2u);
     }
+    if (rm->current_loop != g_c_loop) { g_c_loop = rm->current_loop; fix_hud_put_u16(19u, 0u, HUD_PAL_GOLD, rm->current_loop, 1u); }
+    if (gauge != g_c_gauge) { g_c_gauge = gauge; fix_hud_draw_bar(19u, 1u, 7u, HUD_PAL_GOLD, gauge); }
+    if (ht->threat_skulls != g_c_skulls) {
+        g_c_skulls = ht->threat_skulls;
+        for (i = 0u; i < 5u; i++) fix_hud_put_tile((u8)(19u + i), 2u, (i < ht->threat_skulls) ? HUD_PAL_RED : HUD_PAL_DIM, HUD_GLYPH_SKULL);
+    }
+    if (pl->score != g_c_score) { g_c_score = pl->score; fix_hud_put_u32_7(24u, 0u, HUD_PAL_GOLD, pl->score); }
+    if (fps != g_c_fps) {
+        u8 fpal = (fps >= 55u) ? HUD_PAL_GREEN : ((fps >= 45u) ? HUD_PAL_GOLD : HUD_PAL_RED);
+        g_c_fps = fps; hud_puts_on_black(33u, 0u, fpal, "FPS:"); fix_hud_put_u16(37u, 0u, fpal, (u16)fps, 2u);
+    }
+    if (pk != g_c_pk) { g_c_pk = pk; fix_hud_put_u16(28u, 1u, HUD_PAL_WHITE, pk, 2u); }
+    if (pl->dog_tags != g_c_tags) { g_c_tags = pl->dog_tags; fix_hud_put_u16(35u, 1u, HUD_PAL_GOLD, pl->dog_tags, 4u); }
+    if (ht->active_upg_count != g_c_upgs) { g_c_upgs = ht->active_upg_count; fix_hud_put_u16(34u, 2u, HUD_PAL_GOLD, ht->active_upg_count, 2u); }
 
-    /* 3. Haut-Droite : Score 7 Chiffres + FPS:60 (VRAM Y=2, X=33..38), Kills + PLQ:0000 & Bonus */
-    fix_hud_put_u32_7(24u, 0u, HUD_PAL_GOLD, pl->score);
-    hud_puts_on_black(33u, 0u, fpal, "FPS:");
-    fix_hud_put_u16(37u, 0u, fpal, (u16)fps, 2u);
-
-    fix_hud_put_u16(28u, 1u, HUD_PAL_WHITE, pk, 2u);
-    fix_hud_put_u16(35u, 1u, HUD_PAL_GOLD, pl->dog_tags, 4u);
-
-    fix_hud_put_u16(34u, 2u, HUD_PAL_GOLD, ht->active_upg_count, 2u);
-    hud_puts_on_black(36u, 2u, HUD_PAL_STEEL, "/12");
-
-    render_center_alert(pl, sq, dir, locking, urgent);
+    render_center_alert_cached(pl, sq, dir);
 
     if (dir->boss_active != 0u) {
         g_boss_row_drawn = 1u;
@@ -303,26 +318,17 @@ void fix_hud_update_gameplay(const player_t *pl, const video_stats_t *st, u8 fps
         fix_hud_puts(14u, 4u, HUD_PAL_WHITE, "                         ");
     }
 
-    /* 4. Bandeau Noir Inférieur (ty=26..27, SANS jauge SUR[C] !) */
-    if (pl->in_cover != 0u) {
-        hud_puts_on_black(1u, 26u, HUD_PAL_GREEN, "COV");
-        fix_hud_draw_bar(5u, 26u, 7u, HUD_PAL_GREEN, 100u);
-    } else {
-        u8 hpal = (pl->heat >= 70u) ? HUD_PAL_RED : HUD_PAL_GOLD;
-        hud_puts_on_black(1u, 26u, HUD_PAL_STEEL, "THM");
-        fix_hud_draw_bar(5u, 26u, 7u, hpal, pl->heat);
-    }
-
     if (g_show_perf != 0u) {
-        hud_puts_on_black(1u, 27u, HUD_PAL_DIM, "SPR:");
-        fix_hud_put_u16(5u, 27u, HUD_PAL_WHITE, st->active_sprites, 3u);
-        hud_puts_on_black(9u, 27u, HUD_PAL_DIM, "LIG:");
-        fix_hud_put_u16(13u, 27u, (st->peak_scanline_sprites < 84u) ? HUD_PAL_GREEN : HUD_PAL_RED,
-                        st->peak_scanline_sprites, 2u);
-    } else {
-        hud_puts_on_black(1u, 27u, HUD_PAL_DIM, "               ");
+        u16 ps = (u16)((st->active_sprites << 7) | st->peak_scanline_sprites);
+        if (g_c_perf == 0u || ps != g_c_spr) {
+            g_c_perf = 1u; g_c_spr = ps;
+            hud_puts_on_black(1u, 27u, HUD_PAL_DIM, "SPR:"); fix_hud_put_u16(5u, 27u, HUD_PAL_WHITE, st->active_sprites, 3u);
+            hud_puts_on_black(9u, 27u, HUD_PAL_DIM, "LIG:");
+            fix_hud_put_u16(13u, 27u, (st->peak_scanline_sprites < 84u) ? HUD_PAL_GREEN : HUD_PAL_RED, st->peak_scanline_sprites, 2u);
+        }
+    } else if (g_c_perf != 0u) {
+        g_c_perf = 0u; hud_puts_on_black(1u, 27u, HUD_PAL_DIM, "               ");
     }
-    hud_puts_on_black(25u, 27u, HUD_PAL_DIM, "[START] CARTE");
 }
 
 static void draw_edge_radar_arrow(s16 cam_x, s16 cam_y, s16 tx, s16 ty, u8 color_kind) {
@@ -345,27 +351,25 @@ void fix_hud_render_tactical_sprites(const player_t *pl) {
     };
     const dungeon_info_t *di = proc_map_get_info();
     const director_state_t *dir = director_get();
-    s16 wx, wy;
-    u8 i;
+    u8 i, sub = (u8)(g_hud_blink & 3u);
 
-    /* Rack des 6 Armes Cumulées sous la barre de PV en haut à gauche (sx=4..84, sy=24) */
-    for (i = 0u; i < 6u; i++) {
-        (void)video_draw_hud_asset(k_rack_icons[i], (s16)(4 + ((s16)i << 4)), 24, 0u, 0u);
-    }
-
+    for (i = 0u; i < 6u; i++) (void)video_draw_hud_asset(k_rack_icons[i], (s16)(4 + ((s16)i << 4)), 24, 0u, 0u);
     hostages_render_radar(252, 158);
-    if ((g_hud_blink & 4u) == 0u) {
-        if (dir->phase == DIR_PHASE_CHOPPER && heli_extract_get_lz(&wx, &wy) != 0u)
-            draw_edge_radar_arrow(pl->cam_x, pl->cam_y, wx, wy, 3u);
-        else if (hostages_find_nearest(pl->px, pl->py, &wx, &wy) != 0u)
-            draw_edge_radar_arrow(pl->cam_x, pl->cam_y, wx, wy, 2u);
-        else if (pl->px < (s16)(di->bridge_x - 32))
-            draw_edge_radar_arrow(pl->cam_x, pl->cam_y, di->bridge_x, di->bridge_y, 2u);
-        else
-            draw_edge_radar_arrow(pl->cam_x, pl->cam_y, di->boss_x, di->boss_y, 2u);
+
+    if (sub == 0u) {
+        if (dir->phase == DIR_PHASE_CHOPPER && heli_extract_get_lz(&g_edge_wx[0], &g_edge_wy[0]) != 0u) g_edge_valid[0] = 3u;
+        else if (hostages_find_nearest(pl->px, pl->py, &g_edge_wx[0], &g_edge_wy[0]) != 0u) g_edge_valid[0] = 2u;
+        else if (pl->px < (s16)(di->bridge_x - 32)) { g_edge_wx[0] = di->bridge_x; g_edge_wy[0] = di->bridge_y; g_edge_valid[0] = 2u; }
+        else { g_edge_wx[0] = di->boss_x; g_edge_wy[0] = di->boss_y; g_edge_valid[0] = 2u; }
+    } else if (sub == 1u) {
+        g_edge_valid[1] = hunt_xp_find_nearest_loot(pl->px, pl->py, &g_edge_wx[1], &g_edge_wy[1]);
+    } else if (sub == 2u) {
+        g_edge_valid[2] = enemies_find_nearest_predator(pl->px, pl->py, &g_edge_wx[2], &g_edge_wy[2]);
     }
-    if (hunt_xp_find_nearest_loot(pl->px, pl->py, &wx, &wy) != 0u) draw_edge_radar_arrow(pl->cam_x, pl->cam_y, wx, wy, 1u);
-    if (enemies_find_nearest_predator(pl->px, pl->py, &wx, &wy) != 0u) draw_edge_radar_arrow(pl->cam_x, pl->cam_y, wx, wy, 0u);
+
+    if ((g_hud_blink & 4u) == 0u && g_edge_valid[0] != 0u) draw_edge_radar_arrow(pl->cam_x, pl->cam_y, g_edge_wx[0], g_edge_wy[0], g_edge_valid[0]);
+    if (g_edge_valid[1] != 0u) draw_edge_radar_arrow(pl->cam_x, pl->cam_y, g_edge_wx[1], g_edge_wy[1], 1u);
+    if (g_edge_valid[2] != 0u) draw_edge_radar_arrow(pl->cam_x, pl->cam_y, g_edge_wx[2], g_edge_wy[2], 0u);
 }
 
 void fix_hud_flush_vblank(void) {
@@ -386,7 +390,9 @@ void fix_hud_flush_vblank(void) {
         g_full_sync_pending = 0u; g_dirty_count = 0u;
         return;
     }
-    *REG_VRAMMOD = 1u;
-    for (i = 0u; i < g_dirty_count; i++) { *REG_VRAMADDR = g_dirty_addr[i]; *REG_VRAMRW = g_dirty_val[i]; }
-    g_dirty_count = 0u;
+    if (g_dirty_count > 0u) {
+        *REG_VRAMMOD = 1u;
+        for (i = 0u; i < g_dirty_count; i++) { *REG_VRAMADDR = g_dirty_addr[i]; *REG_VRAMRW = g_dirty_val[i]; }
+        g_dirty_count = 0u;
+    }
 }

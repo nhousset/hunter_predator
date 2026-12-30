@@ -28,7 +28,7 @@ static s8           g_modal_prev_dx;
 static const char *const k_upg_titles[UPG_COUNT] = {
     "FUSIL AUTO",       "TAILLADE MACHETTE","PLASMA RICOCHET",  "MORTIER CIBLE",
     "BOTTES DE MARAIS", "ROULADE ESQUIVE",  "ARMURE DE BOUE",   "TROUSSE MEDICALE",
-    "RADAR THERMIQUE",  "COUTEAUX ORBITAUX","BOULES DE FEU",    "AIMANT PERMANENT"
+    "AIMANT A PLAQUES", "COUTEAUX ORBITAUX","BOULES DE FEU",    "AIMANT PERMANENT"
 };
 
 static const char *const k_upg_descs[UPG_COUNT] = {
@@ -40,7 +40,7 @@ static const char *const k_upg_descs[UPG_COUNT] = {
     "ROULADE 18F + CONTRE-TIR",
     "COUVERT +3S & EMBUSCADE +50%",
     "SOIGNE L'ESCOUADE (+40 PV)",
-    "PORTEE +32PX & ALERTE LASER",
+    "+40% RAYON COLLECTE",
     "1..5 LAMES TOURNANTES AUTO",
     "EVENTAIL 3..5 FEUX EXPLOSIFS",
     "AIMANT LARGE & XP CHASSE +25%"
@@ -217,9 +217,12 @@ void hunt_xp_grant_dogtag(void) {
 void hunt_xp_update_drops(s16 pl_x, s16 pl_y, u8 magnet_held) {
     u8 i;
     u8 mag_lv = g_hunt.levels[UPG_MAGNET];
-    s16 pickup_r = (s16)(28 + (s16)(mag_lv << 2));
-    s16 magnet_r = (mag_lv > 0u) ? (s16)(136 + (s16)(mag_lv - 1u) * 42) : 52;
-    s32 pull_spd = (mag_lv > 0u) ? (s32)(12u + mag_lv) : 7;
+    u8 tag_lv = g_hunt.levels[UPG_TAG_MAGNET];
+    s16 base_pick = (s16)(28 + (s16)(mag_lv << 2));
+    s16 base_mag  = (mag_lv > 0u) ? (s16)(136 + (s16)(mag_lv - 1u) * 42) : 56;
+    s16 pickup_r  = (s16)(base_pick + (((s32)base_pick * (s32)((s16)tag_lv * 102)) >> 8));
+    s16 magnet_r  = (s16)(base_mag  + (((s32)base_mag  * (s32)((s16)tag_lv * 102)) >> 8));
+    s16 pull_spd  = (s16)((mag_lv > 0u || tag_lv > 0u) ? (12u + mag_lv + tag_lv) : 7u);
     (void)magnet_held;
 
     for (i = 0u; i < MAX_HUNT_DROPS; i++) {
@@ -252,8 +255,8 @@ void hunt_xp_update_drops(s16 pl_x, s16 pl_y, u8 magnet_held) {
         if (d->kind != DROP_CAP_GOLD && dist <= magnet_r) {
             s32 ux, uy;
             math_unit_vec_fp(dx, dy, &ux, &uy);
-            d->x_fp += ux * pull_spd;
-            d->y_fp += uy * pull_spd;
+            d->x_fp += (s32)(s16)ux * (s32)pull_spd;
+            d->y_fp += (s32)(s16)uy * (s32)pull_spd;
         }
     }
 }

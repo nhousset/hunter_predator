@@ -15,10 +15,22 @@
 #include "crom_assets.h"
 
 static hostage_t g_hostages[MAX_HOSTAGES];
-static u8 g_required;
-static u8 g_rescued;
-static u8 g_bridge_open_banner;
+static u16 g_cage_bits[32][3];
+static u8  g_required;
+static u8  g_rescued;
+static u8  g_bridge_open_banner;
 static u16 g_blink_tick;
+
+static void mark_cage_cells(s16 wx, s16 wy) {
+    s16 c0 = (s16)((wx - 28) >> 6), c1 = (s16)((wx + 28) >> 6);
+    s16 r0 = (s16)((wy - 28) >> 6), r1 = (s16)((wy + 28) >> 6), r, c;
+    for (r = r0; r <= r1; r++) {
+        if ((u16)r >= 32u) continue;
+        for (c = c0; c <= c1; c++) {
+            if ((u16)c < 48u) g_cage_bits[r][(u16)c >> 4] |= (u16)(1u << ((u16)c & 15u));
+        }
+    }
+}
 
 void hostages_init(u8 hero_idx) {
     static const u8 k_quota[HERO_COUNT] = { 5u, 3u, 9u, 7u, 5u };
@@ -29,6 +41,7 @@ void hostages_init(u8 hero_idx) {
     g_rescued = 0u;
     g_bridge_open_banner = 0u;
     g_blink_tick = 0u;
+    for (i = 0u; i < 32u; i++) { g_cage_bits[i][0] = 0u; g_cage_bits[i][1] = 0u; g_cage_bits[i][2] = 0u; }
 
     for (i = 0u; i < MAX_HOSTAGES; i++) {
         g_hostages[i].state = HOST_STATE_RESCUED;
@@ -36,7 +49,6 @@ void hostages_init(u8 hero_idx) {
     }
 
     for (i = 0u; i < g_required; i++) {
-        /* Répartit les cages d'otages dans les 4 grandes clairières Ouest (glade 0..3) */
         u8 gl = (u8)((i + 1u) & 3u);
         s16 hx = (s16)(di->arena_cx[gl] + ((i & 1u) != 0u ? 148 : -148));
         s16 hy = (s16)(di->arena_cy[gl] + ((i & 2u) != 0u ? 112 : -112));
@@ -57,6 +69,7 @@ void hostages_init(u8 hero_idx) {
         g_hostages[i].hp = HOSTAGE_CAGE_HP;
         g_hostages[i].state = HOST_STATE_CAGED;
         g_hostages[i].timer = 0u;
+        mark_cage_cells(hx, hy);
     }
 }
 
@@ -84,7 +97,10 @@ void hostages_update(void) {
 }
 
 u8 hostages_damage_at(s16 wx, s16 wy, u8 dmg) {
+    u16 bc = (u16)wx >> 6, br = (u16)wy >> 6;
     u8 i;
+    if (g_rescued >= g_required || br >= 32u || bc >= 48u ||
+        (g_cage_bits[br][bc >> 4] & (u16)(1u << (bc & 15u))) == 0u) return 0u;
     for (i = 0u; i < g_required; i++) {
         hostage_t *h = &g_hostages[i];
         s16 dx, dy;
@@ -119,6 +135,7 @@ u8 hostages_damage_at(s16 wx, s16 wy, u8 dmg) {
 
 u8 hostages_aabb_hits_cages(s16 left, s16 top, s16 right, s16 bottom) {
     u8 i;
+    if (g_rescued >= g_required) return 0u;
     for (i = 0u; i < g_required; i++) {
         const hostage_t *h = &g_hostages[i];
         if (h->state != HOST_STATE_CAGED) continue;
@@ -131,9 +148,15 @@ u8 hostages_aabb_hits_cages(s16 left, s16 top, s16 right, s16 bottom) {
 }
 
 void hostages_push_circle(s32 *io_fx_fp, s32 *io_fy_fp, s16 rad_px) {
-    s16 r_sum = (s16)(rad_px + 7), r_q4 = (s16)(r_sum << 4);
-    s32 r2 = (s32)r_q4 * (s32)r_q4;
+    u16 bc = (u16)FP_TO_PX(*io_fx_fp) >> 6, br = (u16)FP_TO_PX(*io_fy_fp) >> 6;
+    s16 r_sum, r_q4;
+    s32 r2;
     u8 i;
+    if (g_rescued >= g_required || br >= 32u || bc >= 48u ||
+        (g_cage_bits[br][bc >> 4] & (u16)(1u << (bc & 15u))) == 0u) return;
+    r_sum = (s16)(rad_px + 7);
+    r_q4 = (s16)(r_sum << 4);
+    r2 = (s32)r_q4 * (s32)r_q4;
     for (i = 0u; i < g_required; i++) {
         const hostage_t *h = &g_hostages[i];
         s32 cx_fp, cy_fp;
@@ -148,8 +171,8 @@ void hostages_push_circle(s32 *io_fx_fp, s32 *io_fy_fp, s16 rad_px) {
             s32 ux, uy;
             if (dx_q4 == 0 && dy_q4 == 0) dy_q4 = 1;
             math_unit_vec_fp(dx_q4, dy_q4, &ux, &uy);
-            *io_fx_fp = cx_fp + ux * (s32)r_sum;
-            *io_fy_fp = cy_fp + uy * (s32)r_sum;
+            *io_fx_fp = cx_fp + (s32)(s16)ux * (s32)r_sum;
+            *io_fy_fp = cy_fp + (s32)(s16)uy * (s32)r_sum;
         }
     }
 }
@@ -160,7 +183,6 @@ void hostages_render(s16 cam_x, s16 cam_y) {
     s16 bsx = (s16)(di->bridge_x - cam_x - 56);
     s16 bsy = (s16)(di->bridge_y - cam_y - 32);
 
-    /* Barricade Cadenassée Rouge (ou ouverte) du Pont du Boss */
     (void)video_draw_asset((g_rescued < g_required) ? CROM_ID_BARRICADE_LOCKED : CROM_ID_BARRICADE_OPEN, bsx, bsy, 0u);
 
     for (i = 0u; i < g_required; i++) {
@@ -176,7 +198,6 @@ void hostages_render(s16 cam_x, s16 cam_y) {
             s16 bob  = ((g_blink_tick & 16u) != 0u) ? -2 : 0;
             (void)video_draw_asset(tied, (s16)(sx - 16), (s16)(sy - 30), 0u);
             (void)video_draw_asset(CROM_ID_CAGE_INTACT, (s16)(sx - 16), (s16)(sy - 30), 0u);
-            /* Balise SOS cyan clignotante (16x16 = 1x1 tuile) bien visible de loin sur le sol clair */
             (void)video_draw_asset(sos, (s16)(sx - 8), (s16)(sy - 45 + bob), 0u);
         } else if (h->state == HOST_STATE_SALUTE) {
             u8 sf = (u8)(h->timer >> 3);
@@ -204,13 +225,11 @@ u8 hostages_get_caged_pos(u8 idx, s16 *out_x, s16 *out_y) {
 
 u8 hostages_find_nearest(s16 px, s16 py, s16 *out_x, s16 *out_y) {
     u8 i, found = 0u;
-    s32 best_d = 0x7FFFFFFF;
+    s16 best_d = 30000;
     for (i = 0u; i < g_required; i++) {
-        s32 dx, dy, d;
+        s16 d;
         if (g_hostages[i].state != HOST_STATE_CAGED) continue;
-        dx = (s32)(g_hostages[i].wx - px);
-        dy = (s32)(g_hostages[i].wy - py);
-        d = dx * dx + dy * dy;
+        d = manhattan16((s16)(g_hostages[i].wx - px), (s16)(g_hostages[i].wy - py));
         if (d < best_d) {
             best_d = d;
             *out_x = g_hostages[i].wx;

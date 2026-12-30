@@ -44,6 +44,7 @@ void ui_pause_open(void) {
     g_pause_tick = 0u;
     g_p_dx = 0;
     g_p_dy = 0;
+    video_discard_hud_sprites();
     video_set_bg_enabled(0u);
     fix_hud_force_full_clear();
     sound_push_overlay_bgm(BGM_PAUSE);
@@ -302,6 +303,7 @@ void ui_render_hunt_modal(void) {
         return;
     }
 
+    video_discard_hud_sprites();
     if (g_modal_was_drawn != ht->modal_mode) {
         g_modal_was_drawn = ht->modal_mode;
         video_set_bg_enabled(0u);

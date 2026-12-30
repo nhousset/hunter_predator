@@ -24,14 +24,14 @@ static const u16 k_tier_costs[3] = { 12u, 25u, 40u };
 static const char *const k_skill_titles[SKILL_COUNT] = {
     "1. PEAU DE BOUE         ", "2. ROULADE COMMANDO     ", "3. SANG-FROID           ",
     "1. CHARGEUR ÉTENDU      ", "2. BALLES PERFORANTES   ", "3. REFROIDISSEMENT      ",
-    "1. SAPEUR               ", "2. RÉFLEXE LASER        ", "3. MAÎTRE DES PIÈGES    "
+    "1. SAPEUR               ", "2. RÉFLEXE COMMANDO     ", "3. MAÎTRE DES PIÈGES    "
 };
 
 static const char *const k_skill_descs[SKILL_COUNT] = {
     "DURÉE DU CAMOUFLAGE BOUE +3 SEC ", "ROULADE +6 FRAMES D'INVINCIBILITÉ",
     "L'EAU LAVE LA BOUE APRÈS 2.0 SEC", "CADENCE DE TIR AUTOMATIQUE +20% ",
-    "1 TIR SUR 4 BRISE LE CAMOUFLAGE ", "CHALEUR GÉNÉRÉE PAR RAFALE -25% ",
-    "PIÈGES RÉARMÉS 2X PLUS VITE     ", "DÉLAI DU VERROUILLAGE LASER +20%",
+    "1 TIR SUR 4 BRISE LE CAMOUFLAGE ", "CADENCE DES SALVES LOURDES +15% ",
+    "PIÈGES RÉARMÉS 2X PLUS VITE     ", "INVINCIBILITÉ APRÈS CHOC +20%   ",
     "DÉGÂTS DES PIÈGES X2 & SCORE +50"
 };
 

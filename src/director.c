@@ -147,9 +147,9 @@ static void update_elder_boss(const player_t *pl) {
     math_unit_vec_fp(dx, dy, &ux, &uy);
 
     if (g_dir.boss_unmasked == 0u) {
-        s32 spd = (dist_m > 130) ? 460 : 230;
-        vx = (ux * spd) >> 8;
-        vy = (uy * spd) >> 8;
+        s16 spd = (dist_m > 130) ? 460 : 230;
+        vx = ((s32)(s16)ux * (s32)spd) >> 8;
+        vy = ((s32)(s16)uy * (s32)spd) >> 8;
         if (pl->in_cover == 0u && g_boss.attack_cd == 0u && dist_m <= 280) {
             s16 px_perp = (s16)((-uy) >> 3), py_perp = (s16)(ux >> 3);
             enemies_spawn_enemy_shot(bx, by, dx, dy, 1u);
@@ -157,7 +157,7 @@ static void update_elder_boss(const player_t *pl) {
             enemies_spawn_enemy_shot(bx, by, (s16)(dx - px_perp), (s16)(dy - py_perp), 1u);
             g_boss.decloak_timer = 60u;
             g_boss.attack_cd = 52u;
-            sound_play_sfx(SND_SFX_LASER_LOCK);
+            sound_play_sfx(SND_SFX_PREDATOR_CLICK);
         }
     } else {
         if (g_boss.leap_timer > 0u) {
@@ -165,11 +165,11 @@ static void update_elder_boss(const player_t *pl) {
             vx = g_boss.leap_vx;
             vy = g_boss.leap_vy;
         } else {
-            vx = (ux * 640) >> 8;
-            vy = (uy * 640) >> 8;
+            vx = ((s32)(s16)ux * 640) >> 8;
+            vy = ((s32)(s16)uy * 640) >> 8;
             if (g_boss.attack_cd == 0u && dist_m <= 230) {
-                g_boss.leap_vx = (ux * 1240) >> 8;
-                g_boss.leap_vy = (uy * 1240) >> 8;
+                g_boss.leap_vx = ((s32)(s16)ux * 1240) >> 8;
+                g_boss.leap_vy = ((s32)(s16)uy * 1240) >> 8;
                 g_boss.leap_timer = 15u;
                 g_boss.attack_cd = 44u;
                 enemies_spawn_enemy_shot(bx, by, dx, dy, 1u);
@@ -285,13 +285,18 @@ u8 director_get_boss_pos(s16 *out_x, s16 *out_y) {
 }
 
 u8 director_get_boss_auto_target(s16 *out_x, s16 *out_y) {
+    const player_t *pl;
+    s16 bx, by;
     if (g_dir.boss_active == 0u) return 0u;
+    bx = FP_TO_PX(g_boss.x_fp);
+    by = FP_TO_PX(g_boss.y_fp);
+    pl = player_get();
     if (g_dir.boss_unmasked == 0u && g_boss.decloak_timer == 0u &&
-        hunt_xp_get_level(UPG_RADAR) == 0u) {
+        manhattan16((s16)(bx - pl->px), (s16)(by - pl->py)) > 160) {
         return 0u;
     }
-    *out_x = FP_TO_PX(g_boss.x_fp);
-    *out_y = FP_TO_PX(g_boss.y_fp);
+    *out_x = bx;
+    *out_y = by;
     return 1u;
 }
 
@@ -304,10 +309,6 @@ u8 director_is_boss_near(s16 cx, s16 cy, s16 radius_m) {
 u8 director_hit_boss_bullet(s16 bx, s16 by, u8 dmg, u8 is_reveal) {
     u8 eff_dmg;
     if (g_dir.boss_active == 0u) return 0u;
-    if (g_dir.boss_unmasked == 0u && g_boss.decloak_timer == 0u &&
-        is_reveal == 0u && hunt_xp_get_level(UPG_RADAR) == 0u) {
-        return 0u;
-    }
     if (iabs16((s16)(bx - FP_TO_PX(g_boss.x_fp))) > 28 ||
         iabs16((s16)(by - (FP_TO_PX(g_boss.y_fp) - 16))) > 30) {
         return 0u;
@@ -315,7 +316,7 @@ u8 director_hit_boss_bullet(s16 bx, s16 by, u8 dmg, u8 is_reveal) {
     eff_dmg = (g_dir.boss_unmasked == 0u && is_reveal == 0u && squad_get()->ovr_timer == 0u)
               ? (u8)((dmg + 1u) >> 1) : dmg;
     if (eff_dmg == 0u) eff_dmg = 1u;
-    apply_boss_damage(eff_dmg, (is_reveal != 0u) ? 240u : 45u, 0u);
+    apply_boss_damage(eff_dmg, (is_reveal != 0u) ? 240u : 60u, 0u);
     return 1u;
 }
 

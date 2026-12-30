@@ -1,5 +1,5 @@
 /*
- * physics.c — Physique 24.8 Shock Troopers, Rampe Nerveuse 2f & Collisions Circulaires Glissantes R=6
+ * physics.c — Physique 24.8 @ 60 FPS : Fast-Path Clairières O(1) & Math 16-bit muls.w
  * HUNTER PREDATOR — SNK Neo Geo CD / CDZ (4:3 Horizontal 320x224, 100% Français)
  */
 
@@ -10,7 +10,6 @@
 #include "hostages.h"
 #include "math_rng.h"
 
-/* Courbe sous-pixel 24.8 sur 18 frames (6 poses * 3 ticks) : impulsion vive -> glisse fluide */
 static const u16 k_roll_curve_fp[ROLL_TOTAL_FRAMES] = {
     1260u, 1380u, 1420u,
     1400u, 1340u, 1260u,
@@ -49,15 +48,13 @@ static s32 ramp_axis_2f(s32 cur_fp, s32 target_fp, s32 step_fp) {
 
 void physics_step_inertia_24_8(s32 *io_vx_fp, s32 *io_vy_fp,
                                s8 move_dx, s8 move_dy, s32 max_speed_fp) {
-    /* Normalisation diagonale stricte : * 181 >> 8 (~0.70703 -> 0x0240 * 181 >> 8 = 0x0197) */
-    s32 axis_max = (move_dx != 0 && move_dy != 0)
-                   ? ((max_speed_fp * 181) >> 8)
-                   : max_speed_fp;
-    s32 tvx = (s32)move_dx * axis_max;
-    s32 tvy = (s32)move_dy * axis_max;
-    s32 ref_x = (axis_max > 0) ? axis_max : max_speed_fp;
-    /* Rampe courte et nerveuse de 2 frames au démarrage / arrêt façon Shock Troopers */
-    s32 step_fp = (ref_x >> 1) + 1;
+    s16 spd16 = (s16)max_speed_fp;
+    s16 axis_max = (move_dx != 0 && move_dy != 0)
+                   ? (s16)(((s32)spd16 * 181) >> 8)
+                   : spd16;
+    s32 tvx = (s32)((s16)move_dx * axis_max);
+    s32 tvy = (s32)((s16)move_dy * axis_max);
+    s32 step_fp = (s32)((axis_max > 0 ? axis_max : spd16) >> 1) + 1;
 
     *io_vx_fp = ramp_axis_2f(*io_vx_fp, tvx, step_fp);
     *io_vy_fp = ramp_axis_2f(*io_vy_fp, tvy, step_fp);
@@ -68,19 +65,20 @@ void physics_calc_roll_vel_24_8(u8 rem_frames, s8 dash_dx, s8 dash_dy,
     u8 idx = (rem_frames > 0u && rem_frames <= ROLL_TOTAL_FRAMES)
              ? (u8)(ROLL_TOTAL_FRAMES - rem_frames)
              : (u8)(ROLL_TOTAL_FRAMES - 1u);
-    s32 spd = (s32)k_roll_curve_fp[idx];
-    if (lv_roll > 0u) spd += (spd * (s32)lv_roll) >> 4;
-    if (dash_dx != 0 && dash_dy != 0) spd = (spd * 181) >> 8;
-    *out_vx_fp = (s32)dash_dx * spd;
-    *out_vy_fp = (s32)dash_dy * spd;
+    s16 spd = (s16)k_roll_curve_fp[idx];
+    if (lv_roll > 0u) spd = (s16)(spd + (((s32)spd * (s32)(s16)lv_roll) >> 4));
+    if (dash_dx != 0 && dash_dy != 0) spd = (s16)(((s32)spd * 181) >> 8);
+    *out_vx_fp = (s32)((s16)dash_dx * spd);
+    *out_vy_fp = (s32)((s16)dash_dy * spd);
 }
 
-static u8 tile_blocks_foot(s16 tx, s16 ty) {
-    u8 a = map_get_attr_tile(tx, ty);
-    return (u8)(a == TILE_SOLID || a == TILE_RAVINE);
+static inline u8 tile_blocks_foot(s16 tx, s16 ty) {
+    u8 mt;
+    if ((u16)tx >= WORLD_MAP_COLS || (u16)ty >= WORLD_MAP_ROWS) return 1u;
+    mt = g_world_map[(u16)ty][(u16)tx];
+    return (u8)((u8)(mt - MT_CLIFF_TOP) <= (u8)(MT_RAV_ABYSS - MT_CLIFF_TOP));
 }
 
-/* Résolution circulaire R=6 px (entiers 16-bit dx*dx + dy*dy < R*R) contre les tuiles 16x16 de relief */
 static u8 resolve_map_circle_24_8(s32 prev_fx_fp, s32 prev_fy_fp,
                                   s32 *io_fx_fp, s32 *io_fy_fp, s16 rad_px) {
     static const s8 k_cx[4] = { -1,  1, -1,  1 };
@@ -91,7 +89,6 @@ static u8 resolve_map_circle_24_8(s32 prev_fx_fp, s32 prev_fy_fp,
     s32 r2 = (s32)r_q4 * (s32)r_q4;
     u8 hit = 0u, k;
 
-    /* 1. Faces cardinales (glisse tangentielle 100 % sans couture entre tuiles adjacentes) */
     if (tile_blocks_foot((s16)(ptx - 1), pty) != 0u) {
         s32 lim = ((s32)ptx << 12) + rad_fp;
         if (*io_fx_fp < lim) { *io_fx_fp = lim; hit = 1u; }
@@ -109,7 +106,6 @@ static u8 resolve_map_circle_24_8(s32 prev_fx_fp, s32 prev_fy_fp,
         if (*io_fy_fp > lim) { *io_fy_fp = lim; hit = 1u; }
     }
 
-    /* 2. Coins convexes de falaises/ravin : répulsion vectorielle circulaire dx^2 + dy^2 < R^2 */
     for (k = 0u; k < 4u; k++) {
         s16 tx = (s16)(ptx + (s16)k_cx[k]);
         s16 ty = (s16)(pty + (s16)k_cy[k]);
@@ -125,13 +121,12 @@ static u8 resolve_map_circle_24_8(s32 prev_fx_fp, s32 prev_fy_fp,
             s32 ux, uy;
             if (dx_q4 == 0 && dy_q4 == 0) { dx_q4 = (s16)(-k_cx[k]); dy_q4 = (s16)(-k_cy[k]); }
             math_unit_vec_fp(dx_q4, dy_q4, &ux, &uy);
-            *io_fx_fp = vx_fp + ux * (s32)rad_px;
-            *io_fy_fp = vy_fp + uy * (s32)rad_px;
+            *io_fx_fp = vx_fp + (s32)(s16)ux * (s32)rad_px;
+            *io_fy_fp = vy_fp + (s32)(s16)uy * (s32)rad_px;
             hit = 1u;
         }
     }
 
-    /* Garde-fou si le centre franchissait une tuile bloquante */
     if (map_blocks_move_px(FP_TO_PX(*io_fx_fp), FP_TO_PX(*io_fy_fp)) != 0u) {
         *io_fx_fp = prev_fx_fp;
         *io_fy_fp = prev_fy_fp;
@@ -148,11 +143,9 @@ void physics_move_with_corner_slide(s32 *io_x_fp, s32 *io_y_fp,
     s32 fy_fp = prev_fy + vy_fp;
     s32 min_w = PX_TO_FP(20), max_wx = PX_TO_FP(WORLD_WIDTH_PX - 20), max_wy = PX_TO_FP(WORLD_HEIGHT_PX - 20);
 
-    /* 1. Répulsion circulaire vectorielle glissante sur caisses/cabanes et cages */
     destructibles_push_circle(&fx_fp, &fy_fp, FOOT_CIRCLE_RAD_PX);
     hostages_push_circle(&fx_fp, &fy_fp, FOOT_CIRCLE_RAD_PX);
 
-    /* 2. Barricade du pont verrouillé + murs de palmiers fixes / ravin circulaires R=6 px */
     if (hostages_is_bridge_locked() != 0u) {
         s32 br_lim = PX_TO_FP(proc_map_get_info()->bridge_x - 56 - FOOT_CIRCLE_RAD_PX);
         if (fx_fp > br_lim && prev_fx <= br_lim) fx_fp = br_lim;
@@ -188,8 +181,8 @@ void physics_add_soft_repel_24_8(s32 *io_push_vx, s32 *io_push_vy,
     s32 ux, uy, nvx, nvy;
     if (away_dx == 0 && away_dy == 0) away_dy = 1;
     math_unit_vec_fp(away_dx, away_dy, &ux, &uy);
-    nvx = *io_push_vx + ((ux * (s32)impulse_fp) >> 8);
-    nvy = *io_push_vy + ((uy * (s32)impulse_fp) >> 8);
+    nvx = *io_push_vx + (((s32)(s16)ux * (s32)impulse_fp) >> 8);
+    nvy = *io_push_vy + (((s32)(s16)uy * (s32)impulse_fp) >> 8);
     if (nvx > 768) nvx = 768; else if (nvx < -768) nvx = -768;
     if (nvy > 768) nvy = 768; else if (nvy < -768) nvy = -768;
     *io_push_vx = nvx;
@@ -202,7 +195,24 @@ void physics_move_enemy_24_8(s32 *io_x_fp, s32 *io_y_fp,
     s32 prev_fy = *io_y_fp - PX_TO_FP(FOOT_CENTER_Y_OFF);
     s32 fx_fp = prev_fx + vx_fp;
     s32 fy_fp = prev_fy + vy_fp;
+    s16 fx = FP_TO_PX(fx_fp), fy = FP_TO_PX(fy_fp);
     u8 blk;
+
+    /* Fast-path O(1) dans les grandes clairières dégagées (95% des pas ennemis !) */
+    if ((u16)(fx - 24) < (u16)(WORLD_WIDTH_PX - 48) &&
+        (u16)(fy - 24) < (u16)(WORLD_HEIGHT_PX - 48)) {
+        u16 tx0 = (u16)(fx - 5) >> 4, tx1 = (u16)(fx + 5) >> 4;
+        u16 ty0 = (u16)(fy - 5) >> 4, ty1 = (u16)(fy + 5) >> 4;
+        if ((u8)(g_world_map[ty0][tx0] - MT_CLIFF_TOP) > 6u &&
+            (u8)(g_world_map[ty0][tx1] - MT_CLIFF_TOP) > 6u &&
+            (u8)(g_world_map[ty1][tx0] - MT_CLIFF_TOP) > 6u &&
+            (u8)(g_world_map[ty1][tx1] - MT_CLIFF_TOP) > 6u) {
+            *io_x_fp = fx_fp;
+            *io_y_fp = fy_fp + PX_TO_FP(FOOT_CENTER_Y_OFF);
+            if (out_blocked != (u8 *)0) *out_blocked = 0u;
+            return;
+        }
+    }
 
     blk = resolve_map_circle_24_8(prev_fx, prev_fy, &fx_fp, &fy_fp, 5);
     if (fx_fp < PX_TO_FP(24)) { fx_fp = PX_TO_FP(24); blk = 1u; }

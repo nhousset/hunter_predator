@@ -1,5 +1,5 @@
 /*
- * proc_map.c — 6 Grandes Clairières Ouvertes (768x640), Arches 192px, Murs de Palmiers Fixes & Pont
+ * proc_map.c — 6 Grandes Clairières (768x640) & Murs de Palmiers en Slots Fixes [1..64] Sans Réécriture SCB1
  * HUNTER PREDATOR — SNK Neo Geo CD / CDZ (4:3 Horizontal 320x224, 100% Français)
  */
 
@@ -12,17 +12,17 @@
 #define BGRID_ROWS          32u     /* 2048 / 64 px */
 
 #define WCELL_OPEN          0u
-#define WCELL_H_N           1u      /* Mur Nord horizontal (base à y+64) */
-#define WCELL_H_S           2u      /* Mur Sud horizontal (sommet à y)   */
-#define WCELL_H_DEEP        3u      /* Haie dense arrière-plan           */
-#define WCELL_V_W           4u      /* Mur Ouest vertical (bord à x+64)  */
-#define WCELL_V_E           5u      /* Mur Est vertical (bord à x)       */
+#define WCELL_H_N           1u
+#define WCELL_H_S           2u
+#define WCELL_H_DEEP        3u
+#define WCELL_V_W           4u
+#define WCELL_V_E           5u
 #define WCELL_C_TL          6u
 #define WCELL_C_TR          7u
 #define WCELL_C_BL          8u
 #define WCELL_C_BR          9u
-#define WCELL_ARCH_L        10u     /* Pilier d'arche gauche             */
-#define WCELL_ARCH_R        11u     /* Pilier d'arche droit              */
+#define WCELL_ARCH_L        10u
+#define WCELL_ARCH_R        11u
 #define WCELL_RAV_L         12u
 #define WCELL_RAV_R         13u
 
@@ -38,8 +38,13 @@ const u8 g_metatile_attr[MT_COUNT] = {
 };
 
 static dungeon_info_t g_dinfo;
-static u8 g_bopen[BGRID_ROWS][BGRID_COLS];
-static u8 g_wcell[BGRID_ROWS][BGRID_COLS];
+static u8  g_bopen[BGRID_ROWS][BGRID_COLS];
+static u8  g_wcell[BGRID_ROWS][BGRID_COLS];
+
+/* Attribution persistante de 16 buckets de 4 colonnes dans slots [1..64] : SCB1 invariant au scroll ! */
+static u8  g_cell_bkt[BGRID_ROWS][BGRID_COLS];
+static u16 g_bkt_owner[NEO_WALL_BUCKETS];
+static u8  __attribute__((aligned(4))) g_bkt_seen[NEO_WALL_BUCKETS];
 
 void proc_map_init_tables(void) {}
 
@@ -67,12 +72,11 @@ static void stamp_terrain_patch(s16 cx_px, s16 cy_px, s16 rx_t, s16 ry_t, u8 mt_
 }
 
 static u8 is_blk_open(s16 c, s16 r) {
-    if (c < 0 || c >= (s16)BGRID_COLS || r < 0 || r >= (s16)BGRID_ROWS) return 0u;
+    if ((u16)c >= BGRID_COLS || (u16)r >= BGRID_ROWS) return 0u;
     return g_bopen[r][c];
 }
 
 void proc_map_generate(u16 seed_mix) {
-    /* 6 Grandes Clairières Dégagées de 12x10 blocs = 768x640 px chacune ! */
     static const u8 k_gl_c0[ARENA_COUNT] = {  1u,  1u, 15u, 15u, 32u, 32u };
     static const u8 k_gl_r0[ARENA_COUNT] = { 18u,  2u, 18u,  2u,  2u, 18u };
     u8 r, c, a, pw_c, pc_c, pe_c, pn_r, ps_r, br_r;
@@ -82,14 +86,15 @@ void proc_map_generate(u16 seed_mix) {
     g_dinfo.bridge_is_trunk = (u8)(rng_u8() & 1u);
     g_dinfo.bfs_verified = 1u;
 
+    for (a = 0u; a < NEO_WALL_BUCKETS; a++) g_bkt_owner[a] = 0xFFFFu;
     for (r = 0u; r < BGRID_ROWS; r++) {
         for (c = 0u; c < BGRID_COLS; c++) {
             g_bopen[r][c] = 0u;
             g_wcell[r][c] = WCELL_H_DEEP;
+            g_cell_bkt[r][c] = 0xFFu;
         }
     }
 
-    /* 1. Ouvre les 6 grandes clairières 768x640 px (zéro obstacle central, pur espace Survivor !) */
     for (a = 0u; a < ARENA_COUNT; a++) {
         u8 c0 = k_gl_c0[a], r0 = k_gl_r0[a];
         open_block_rect(c0, r0, (u8)(c0 + 11u), (u8)(r0 + 9u));
@@ -97,13 +102,12 @@ void proc_map_generate(u16 seed_mix) {
         g_dinfo.arena_cy[a] = (s16)(((u16)(r0 + 5u)) << 6);
     }
 
-    /* 2. Relie les clairières par de larges passages ouverts de 192 px (3 blocs) encadrés d'arches */
     pw_c = (u8)(5u + (rng_u8() & 1u));
     pc_c = (u8)(19u + (rng_u8() & 1u));
     pe_c = 36u;
     pn_r = (u8)(5u + (rng_u8() & 1u));
     ps_r = (u8)(21u + (rng_u8() & 1u));
-    br_r = 6u; /* Pont Nord menant à l'Arène Finale du Boss Elder (Glade 4) */
+    br_r = 6u;
 
     open_block_rect(pw_c, 12u, (u8)(pw_c + 2u), 17u);
     open_block_rect(pc_c, 12u, (u8)(pc_c + 2u), 17u);
@@ -111,7 +115,6 @@ void proc_map_generate(u16 seed_mix) {
     open_block_rect(13u, pn_r, 14u, (u8)(pn_r + 2u));
     open_block_rect(13u, ps_r, 14u, (u8)(ps_r + 2u));
 
-    /* Approches larges 192 px + Pont sur la Crevasse (blocs 28..29) */
     open_block_rect(27u, (u8)(br_r - 1u), 27u, (u8)(br_r + 1u));
     open_block_rect(30u, (u8)(br_r - 1u), 31u, (u8)(br_r + 1u));
     g_bopen[br_r][28u] = 2u;
@@ -119,7 +122,6 @@ void proc_map_generate(u16 seed_mix) {
     g_dinfo.bridge_x = 1856;
     g_dinfo.bridge_y = (s16)(((u16)br_r << 6) + 32u);
 
-    /* 3. Remplit la grille binaire 16x16 (192x128) en RAM pour les collisions O(1) */
     for (r = 0u; r < BGRID_ROWS; r++) {
         for (c = 0u; c < BGRID_COLS; c++) {
             u8 mt = MT_CLIFF_MID;
@@ -140,13 +142,11 @@ void proc_map_generate(u16 seed_mix) {
         }
     }
 
-    /* Quelques flaques de boue/eau tactiques en coin périphérique des grandes clairières */
     stamp_terrain_patch((s16)(g_dinfo.arena_cx[0] - 240), (s16)(g_dinfo.arena_cy[0] + 192), 2, 1, MT_MUD_0, MT_MUD_1);
     stamp_terrain_patch((s16)(g_dinfo.arena_cx[1] + 240), (s16)(g_dinfo.arena_cy[1] - 192), 2, 1, MT_WATER_0, MT_WATER_1);
     stamp_terrain_patch((s16)(g_dinfo.arena_cx[2] + 240), (s16)(g_dinfo.arena_cy[2] + 192), 2, 1, MT_MUD_0, MT_MUD_1);
     stamp_terrain_patch((s16)(g_dinfo.arena_cx[5] - 240), (s16)(g_dinfo.arena_cy[5] + 192), 2, 1, MT_MUD_0, MT_MUD_1);
 
-    /* 4. Calcule les modules de Murs de Palmiers Fixes (hd_palm_walls_arena : H, V, Coins, Arches) */
     for (r = 0u; r < BGRID_ROWS; r++) {
         for (c = 0u; c < BGRID_COLS; c++) {
             u8 on, os, ow, oe;
@@ -174,7 +174,6 @@ void proc_map_generate(u16 seed_mix) {
         }
     }
 
-    /* Piliers d'Arche en bois/palmier encadrant chaque grand passage entre zones & l'entrée du Pont */
     g_wcell[12u][pw_c - 1u] = WCELL_ARCH_L; g_wcell[12u][pw_c + 3u] = WCELL_ARCH_R;
     g_wcell[17u][pw_c - 1u] = WCELL_ARCH_L; g_wcell[17u][pw_c + 3u] = WCELL_ARCH_R;
     g_wcell[12u][pc_c - 1u] = WCELL_ARCH_L; g_wcell[12u][pc_c + 3u] = WCELL_ARCH_R;
@@ -196,27 +195,6 @@ void proc_map_generate(u16 seed_mix) {
 
 const dungeon_info_t *proc_map_get_info(void) { return &g_dinfo; }
 
-u8 map_get_attr_tile(s16 tx, s16 ty) {
-    u8 mt;
-    if (tx < 0 || tx >= (s16)WORLD_MAP_COLS || ty < 0 || ty >= (s16)WORLD_MAP_ROWS) return TILE_SOLID;
-    mt = g_world_map[(u16)ty][(u16)tx];
-    return (mt < MT_COUNT) ? g_metatile_attr[mt] : TILE_GROUND;
-}
-
-u8 map_get_attr_px(s16 wx, s16 wy) {
-    if (wx < 0 || wx >= WORLD_WIDTH_PX || wy < 0 || wy >= WORLD_HEIGHT_PX) return TILE_SOLID;
-    return g_metatile_attr[g_world_map[(u16)wy >> 4][(u16)wx >> 4]];
-}
-
-u8 map_blocks_move_px(s16 wx, s16 wy) {
-    u8 a = map_get_attr_px(wx, wy);
-    return (u8)(a == TILE_SOLID || a == TILE_RAVINE);
-}
-
-u8 map_blocks_bullet_px(s16 wx, s16 wy) {
-    return (u8)(map_get_attr_px(wx, wy) == TILE_SOLID);
-}
-
 u8 map_aabb_hits_solid(s16 left, s16 top, s16 right, s16 bottom) {
     s16 tx0, ty0, tx1, ty1, ty, tx;
     if (left < 0 || top < 0 || right >= WORLD_WIDTH_PX || bottom >= WORLD_HEIGHT_PX) return 1u;
@@ -224,8 +202,8 @@ u8 map_aabb_hits_solid(s16 left, s16 top, s16 right, s16 bottom) {
     tx1 = (s16)(right >> 4); ty1 = (s16)(bottom >> 4);
     for (ty = ty0; ty <= ty1; ty++) {
         for (tx = tx0; tx <= tx1; tx++) {
-            u8 a = g_metatile_attr[g_world_map[(u16)ty][(u16)tx]];
-            if (a == TILE_SOLID || a == TILE_RAVINE) return 1u;
+            u8 mt = g_world_map[(u16)ty][(u16)tx];
+            if ((u8)(mt - MT_CLIFF_TOP) <= (u8)(MT_RAV_ABYSS - MT_CLIFF_TOP)) return 1u;
         }
     }
     return 0u;
@@ -240,14 +218,13 @@ u8 map_sample_foot_terrain(s16 center_x, s16 foot_y) {
     return TILE_GROUND;
 }
 
-/* Couche 1 (Sol) : Repères plats espacés tous les 128 px (Ligne 3 hd_palm_walls_arena) + Pont */
 void proc_map_render_ground(s16 cam_x, s16 cam_y) {
     static const u16 k_decals[4] = {
         CROM_ID_DECAL_DIRT, CROM_ID_DECAL_FERN, CROM_ID_DECAL_ROCK, CROM_ID_DECAL_LEAF
     };
     u16 br_spr = (g_dinfo.bridge_is_trunk != 0u) ? CROM_ID_BRIDGE_TRUNK_OV : CROM_ID_BRIDGE_SUSP_OV;
     s16 gx0 = (s16)(cam_x & ~127), gy0 = (s16)(cam_y & ~127);
-    s16 gx1 = (s16)(cam_x + SCREEN_W + 32), gy1 = (s16)(cam_y + SCREEN_H + 32);
+    s16 gx1 = (s16)(cam_x + SCREEN_W + 16), gy1 = (s16)(cam_y + SCREEN_H + 16);
     s16 gx, gy;
 
     for (gy = gy0; gy <= gy1; gy = (s16)(gy + 128)) {
@@ -268,41 +245,80 @@ void proc_map_render_ground(s16 cam_x, s16 cam_y) {
     (void)video_draw_asset(br_spr, (s16)(g_dinfo.bridge_x - cam_x - 48), (s16)(g_dinfo.bridge_y - cam_y - 32), 0u);
 }
 
-/* Couche 4 (Murs Fixes) : Haies de Palmiers Indestructibles & Opaques + Piliers d'Arche + Crevasse */
-void proc_map_render_walls(s16 cam_x, s16 cam_y) {
+static void resolve_wall_draw(u8 wc, s16 c, s16 r, s16 sx, s16 sy,
+                              u16 *out_spr, s16 *out_dx, s16 *out_dy) {
     static const u16 k_h_mod[4] = { CROM_ID_PWALL_H_0, CROM_ID_PWALL_H_1, CROM_ID_PWALL_H_2, CROM_ID_PWALL_H_1 };
-    s16 c0 = (s16)(cam_x >> 6) - 1, r0 = (s16)(cam_y >> 6) - 1;
-    s16 c1 = (s16)((cam_x + SCREEN_W) >> 6) + 1, r1 = (s16)((cam_y + SCREEN_H) >> 6) + 1;
+    u16 hv = (u16)(((u16)c * 3u + (u16)r * 5u) & 3u);
+    *out_dx = sx; *out_dy = sy;
+    switch (wc) {
+        case WCELL_RAV_L:  *out_spr = CROM_ID_RAV_LEFT_64; break;
+        case WCELL_RAV_R:  *out_spr = CROM_ID_RAV_RIGHT_64; break;
+        case WCELL_H_N:    *out_spr = k_h_mod[hv]; *out_dy = (s16)(sy + 16); break;
+        case WCELL_H_S:    *out_spr = k_h_mod[hv]; break;
+        case WCELL_H_DEEP: *out_spr = k_h_mod[hv]; *out_dy = (s16)(sy + 8); break;
+        case WCELL_V_W:    *out_spr = ((r & 1) != 0) ? CROM_ID_PWALL_V_1 : CROM_ID_PWALL_V_0; *out_dx = (s16)(sx + 16); break;
+        case WCELL_V_E:    *out_spr = ((r & 1) != 0) ? CROM_ID_PWALL_V_0 : CROM_ID_PWALL_V_1; break;
+        case WCELL_C_TL:   *out_spr = CROM_ID_PWALL_C_TL; *out_dx = (s16)(sx + 16); *out_dy = (s16)(sy + 16); break;
+        case WCELL_C_TR:   *out_spr = CROM_ID_PWALL_C_TR; *out_dy = (s16)(sy + 16); break;
+        case WCELL_C_BL:   *out_spr = CROM_ID_PWALL_C_BL; *out_dx = (s16)(sx + 16); break;
+        case WCELL_C_BR:   *out_spr = CROM_ID_PWALL_C_BR; break;
+        case WCELL_ARCH_L: *out_spr = CROM_ID_PWALL_ARCH_L; *out_dx = (s16)(sx + 16); break;
+        default:           *out_spr = CROM_ID_PWALL_ARCH_R; break;
+    }
+}
+
+/* Murs de Palmiers dans les slots fixes [1..64] (16 buckets persistants : 0 réécriture SCB1 au scroll !) */
+void proc_map_render_walls(s16 cam_x, s16 cam_y) {
+    u32 *s32p = (u32 *)g_bkt_seen;
+    s16 c0 = (s16)(cam_x >> 6), r0 = (s16)(cam_y >> 6);
+    s16 c1 = (s16)((cam_x + SCREEN_W - 1) >> 6), r1 = (s16)((cam_y + SCREEN_H - 1) >> 6);
     s16 r, c;
+    u8 b, free_scan = 0u;
+
     if (c0 < 0) c0 = 0;
     if (r0 < 0) r0 = 0;
     if (c1 >= (s16)BGRID_COLS) c1 = (s16)(BGRID_COLS - 1u);
     if (r1 >= (s16)BGRID_ROWS) r1 = (s16)(BGRID_ROWS - 1u);
 
+    s32p[0] = 0u; s32p[1] = 0u; s32p[2] = 0u; s32p[3] = 0u;
+
+    for (r = r0; r <= r1; r++) {
+        for (c = c0; c <= c1; c++) {
+            if (g_wcell[r][c] != WCELL_OPEN) {
+                u8 bk = g_cell_bkt[r][c];
+                if (bk < NEO_WALL_BUCKETS) g_bkt_seen[bk] = 1u;
+            }
+        }
+    }
+    for (b = 0u; b < NEO_WALL_BUCKETS; b++) {
+        if (g_bkt_seen[b] == 0u && g_bkt_owner[b] != 0xFFFFu) {
+            u16 rc = g_bkt_owner[b];
+            g_cell_bkt[(rc >> 6) & 31u][rc & 63u] = 0xFFu;
+            g_bkt_owner[b] = 0xFFFFu;
+        }
+    }
+
     for (r = r0; r <= r1; r++) {
         s16 sy = (s16)(((s16)r << 6) - cam_y);
         for (c = c0; c <= c1; c++) {
-            u8 wc = g_wcell[r][c];
-            s16 sx;
-            u16 hv;
+            u8 wc = g_wcell[r][c], bk;
+            u16 spr;
+            s16 dx, dy;
             if (wc == WCELL_OPEN) continue;
-            sx = (s16)(((s16)c << 6) - cam_x);
-            hv = (u16)(((u16)c * 3u + (u16)r * 5u) & 3u);
-            switch (wc) {
-                case WCELL_RAV_L:  (void)video_draw_asset(CROM_ID_RAV_LEFT_64,  sx, sy, 0u); break;
-                case WCELL_RAV_R:  (void)video_draw_asset(CROM_ID_RAV_RIGHT_64, sx, sy, 0u); break;
-                case WCELL_H_N:    (void)video_draw_asset(k_h_mod[hv], sx, (s16)(sy + 16), 0u); break;
-                case WCELL_H_S:    (void)video_draw_asset(k_h_mod[hv], sx, sy, 0u); break;
-                case WCELL_H_DEEP: (void)video_draw_asset(k_h_mod[hv], sx, (s16)(sy + 8), 0u); break;
-                case WCELL_V_W:    (void)video_draw_asset(((r & 1) != 0) ? CROM_ID_PWALL_V_1 : CROM_ID_PWALL_V_0, (s16)(sx + 16), sy, 0u); break;
-                case WCELL_V_E:    (void)video_draw_asset(((r & 1) != 0) ? CROM_ID_PWALL_V_0 : CROM_ID_PWALL_V_1, sx, sy, 0u); break;
-                case WCELL_C_TL:   (void)video_draw_asset(CROM_ID_PWALL_C_TL, (s16)(sx + 16), (s16)(sy + 16), 0u); break;
-                case WCELL_C_TR:   (void)video_draw_asset(CROM_ID_PWALL_C_TR, sx, (s16)(sy + 16), 0u); break;
-                case WCELL_C_BL:   (void)video_draw_asset(CROM_ID_PWALL_C_BL, (s16)(sx + 16), sy, 0u); break;
-                case WCELL_C_BR:   (void)video_draw_asset(CROM_ID_PWALL_C_BR, sx, sy, 0u); break;
-                case WCELL_ARCH_L: (void)video_draw_asset(CROM_ID_PWALL_ARCH_L, (s16)(sx + 16), sy, 0u); break;
-                case WCELL_ARCH_R: (void)video_draw_asset(CROM_ID_PWALL_ARCH_R, sx, sy, 0u); break;
-                default: break;
+            resolve_wall_draw(wc, c, r, (s16)(((s16)c << 6) - cam_x), sy, &spr, &dx, &dy);
+            bk = g_cell_bkt[r][c];
+            if (bk >= NEO_WALL_BUCKETS) {
+                while (free_scan < NEO_WALL_BUCKETS && g_bkt_owner[free_scan] != 0xFFFFu) free_scan++;
+                if (free_scan < NEO_WALL_BUCKETS) {
+                    bk = free_scan++;
+                    g_cell_bkt[r][c] = bk;
+                    g_bkt_owner[bk] = (u16)(((u16)r << 6) | (u16)c);
+                }
+            }
+            if (bk < NEO_WALL_BUCKETS) {
+                video_stage_fixed_wall((u16)(NEO_WALL_FIRST_SLOT + ((u16)bk << 2)), spr, dx, dy);
+            } else {
+                (void)video_draw_asset(spr, dx, dy, 0u);
             }
         }
     }

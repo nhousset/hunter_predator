@@ -65,17 +65,16 @@ void timed_bombs_try_drop(s16 wx, s16 wy, u8 chance_256, u8 is_c4_pack) {
 
 /* Trouve le barycentre du groupe d'ennemis le plus proche (ou pose devant le joueur si isolé) */
 static void compute_c4_target(const player_t *pl, s16 *out_tx, s16 *out_ty) {
-    u8 i, anchor = 0xFFu, cnt = 0u;
+    u8 k, anchor = 0xFFu, cnt = 0u;
     s16 best_d = 175, ax = 0, ay = 0, bx, by;
     s32 sum_x = 0, sum_y = 0;
 
-    for (i = 0u; i < MAX_ENEMIES; i++) {
-        const enemy_slot_t *e = &g_enemy_pool[i];
-        s16 ex, ey, d;
-        if (e->active == 0u || e->state == ENEMY_DYING_BLEED) continue;
-        ex = FP_TO_PX(e->x_fp); ey = FP_TO_PX(e->y_fp);
-        d = manhattan16((s16)(ex - pl->px), (s16)(ey - pl->py));
-        if (d < best_d) { best_d = d; anchor = i; ax = ex; ay = ey; }
+    for (k = 0u; k < g_active_enemies; k++) {
+        u8 idx = active_enemy_ids[k];
+        const enemy_slot_t *e = &g_enemy_pool[idx];
+        s16 ex = FP_TO_PX(e->x_fp), ey = FP_TO_PX(e->y_fp);
+        s16 d = manhattan16((s16)(ex - pl->px), (s16)(ey - pl->py));
+        if (d < best_d) { best_d = d; anchor = idx; ax = ex; ay = ey; }
     }
     if (anchor == 0xFFu && director_get_boss_pos(&bx, &by) != 0u &&
         manhattan16((s16)(bx - pl->px), (s16)(by - pl->py)) <= 185) {
@@ -83,11 +82,9 @@ static void compute_c4_target(const player_t *pl, s16 *out_tx, s16 *out_ty) {
         return;
     }
     if (anchor != 0xFFu) {
-        for (i = 0u; i < MAX_ENEMIES && cnt < 4u; i++) {
-            const enemy_slot_t *e = &g_enemy_pool[i];
-            s16 ex, ey;
-            if (e->active == 0u || e->state == ENEMY_DYING_BLEED) continue;
-            ex = FP_TO_PX(e->x_fp); ey = FP_TO_PX(e->y_fp);
+        for (k = 0u; k < g_active_enemies && cnt < 4u; k++) {
+            const enemy_slot_t *e = &g_enemy_pool[active_enemy_ids[k]];
+            s16 ex = FP_TO_PX(e->x_fp), ey = FP_TO_PX(e->y_fp);
             if (manhattan16((s16)(ex - ax), (s16)(ey - ay)) <= 56) {
                 sum_x += (s32)ex; sum_y += (s32)ey; cnt++;
             }
@@ -137,7 +134,6 @@ static void detonate_c4_charge(s16 bx, s16 by) {
         }
     }
     traps_trigger_impact(1u, 10u);
-    squad_trigger_warm_flash(5u);
     sound_play_sfx(SND_SFX_LOG_EXPLODE);
 
     destructibles_blast_aoe(bx, by, 76, 26u);

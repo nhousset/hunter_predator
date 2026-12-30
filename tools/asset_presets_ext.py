@@ -254,16 +254,16 @@ BLOOD_GORE_ENTRIES: List[Dict[str, object]] = [
     _e("gore_geyser_2",    "hd_blood_gore_fx", [ 794,  498, 422, 510], [32, 32], "gore_crimson"),
     _e("gore_geyser_3",    "hd_blood_gore_fx", [1262,  578, 480, 436], [32, 32], "gore_crimson"),
     _e("gore_geyser_4",    "hd_blood_gore_fx", [1780,  636, 472, 382], [32, 32], "gore_crimson"),
-    _e("gore_pool_0",      "hd_blood_gore_fx", [  46, 1086, 452, 228], [32, 16], "gore_puddle"),
-    _e("gore_pool_1",      "hd_blood_gore_fx", [ 560, 1106, 464, 204], [32, 16], "gore_puddle"),
-    _e("gore_pool_2",      "hd_blood_gore_fx", [1700, 1110, 512, 200], [32, 16], "gore_puddle"),
-    _e("gore_pool_big",    "hd_blood_gore_fx", [1090, 1086, 540, 234], [48, 32], "gore_puddle"),
+    _e("gore_pool_0",      "hd_blood_gore_fx", [  46, 1086, 452, 228], [16, 16], "gore_puddle"),
+    _e("gore_pool_1",      "hd_blood_gore_fx", [ 560, 1106, 464, 204], [16, 16], "gore_puddle"),
+    _e("gore_pool_2",      "hd_blood_gore_fx", [1700, 1110, 512, 200], [16, 16], "gore_puddle"),
+    _e("gore_pool_big",    "hd_blood_gore_fx", [1090, 1086, 540, 234], [16, 16], "gore_puddle"),
     _e("gore_alien_sp_0",  "hd_blood_gore_fx", [  52, 1442, 245, 184], [16, 16], "gore_alien"),
     _e("gore_alien_sp_1",  "hd_blood_gore_fx", [ 332, 1400, 306, 274], [16, 16], "gore_alien"),
     _e("gore_alien_sp_2",  "hd_blood_gore_fx", [ 688, 1380, 324, 310], [16, 16], "gore_alien"),
     _e("gore_alien_sp_3",  "hd_blood_gore_fx", [1052, 1374, 322, 320], [16, 16], "gore_alien"),
-    _e("gore_alien_pl_0",  "hd_blood_gore_fx", [1426, 1458, 384, 196], [32, 16], "gore_alien"),
-    _e("gore_alien_pl_1",  "hd_blood_gore_fx", [1856, 1464, 408, 184], [32, 16], "gore_alien"),
+    _e("gore_alien_pl_0",  "hd_blood_gore_fx", [1426, 1458, 384, 196], [16, 16], "gore_alien"),
+    _e("gore_alien_pl_1",  "hd_blood_gore_fx", [1856, 1464, 408, 184], [16, 16], "gore_alien"),
 ]
 
 EXT_SPRITE_PRESETS: List[Dict[str, object]] = (
