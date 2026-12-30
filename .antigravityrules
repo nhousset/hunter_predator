@@ -1,23 +1,47 @@
-# Règles d'Ingénierie — HUNTER PREDATOR (SNK Neo Geo CD / CDZ — Final Master)
+# .antigravityrules — Règles Strictes d'Ingénierie Neo Geo CD (HUNTER PREDATOR)
 
-Tu es un ingénieur système C99/ASM Motorola 68000 & Z80 spécialisé sur SNK Neo Geo CD / CDZ (7 Mo DRAM : 1 Mo PRG, 4 Mo SPR, 128 Ko FIX, 64 Ko Z80, 1 Mo PCM ; NEO-GRC, LSPC2-A2, YM2610).
+## 1. Architecture Code & Modularité
+- **Taille maximale stricte** : Aucun fichier `.c`, `.h` ou `.py` ne doit dépasser **400 lignes**. Découpe systématiquement en modules spécialisés (`title_intro.c`, `ui_screens.c`, `howto_anim.c`, `howto_hostages.c`, `player.c`, `weapons.c`, `timed_bombs.c`, `enemies.c`, `gore_fx.c`, `hostages.c`, `proc_map.c`, `fix_hud.c`, `video.c`, `roulette.c`).
+- **Compilation stricte** : Toujours compiler avec `-Wall -Wextra -Werror` pour Motorola 68000 (`m68k`). Zéro warning toléré.
+- **Zéro script Shell** : Aucun fichier `.sh`. Toute la chaîne d'assets, de build, d'audit et de mastering ISO/CUE passe par des scripts Python 3 propres dans `tools/`.
 
-## 1. Conformité Matérielle Neo Geo CD & Mastering CD Mixed-Mode
-- **CUE/BIN sans `PREGAP`** : `TRACK 01 MODE1/2352` terminée par `150` secteurs Mode 1 valides (Sync + MSF BCD + EDC/ECC ECMA-130). Chaque piste `TRACK 02..08 AUDIO` débute par `150` secteurs (`352 800` octets de zéros PCM) référencés par `INDEX 00` puis `INDEX 01` (interdiction absolue du mot-clé `PREGAP`).
-- **ISO9660 Big-Endian Strict** : Secteur 16 PVD incluant **L-Path Table Little-Endian (offset 140) ET M-Path Table Big-Endian (offset 148)**, entrées `.` et `..`, aucun suffixe `;1`, offsets ECMA-119 stricts : `702 = "CPY.TXT"`, `739 = "ABS.TXT"`, `776 = "BIB.TXT"` paddés `0x20`.
-- **Fichiers Système SNK** : `CPY.TXT`, `ABS.TXT`, `BIB.TXT`, `IPL.TXT` (`CR+LF`), plus `TITLE_J.SYS`, `TITLE_U.SYS`, `TITLE_E.SYS` (`7200` octets chacun extraits du logo `HUNTER PREDATOR`).
-- **Registres Matériels Critiques** :
-  - **`START` & `SELECT`** : Lus exclusivement en **active-low sur `REG_STATUS_B` (`$380000`, bit 0 = P1 START, bit 1 = P1 SELECT)** — jamais sur `REG_P1CNT` (`$300000`) qui ne contient que Stick + A/B/C/D !
-  - **Couche `FIX` Visible** : Forcer `REG_BRDFIX` (`*(volatile u8*)0x3A001B = 0`) pour activer `HUNTER.FIX`. Adressage colonne-majeur `0x7000 + (x << 5) + y` (`REG_VRAMMOD = 0x0020`) **strictement confiné aux lignes visibles `Y = 2..29` (`X = 0..39`)** (ne jamais dessiner le HUD dans l'overscan invisible `Y = 0..1` ou `Y = 30..31` !).
-  - **Fond Uni Matériel** : Couleur de sol gérée par le registre Backdrop LSPC2 (`PALETTE_RAM[0x0FFF]`, coût = `0` sprite). Interdiction de paver le sol d'un damier de sprites `16x16`.
-  - **Audio CD-DA** : Préserver les vecteurs IRQ CD du BIOS (`$54..$5C`) pour `BIOSF_CDDACMD` (`jsr $C0056A`).
+## 2. Contraintes CPU Motorola 68000 @ 12 MHz (Objectif 60 Hz / VBlank)
+- **Zéro virgule flottante & Zéro allocation dynamique** : Interdiction stricte de `float`, `double`, `malloc`, `calloc`, `realloc`, `free`. Utiliser des pools statiques / *Ring Buffers* et la virgule fixe `24.8` (`1 px = 256` sous-pixels, diagonales normalisées par `* 181 >> 8`).
+- **Zéro division ou modulo logiciel dans la boucle 60 Hz** : Vérifier via `nm` / `objdump` qu'aucune fonction appelée à chaque frame (`update_*`, `render_*`, `fix_hud_*`) ne génère d'appel à `__divsi3`, `__udivsi3`, `__modsi3` ou `__umodsi3`. Utiliser exclusivement des décalages binaires (`>>`, `<<`), masques (`&`), tables LUT ou compteurs BCD / soustractions rapides.
+- **Collisions & Pools en `O(1)`** :
+  - Grille spatiale `64x64` (`x >> 6`, `y >> 6`) pour les collisions projectiles/ennemis (aucune double boucle `N_bullets * N_enemies`).
+  - Listes compactes d'indices actifs (`active_enemy_ids`, `active_bullet_ids`) pour ne pas itérer sur des slots morts.
+  - Recalcul vectoriel IA des ennemis distants échelonné 1 fois toutes les 4 frames (`(idx & 3) == (frame & 3)`), tout en intégrant le mouvement `x += vx; y += vy;` à chaque frame (60 Hz).
 
-## 2. Fidélité Graphique SNK 4:3 (`320x224`) & Détourage `#FF00FF` Sans Défaut
-- **Tolérance d'extension** : Dans `tools/`, résoudre automatiquement chaque nom d'asset vers `.png`, `.jpg` ou `.jpeg`.
-- **Transparence LSPC2 (`Index 0`)** : En Neo Geo, l'index `0` de toute palette est transparent. Faire un flood-fill depuis les coins + seuil `R >= 180 && G <= 90 && B >= 180` pour éliminer `100 %` du fond magenta `#FF00FF` et des halos JPEG roses. Tout tramage semi-transparent (ex: palmier de couvert, ombre) DOIT alterner couleur et **index `0`**, jamais un noir opaque.
-- **Multi-Palettes RGB555 + Bayer `2x2`** : Allouer dynamiquement `160..240` palettes (sur 256) par clustering de tuiles `16x16` pour les écrans `320x224` et grands sprites (`HUNTER.SPR` peut utiliser `1 à 3 Mo` sur les `4 Mo` de Sprite DRAM).
-- **Budget LSPC2** : `< 380` sprites actifs au total et **`< 96` sprites par scanline**.
+## 3. Pipeline Vidéo LSPC2 Sans Clignotement
+- **Double-Buffering RAM -> Commit VBlank Atomique** :
+  - Interdiction d'écrire dans les registres VRAM LSPC2 (`$3C0000 / $3C0002 / $3C0004`) en dehors du VBlank pendant `STATE_PLAYING`.
+  - Préparer la frame dans un `Shadow Sprite Buffer` en RAM 68000 et pousser au tout début de l'interruption VBlank uniquement sur la plage utile `1 .. max(prev_max_slot, cur_max_slot)`.
+- **Cache Différentiel `SCB1` / `SCB2`** :
+  - Ne réécrire `SCB1` (tuiles/palettes/flip) et `SCB2` (`$0FFF` = zoom 100 %) **que lorsque la tuile, la palette, le flip ou la hauteur du slot ont changé** depuis la frame précédente. Si seule la position écran change, n'écrire que `SCB3` (Y + hauteur) et `SCB4` (X).
+- **Partitionnement Étanche des Slots LSPC2 & Limites Matérielles** :
+  - Slots `1 .. 299` : Monde (murs de palmiers fixes, mares de sang, plaques, ombres, bombes C4, ennemis, otages, joueur, projectiles, geysers).
+  - Slots `300 .. 360` : Widgets sprites du HUD (portrait photo, mini-carte radar opaque, flèches).
+  - Budget strict : `< 300` sprites actifs au total et `< 80` sprites par scanline horizontale (limite matérielle LSPC2 = 96).
+- **Couche `FIX` (`$7000`)** : Zone sûre `Y = 2..29`, `X = 1..38`. Utiliser un `prev_fix_grid[40][30]` (*dirty-check*) pour n'écrire en VRAM que les caractères ayant changé. Lecture du bouton `START` sur `REG_STATUS_B` (`$380000`, bit 0 active-low).
 
-## 3. Qualité du Code 68000 & Français Intégral
-- **100 % Français** partout, **4:3 horizontal natif** (zéro TATE).
-- **C99 strict (`-Wall -Wextra -Werror`)** : virgule fixe `8.8`, zéro `float`/`double`, zéro `malloc`/`free`, zéro `/` ou `%` en boucle 60 Hz, **tous les fichiers `.c`, `.h` et `.py` `<= 400` lignes**, zéro fichier `.sh`.
+## 4. Pipeline Graphique & Détourage Python (`tools/`)
+- **Acceptation souple des sources** : Les scripts d'import dans `tools/` acceptent automatiquement `.png`, `.jpg` ou `.jpeg` dans `assets_raw/`.
+- **Détourage Magenta `#FF00FF` Sûr (Protection du Rouge Sang & UI)** :
+  - Convertir le fond magenta vers l'index `0` transparent par *flood-fill* depuis les bords + seuil strict `R >= 180 && G <= 70 && B >= 170 && (B - G) >= 100` afin de ne jamais percer les pixels rouge vif (`B < 90` : sang cramoisi, icône YouTube, croix médicale, logo `PREDATOR`).
+  - L'index `0` de chaque palette sprite doit rester transparent en toute circonstance (y compris lors d'un hit-flash blanc d'1-2 frames).
+- **Échelle Constante Absolue (Zéro `fit-to-box` par frame)** :
+  - Calculer un unique ratio `scale` par classe d'entité sur sa pose debout de référence et l'appliquer uniformément à toutes ses frames :
+    - Commandos, soldats, villageois, Predators, cages d'otages : canevas **`32x32` (`2x2` tuiles)**, axe tête-bassin centré à `X = 16`, pieds posés à `Y = 30`.
+    - Portraits photo sélection & Boss Elder : **`48x48` (`3x3` tuiles)**.
+    - Plaques militaires, balles, boules de feu, bombes C4, lames orbitales, balises `SOS` : **`16x16` (`1x1` tuile = 1 sprite LSPC2)**.
+
+## 5. Règles Gameplay Verrouillées (Non-Régression)
+- **Contrôles en combat** : Stick = déplacement + tir 100 % automatique continu ; `Bouton A` ou `Bouton B` = Roulade d'esquive ; `Bouton C` = désactivé (aucun bouton bombe, aucune jauge `SUR[C]` ni `THM`) ; `START` = Pause + Grande Carte Tactique + Améliorations.
+- **Ordre officiel des Commandos** : `0 = BLAIN` (Facile, 150 PV, 3 Otages), `1 = BILLY` (Normal, 100 PV, 5 Otages), `2 = DILLON` (Difficile, 80 PV, 7 Otages), `3 = DUTCH` (Extrême, 60 PV, 9 Otages).
+- **Zéro Cible / Viseur Rouge & Zéro Cadavre Persistant** : Aucune visée laser ennemie, aucun réticule/mire rouge au sol (y compris pour le mortier auto) ou à l'écran-titre. À `PV <= 0`, l'ennemi déclenche son geyser + sa mare de sang + sa plaque militaire et libère immédiatement son slot (`active = 0`).
+- **Carte Ouverte** : Sol clair Backdrop `#58523A` / `#485638` (`PALETTE_RAM[0x0FFF]`) et grandes clairières délimitées par des murs de palmiers fixes, opaques et indestructibles (aucun arbre destructible/transparent).
+
+## 6. Mastering ISO9660 & Audio Red Book Neo Geo CD
+- **Conformité Système** : Table M-Path ISO9660 Big-Endian, PVD aux offsets `702/739/776`, `IPL.TXT`, `ABS.TXT`, `BIB.TXT`, `CPY.TXT`, et fichiers `TITLE_J.SYS`, `TITLE_U.SYS`, `TITLE_E.SYS` (`7200` octets chacun).
+- **Pistes Audio CD-DA (`TRACK 02..08`)** : PCM Red Book 44.1 kHz, 16-bit stéréo Little-Endian. Toujours purger le cache audio intermédiaire si un fichier dans `music_raw/` a été modifié. Générer un couple `.cue/.bin` `MODE1/2352` + `AUDIO` utilisant strictement `INDEX 00` (150 secteurs de zéros PCM) et `INDEX 01`, **sans mot-clé `PREGAP`**.
