@@ -1,18 +1,32 @@
-# Roadmap d'Exécution Consolidée — HUNTER PREDATOR (Build Complet Neo Geo CD)
+# HUNTER PREDATOR — Roadmap & Checklist Master (SNK Neo Geo CD)
 
-1. **Étape 1 — Correctifs Hardware, Fond Uni, HUD `Y=2..29` & Détourage (`tools/`, `src/input.c`, `src/fix_hud.c`, `src/video.c`)** :
-   - Supprimer le damier du sol -> Backdrop uni `PALETTE_RAM[0x0FFF]` + rochers `64x64` propres.
-   - Lire `P1 START` / `SELECT` sur `REG_STATUS_B` (`$380000` active-low) pour réparer la Pause (`07_pause` + `hd_collected_upgrades`).
-   - Forcer `REG_BRDFIX` (`$3A001B`) et dessiner tout le HUD `FIX` dans la zone visible **`Y = 2..29`** (bandeaux noirs opaques dessinés AVANT le texte, `SPR/LIG` masqué par défaut, boîte opaque `28` colonnes effacée à chaque tick sur la Roulette `08_roulette`).
-   - Détourage `#FF00FF` strict vers index `0` (zéro carré rose sur ennemis/capsules, zéro carré noir sous les palmiers tramés) et Mode Boue réduit à `180` frames (`-2/frame` en tirant).
+## Phase 1 — Socle Matériel Neo Geo CD & Mastering Red Book [VALIDÉ]
+- [x] Boot `crt0` Neo Geo CD, `IPL.TXT`, fichiers système `TITLE_J/U/E.SYS` (7200 octets) et ISO9660 Big-Endian (`MODE1/2352`).
+- [x] Mastering `.cue/.bin` multi-pistes (Track 01 Data + Tracks 02..08 CD-DA 44.1 kHz stéréo avec `INDEX 00/01` sans `PREGAP` et reconversion propre de `music_raw/02_menu.mp3`).
+- [x] Double-buffering `Shadow Sprite Buffer` en RAM 68000 commité dès la ligne 0 du VBlank + partitionnement strict des slots LSPC2 (`1..299` Monde / `300..360` HUD).
 
-2. **Étape 2 — Intro Animée Bellevue Studio / Le Bunker & Flux Avant-Partie Sans Switch (`src/title_intro.c`, `src/ui_screens.c`)** :
-   - Implémenter la séquence 4 actes : `hd_splash_studios` -> `hd_title_bg_clean` + impact en 2 temps de `hd_title_logo_anim` -> apparition différée de `APPUYEZ SUR START`.
-   - Enchaîner sur `hd_select_commando` (4 héros = 4 difficultés = `3/5/7/9` otages, suppression totale du switch d'escouade), `hd_controls_screen`, `hd_mission_goal` et `hd_hq_screen` graphique.
+## Phase 2 — Identité Visuelle, Séquence d'Ouverture & Menus Animés [EN FINALISATION]
+- [x] **Splash 1 — Bellevue Studio** (`hd_splash_bellevue`) sur fond noir pur + apparition différée de `bellevue-studio.fr` + lancement continu de `02_menu`.
+- [ ] **Splash 2 — Collaboration Le Bunker** (`hd_splash_bunker` compact `"EN COLLABORATION AVEC"` sans sous-titre auteur) + apparition différée de `https://www.youtube.com/@TheSkynetBunker` (`hd_bunker_url_sprite`).
+- [x] **Écran-Titre Sobre** (`hd_title_bg_clean` + `hd_title_logo_v2`) : `PREDATOR` rouge à dents blanches en haut, `HUNTER` acier brossé en dessous, puis plaque `APPUYEZ SUR START` (zéro viseur laser rouge).
+- [ ] **Sélection Commando Photo + Animée** (`hd_select_commando_clean` + `hd_select_photo_portraits`) : curseur jaune 100 % mobile, portraits photo `48x48` (éclairé / assombri) en haut des alcôves + sprites `32x32` animés en bas, nouvel ordre `0=Blain (Facile, 3 otages)`, `1=Billy (Normal, 5 otages)`, `2=Dillon (Difficile, 7 otages)`, `3=Dutch (Extrême, 9 otages)`.
+- [x] **Tutoriel 1 Animé — `COMMENT JOUER`** (`hd_controls_screen` + `hd_howto_controls_anim`) : Stick Tir Auto, A/B Roulade, Bombes Auto 2s.
+- [ ] **Tutoriel 2 Animé — `OBJECTIF : SAUVER LES OTAGES`** (`hd_hostage_howto_screen` + `hd_hostage_howto_anim`) : Repérer les cages (`SOS` + radar), Briser la cage, Otage libéré + ouverture du Pont du Boss.
 
-3. **Étape 3 — Otages sur Mini-Carte Radar & Barricade du Pont vers le Boss (`src/hostages.c`, `src/proc_map.c`)** :
-   - Répartir les `3/5/7/9` cages d'otages dans le donjon sans cul-de-sac avant le ravin, afficher la **Mini-Carte Radar `56x36`** au HUD avec les points cyan des otages + flèche radar, verrouiller le Pont avec la barricade cadenassée rouge jusqu'au sauvetage complet, puis ouvrir l'accès au Boss Elder `64x64` et à l'extraction animée en Huey (`hd_helicopter_extraction`).
+## Phase 3 — Moteur 60 FPS *Shock Troopers* x *Vampire Survivors* [EN FINALISATION]
+- [x] Normalisation des personnages/ennemis/cages en **`32x32` (`2x2` tuiles)** à hauteur constante centrée sur le torse (`X=16`, pieds `Y=30`) + ombre ovale fixe au sol, et projectiles/plaques/bombes en **`16x16` (`1x1` tuile)**.
+- [x] Mouvement sous-pixel `24.8` fluide, rotation progressive sur 8 directions (`0..7`), *corner-sliding* sur les obstacles et caméra à deadzone sans jitter.
+- [x] Sol clair haute lisibilité (`PALETTE_RAM[0x0FFF]` = `#58523A` / `#485638`) et topologie en **5 à 6 grandes clairières ouvertes** bordées de murs de palmiers fixes, opaques et indestructibles (`hd_palm_walls_arena`) avec arches de passage.
+- [x] Contrôles « Survivor Pur » : tir 100 % auto, `A/B` = Roulade uniquement, bombes C4 ramassables à détonation automatique `2,0 s`, et **6 armes automatiques cumulatives (`LV.1..5`)** tirant simultanément.
+- [ ] Suppression complète de tous les sprites de cibles / réticules / viseurs rouges (mortier auto direct, ennemis, écran-titre) et de la visée laser ennemie.
+- [x] Gore arcade *Metal Slug* (`hd_blood_gore_fx`) : gerbes d'impact + geysers verticaux + mares au sol (rouge humains / vert fluo Predators) avec **disparition immédiate du sprite ennemi mort (`active = 0`)**.
 
-4. **Étape 4 — Animations Multi-Frames, Vagues Vietnamiennes & Bullet-Heaven à Plaques (`src/anim_tables.c`, `src/enemies.c`, `src/villagers.c`, `src/weapons.c`, `src/hunt_xp.c`)** :
-   - Intégrer `hd_anim_squad_1/2`, `hd_anim_vietnam_waves` et `hd_anim_predators` avec `H-Flip` `SCB1`.
-   - Faire jaillir les Plaques de Soldat (`hd_dogtags_megashots`) sur les villageois, soldats et Predators pour déclencher la Roulette, et cumuler simultanément tous les méga-projectiles composites + armes orbitales à 60 FPS (`< 96` sprites/scanline).
+## Phase 4 — Boucle de Mission, HUD Temps Réel & Audit Final Master [VALIDATION FINALE]
+- [x] Cages d'otages avec balise `SOS` cyan + Mini-Carte Radar `56x36` à fond opaque + Grande Carte Tactique & Inventaire des améliorations sur `START` (`07_pause`, zéro résidu HUD).
+- [x] Verrouillage du Pont Nord par la Barricade Cadenassée Rouge jusqu'au sauvetage de tous les otages -> Boss Elder Predator (`48x48`) -> Extraction animée en Huey UH-1 (`hd_helicopter_extraction`).
+- [x] Compteurs HUD temps réel par *dirty-check* : **`FPS:XX`** (mesure VBlank matérielle), **`PLQ:XXXX`**, **`OTAGES X/N`**, barre de `PV` et Rack des 6 armes.
+- [ ] **Checklist `tools/verify_neocd_master.py` avant Gold Master** :
+  - `0` appel `__divsi3` / `__modsi3` / soft-float dans la boucle 60 Hz (`nm` / `objdump`).
+  - Cache différentiel `SCB1` actif et framerate mesuré stable entre `55` et `60 FPS` en pleine horde de 40+ ennemis.
+  - `100 %` des fichiers `.c`/`.h`/`.py` `<= 400` lignes, `-Wall -Wextra -Werror`, `< 300` sprites globaux et `< 80` sprites/scanline.
+  - Validation des dumps VRAM de preuve dans `build/preview_*.png` et test de boot complet du couple `dist/neogeocd/hunter_predator.cue` + `.bin`.
