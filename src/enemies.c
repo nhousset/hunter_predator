@@ -146,8 +146,8 @@ void enemies_spawn_enemy_shot(s16 sx, s16 sy, s16 dx, s16 dy, u8 is_plasma) {
             s16 mul = (is_plasma != 0u) ? 26 : 18;
             math_unit_vec_fp(dx, dy, &ux32, &uy32);
             enemy_bullets[i].x_fp = PX_TO_FP(sx); enemy_bullets[i].y_fp = PX_TO_FP(sy - 10);
-            enemy_bullets[i].vx_fp = (s16)(((s32)(s16)ux32 * (s32)mul) >> 2);
-            enemy_bullets[i].vy_fp = (s16)(((s32)(s16)uy32 * (s32)mul) >> 2);
+            enemy_bullets[i].vx_fp = (s16)(muls16((s16)ux32, mul) >> 2);
+            enemy_bullets[i].vy_fp = (s16)(muls16((s16)uy32, mul) >> 2);
             enemy_bullets[i].ttl = (is_plasma != 0u) ? 54u : 58u;
             enemy_bullets[i].dmg = (is_plasma != 0u) ? 2u : 1u;
             enemy_bullets[i].is_plasma = is_plasma; enemy_bullets[i].active = 1u;
@@ -272,8 +272,8 @@ void enemies_update(void) {
                 }
             }
             if (loop >= 2u) spd = (s16)(spd + (spd >> 2));
-            e->vx_fp = (s16)(((s32)(s16)ux32 * (s32)spd) >> 8);
-            e->vy_fp = (s16)(((s32)(s16)uy32 * (s32)spd) >> 8);
+            e->vx_fp = (s16)(muls16((s16)ux32, spd) >> 8);
+            e->vy_fp = (s16)(muls16((s16)uy32, spd) >> 8);
         }
 
         cur_oct = (u8)(e->octants & 7u);
@@ -359,7 +359,7 @@ void enemies_render(s16 cam_x, s16 cam_y) {
             else                 spr = (u16)(CROM_ID_D8_NONLA_S_0 + step4);
         }
         if (hf_timer > 0u) pal = PAL_HIT_FLASH_WHITE;
-        (void)video_draw_asset_ex(spr, sx, sy, pal, hflip);
+        (void)video_stage_enemy_2x2(idx, spr, sx, sy, pal, hflip);
     }
 }
 

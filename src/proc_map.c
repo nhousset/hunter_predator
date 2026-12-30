@@ -44,7 +44,7 @@ static u8  g_wcell[BGRID_ROWS][BGRID_COLS];
 /* Attribution persistante de 16 buckets de 4 colonnes dans slots [1..64] : SCB1 invariant au scroll ! */
 static u8  g_cell_bkt[BGRID_ROWS][BGRID_COLS];
 static u16 g_bkt_owner[NEO_WALL_BUCKETS];
-static u8  __attribute__((aligned(4))) g_bkt_seen[NEO_WALL_BUCKETS];
+static u8  __attribute__((aligned(4))) g_bkt_seen[16];
 
 void proc_map_init_tables(void) {}
 
@@ -233,16 +233,16 @@ void proc_map_render_ground(s16 cam_x, s16 cam_y) {
             s16 wx = (s16)(gx + 24 + (s16)((h >> 2) & 63u));
             s16 wy = (s16)(gy + 24 + (s16)((h >> 7) & 63u));
             if (map_get_attr_px(wx, wy) == TILE_GROUND) {
-                (void)video_draw_asset(k_decals[h & 3u], (s16)(wx - cam_x - 8), (s16)(wy - cam_y - 8), 0u);
+                (void)video_draw_ground(k_decals[h & 3u], (s16)(wx - cam_x - 8), (s16)(wy - cam_y - 8));
             }
         }
     }
 
-    (void)video_draw_asset(CROM_ID_MUD_PATCH_32, (s16)(g_dinfo.arena_cx[0] - 240 - cam_x - 24), (s16)(g_dinfo.arena_cy[0] + 192 - cam_y - 16), 0u);
-    (void)video_draw_asset(CROM_ID_WATER_PATCH_32, (s16)(g_dinfo.arena_cx[1] + 240 - cam_x - 24), (s16)(g_dinfo.arena_cy[1] - 192 - cam_y - 16), 0u);
-    (void)video_draw_asset(CROM_ID_MUD_PATCH_32, (s16)(g_dinfo.arena_cx[2] + 240 - cam_x - 24), (s16)(g_dinfo.arena_cy[2] + 192 - cam_y - 16), 0u);
-    (void)video_draw_asset(CROM_ID_MUD_PATCH_32, (s16)(g_dinfo.arena_cx[5] - 240 - cam_x - 24), (s16)(g_dinfo.arena_cy[5] + 192 - cam_y - 16), 0u);
-    (void)video_draw_asset(br_spr, (s16)(g_dinfo.bridge_x - cam_x - 48), (s16)(g_dinfo.bridge_y - cam_y - 32), 0u);
+    (void)video_draw_ground(CROM_ID_MUD_PATCH_32, (s16)(g_dinfo.arena_cx[0] - 240 - cam_x - 24), (s16)(g_dinfo.arena_cy[0] + 192 - cam_y - 16));
+    (void)video_draw_ground(CROM_ID_WATER_PATCH_32, (s16)(g_dinfo.arena_cx[1] + 240 - cam_x - 24), (s16)(g_dinfo.arena_cy[1] - 192 - cam_y - 16));
+    (void)video_draw_ground(CROM_ID_MUD_PATCH_32, (s16)(g_dinfo.arena_cx[2] + 240 - cam_x - 24), (s16)(g_dinfo.arena_cy[2] + 192 - cam_y - 16));
+    (void)video_draw_ground(CROM_ID_MUD_PATCH_32, (s16)(g_dinfo.arena_cx[5] - 240 - cam_x - 24), (s16)(g_dinfo.arena_cy[5] + 192 - cam_y - 16));
+    (void)video_draw_ground(br_spr, (s16)(g_dinfo.bridge_x - cam_x - 48), (s16)(g_dinfo.bridge_y - cam_y - 32));
 }
 
 static void resolve_wall_draw(u8 wc, s16 c, s16 r, s16 sx, s16 sy,

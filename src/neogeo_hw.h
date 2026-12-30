@@ -87,6 +87,10 @@ typedef struct __attribute__((packed)) {
     char opt_strings[10][12];
 } soft_dip_table_t;
 
+/* Hardware MC68000 16x16->32-bit muls.w / mulu.w helpers (avoids 32-bit int promotion -> __mulsi3) */
+static inline s32 muls16(s16 a, s16 b) { return (s32)a * (s32)b; }
+static inline u32 mulu16(u16 a, u16 b) { return (u32)a * (u32)b; }
+
 /* Assembly BIOS wrappers defined in src/neocd_crt0.s */
 void neocd_bios_card(void);
 void neocd_bios_cddacmd(u32 cmd_word);

@@ -24,8 +24,9 @@
 #define SCR_LOOP_CLEAR      9u
 #define SCR_CUT_GAMEOVER    10u
 #define SCR_NAME_ENTRY      11u
-#define SCR_RANKING         12u
-#define SCR_CONTROLS        13u
+#define SCR_RANKING          12u
+#define SCR_CONTROLS         13u
+#define SCR_ATTRACT_HOSTAGES 14u
 
 #define UI_REQ_NONE         0u
 #define UI_REQ_NEW_RUN      1u

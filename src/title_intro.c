@@ -22,7 +22,7 @@ static u8  g_start_lit;
 /* Courbe de fondu 25 pas (0..24 -> 0..16) sans division 68000 */
 static u8 fade24_level(u16 step_0_24) {
     if (step_0_24 >= 24u) return 16u;
-    return (u8)((step_0_24 * 171u) >> 8);
+    return (u8)(mulu16(step_0_24, 171u) >> 8);
 }
 
 static void draw_bg_slices_shake(u16 base_id, s16 sx_off, s16 sy_off) {
@@ -96,42 +96,46 @@ u8 title_intro_update_and_render(const arcade_input_t *in, u8 is_splash_only) {
         return TITLE_ACT_NONE;
     }
 
-    /* 2. Écran 2 — Le Bunker — Un jeu de Nicolas Duplessier (190 frames ≈ 3,1 s) */
+    /* 2. Écran 2 — EN COLLABORATION AVEC LE BUNKER (220 frames, URL YouTube différée à t=70) */
     if (g_act == ACT_SPLASH_BUNKER) {
         if (skip != 0u && g_tick > 4u) {
             jump_to_title_anim(1u);
             return TITLE_ACT_NONE;
         }
-        if (g_tick == 1u) {
-            sound_play_sfx(SND_SFX_SHOT_HEAVY);
-        }
         if (g_tick <= 24u) {
             video_set_master_fade(fade24_level(g_tick));
-        } else if (g_tick >= 166u) {
-            u16 rem = (g_tick < 190u) ? (u16)(190u - g_tick) : 0u;
+        } else if (g_tick >= 196u) {
+            u16 rem = (g_tick < 220u) ? (u16)(220u - g_tick) : 0u;
             video_set_master_fade(fade24_level(rem));
         } else {
             video_set_master_fade(16u);
         }
 
-        if (g_tick < 190u) {
+        if (g_tick < 220u) {
             draw_bg_slices_shake(CROM_ID_UI_BUNKER_0, 0, 0);
+            if (g_tick >= 70u) {
+                u8 url_lv = (g_tick < 86u) ? (u8)(g_tick - 70u) : 16u;
+                if (g_tick == 70u) sound_play_sfx(SND_SFX_UI_BLIP);
+                video_set_slot_fade(PAL_BUNKER_URL, url_lv);
+                /* Centré à X=160 (largeur 256 px -> sx=32) sous le logo à Y=162 */
+                (void)video_draw_asset(CROM_ID_LOGO_BUNKER_URL, 32, 162, 0u);
+            }
         }
 
         g_tick++;
-        if (g_tick > 190u) {
+        if (g_tick > 220u) {
             jump_to_title_anim(0u);
         }
         return TITLE_ACT_NONE;
     }
 
-    /* 3. Chorégraphie Écran-Titre (Frames 0..79 : PREDATOR en haut, HUNTER en dessous, ZÉRO plaque START !) */
+    /* 3. Chorégraphie Écran-Titre (Frames 0..63 : PREDATOR en haut, HUNTER en dessous, zéro viseur rouge !) */
     if (g_act == ACT_TITLE_ANIM) {
         static const s16 k_pred_drop_y[13] = {
             -52, -34, -18, -4, 7, 15, 20, 23, 25, 26, 25, 24, 24
         };
         s16 shx = 0, shy = 0;
-        u8 flash = (u8)(g_tick == 16u || g_tick == 48u);
+        u8 flash = (u8)(g_tick == 24u);
 
         if (skip != 0u && g_tick > 6u) {
             video_set_thermal_flash(PAL_MODE_DAY);
@@ -145,8 +149,8 @@ u8 title_intro_update_and_render(const arcade_input_t *in, u8 is_splash_only) {
             return TITLE_ACT_NONE;
         }
 
-        /* Micro screen-shake +-2 px sur 5 frames lors de l'impact de PREDATOR (t=48..52) */
-        if (g_tick >= 48u && g_tick <= 52u) {
+        /* Micro screen-shake +-2 px sur 5 frames lors de l'impact de PREDATOR (t=24..28) */
+        if (g_tick >= 24u && g_tick <= 28u) {
             shx = ((g_tick & 1u) != 0u) ? 2 : -2;
             shy = ((g_tick & 2u) != 0u) ? 2 : -2;
         }
@@ -155,34 +159,26 @@ u8 title_intro_update_and_render(const arcade_input_t *in, u8 is_splash_only) {
         video_set_thermal_flash(flash ? PAL_MODE_WHITEOUT : PAL_MODE_DAY);
         draw_bg_slices_shake(CROM_ID_UI_TITLE_BG_0, shx, shy);
 
-        /* Frames 0..35 : Verrouillage du viseur laser rouge à 3 points au centre-haut */
-        if (g_tick <= 35u) {
-            s16 lx = (s16)(68 + (s16)(g_tick * 2u));
-            if (lx > 128) lx = 128;
-            if (g_tick == 24u) sound_play_sfx(SND_SFX_LASER_LOCK);
-            (void)video_draw_asset(CROM_ID_LOGO_LASER_LOCK, lx, 26, 0u);
-        }
-
-        /* Frames 36..56+ : Entrée franche du grand bloc PREDATOR en haut (X=160 -> sx=32, Y_top=24) */
-        if (g_tick >= 36u) {
-            u16 idx = (u16)(g_tick - 36u);
+        /* Frames 12..28+ : Entrée franche du grand bloc PREDATOR en haut (X=160 -> sx=32, Y_top=24) */
+        if (g_tick >= 12u) {
+            u16 idx = (u16)(g_tick - 12u);
             s16 py = (idx <= 12u) ? k_pred_drop_y[idx] : 24;
-            if (g_tick == 48u) sound_play_sfx(SND_SFX_LOG_EXPLODE);
+            if (g_tick == 24u) sound_play_sfx(SND_SFX_LOG_EXPLODE);
             (void)video_draw_asset(CROM_ID_LOGO_PREDATOR, (s16)(32 + shx), (s16)(py + shy), 0u);
         }
 
-        /* Frames 58..76+ : Apparition sobre de HUNTER en dessous (X=160 -> sx=80, Y_top=88) */
-        if (g_tick >= 58u) {
-            u16 hd = (u16)(g_tick - 58u);
+        /* Frames 42..58+ : Apparition sobre de HUNTER en dessous (X=160 -> sx=80, Y_top=88) */
+        if (g_tick >= 42u) {
+            u16 hd = (u16)(g_tick - 42u);
             s16 hy = (hd < 10u) ? (s16)(98 - (s16)hd) : 88;
             u8 h_lv = (hd < 16u) ? (u8)(hd + 1u) : 16u;
-            if (g_tick == 58u) sound_play_sfx(SND_SFX_PREDATOR_CLICK);
+            if (g_tick == 42u) sound_play_sfx(SND_SFX_PREDATOR_CLICK);
             video_set_slot_fade(PAL_LOGO_HUNTER, h_lv);
             (void)video_draw_asset(CROM_ID_LOGO_HUNTER, (s16)(80 + shx), (s16)(hy + shy), 0u);
         }
 
         g_tick++;
-        if (g_tick >= 80u) {
+        if (g_tick >= 64u) {
             video_set_thermal_flash(PAL_MODE_DAY);
             video_set_master_fade(16u);
             video_set_slot_fade(0u, 16u);

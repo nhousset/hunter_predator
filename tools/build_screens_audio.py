@@ -355,7 +355,7 @@ def build_screen_manifest(assets_dir: str, norm_dir: str, base_manifest: str, ou
     with open(base_manifest, "r", encoding="utf-8") as f:
         manifest: List[Dict[str, object]] = json.load(f)
     manifest.extend(build_boot_and_select_screens(assets_dir, norm_dir))
-    for scr_key, raw_name in (("ui_title_bg", "hd_title_bg_clean"), ("ui_controls", "hd_controls_screen"), ("ui_mission_goal", "hd_mission_goal")):
+    for scr_key, raw_name in (("ui_title_bg", "hd_title_bg_clean"), ("ui_controls", "hd_controls_screen"), ("ui_hostage_howto", "hd_hostage_howto_screen")):
         scr_im = resize_crisp(Image.open(resolve_raw_asset(assets_dir, raw_name)), 320, 224, contrast=1.05)
         manifest.extend(save_multi_slices(scr_im, norm_dir, scr_key, [64, 64, 64, 64, 64]))
     manifest.extend(build_howto_controls_sprites(assets_dir, norm_dir))

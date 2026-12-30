@@ -180,9 +180,9 @@ static void compute_magnet_radii(s16 *out_pickup_r, s16 *out_magnet_r, s16 *out_
     s16 base_mag  = (mag_lv > 0u)
                     ? (s16)(MAGNET_RADIUS_UNLOCKED + (s16)(mag_lv - 1u) * 42)
                     : MAGNET_RADIUS_COMFORT;
-    s16 bonus_q8  = (s16)((s16)tag_lv * 102); /* +40% par niveau (102/256 = 0.3984) */
-    *out_pickup_r = (s16)(base_pick + (((s32)base_pick * (s32)bonus_q8) >> 8));
-    *out_magnet_r = (s16)(base_mag  + (((s32)base_mag  * (s32)bonus_q8) >> 8));
+    s16 bonus_q8  = (s16)((u16)tag_lv * 102u); /* +40% par niveau (102/256 = 0.3984) */
+    *out_pickup_r = (s16)(base_pick + (muls16(base_pick, bonus_q8) >> 8));
+    *out_magnet_r = (s16)(base_mag  + (muls16(base_mag,  bonus_q8) >> 8));
     *out_pull_spd = (s16)((mag_lv > 0u || tag_lv > 0u) ? (12u + mag_lv + tag_lv) : 7u);
 }
 
@@ -218,8 +218,8 @@ static void update_dog_tags_magnet(const player_t *pl) {
         if (dist_m <= magnet_r) {
             s32 ux, uy;
             math_unit_vec_fp(dx, dy, &ux, &uy);
-            it->x_fp += (s32)(s16)ux * (s32)pull_spd;
-            it->y_fp += (s32)(s16)uy * (s32)pull_spd;
+            it->x_fp += muls16((s16)ux, pull_spd);
+            it->y_fp += muls16((s16)uy, pull_spd);
         }
     }
 }
@@ -311,14 +311,7 @@ void arsenal_fx_render_ground(s16 cam_x, s16 cam_y) {
     compute_magnet_radii(&dummy_p, &mag_vis_r, &dummy_s);
     if (has_mag == 0u) mag_vis_r = 0;
 
-    for (i = 0u; i < MAX_MORTAR_STRIKES; i++) {
-        const mortar_strike_t *m = &g_mortars[i];
-        if (m->active != 0u && m->tick < MORTAR_FLIGHT_F && ((m->tick & 2u) == 0u)) {
-            (void)video_draw_asset(CROM_ID_WPN_MORTAR_RET,
-                                   (s16)(m->tx - cam_x - 16), (s16)(m->ty - cam_y - 16), 0u);
-        }
-    }
-
+    /* Zéro cible rouge au sol pour le Mortier Auto : l'obus tombe directement en cloche ! */
     for (i = 0u; i < g_active_loot_count; i++) {
         u8 slot = active_loot_ids[i];
         const loot_item_t *it = &g_loot_items[slot];
@@ -338,7 +331,7 @@ void arsenal_fx_render_ground(s16 cam_x, s16 cam_y) {
         } else {
             spr = (it->is_gold != 0u) ? CROM_ID_DOGTAG_GOLD : CROM_ID_DOGTAG_SILVER_0;
         }
-        (void)video_draw_asset(spr, sx, sy, 0u);
+        (void)video_draw_loot(spr, sx, sy);
     }
 }
 
@@ -381,9 +374,9 @@ void arsenal_fx_render_air(s16 cam_x, s16 cam_y) {
         const mortar_strike_t *m = &g_mortars[i];
         if (m->active == 0u) continue;
         if (m->tick < MORTAR_FLIGHT_F) {
-            s16 w = (s16)(m->tick * 12u);
-            s16 wx = (s16)(m->sx + (((s32)(m->tx - m->sx) * (s32)w) >> 8));
-            s16 wy = (s16)(m->sy + (((s32)(m->ty - m->sy) * (s32)w) >> 8));
+            s16 w = (s16)((u16)m->tick * 12u);
+            s16 wx = (s16)(m->sx + (muls16((s16)(m->tx - m->sx), w) >> 8));
+            s16 wy = (s16)(m->sy + (muls16((s16)(m->ty - m->sy), w) >> 8));
             s16 d = (s16)m->tick - 11;
             s16 arc = (s16)(44 - ((d * d) >> 1));
             (void)video_draw_asset_ex(CROM_ID_WPN_MORTAR_SHELL,

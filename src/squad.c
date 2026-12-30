@@ -14,19 +14,13 @@
 
 const hero_def_t g_hero_defs[HERO_COUNT] = {
     {
-        "DUTCH ", 'D', 10u, 640u,  7u, 3u, 180u, 220, 2u,
-        CROM_ID_DUTCH_DOWN_0, CROM_ID_DUTCH_DOWN_1, CROM_ID_DUTCH_UP_0, CROM_ID_DUTCH_UP_1,
-        CROM_ID_DUTCH_SIDE, CROM_ID_DUTCH_SIDE_1, CROM_ID_DUTCH_SHOOT_0, CROM_ID_DUTCH_SHOOT_1,
-        CROM_ID_DUTCH_PORT, CROM_ID_DUTCH_PORT_MUD, PAL_HERO_MUD_DUTCH
-    },
-    {
         "BLAIN ", 'B', 15u, 584u,  3u, 5u, 180u, 210, 2u,
         CROM_ID_BLAIN_DOWN_0, CROM_ID_BLAIN_DOWN_1, CROM_ID_BLAIN_UP_0, CROM_ID_BLAIN_UP_1,
         CROM_ID_BLAIN_SIDE, CROM_ID_BLAIN_SIDE_1, CROM_ID_BLAIN_SHOOT_0, CROM_ID_BLAIN_SHOOT_1,
         CROM_ID_BLAIN_PORT, CROM_ID_BLAIN_PORT_MUD, PAL_HERO_MUD_BLAIN
     },
     {
-        "BILLY ", 'L',  6u, 720u, 13u, 3u, 180u, 155, 2u,
+        "BILLY ", 'L', 10u, 700u, 13u, 3u, 180u, 175, 2u,
         CROM_ID_BILLY_DOWN_0, CROM_ID_BILLY_DOWN_1, CROM_ID_BILLY_UP_0, CROM_ID_BILLY_UP_1,
         CROM_ID_BILLY_SIDE, CROM_ID_BILLY_SIDE_1, CROM_ID_BILLY_SHOOT_0, CROM_ID_BILLY_SHOOT_1,
         CROM_ID_BILLY_PORT, CROM_ID_BILLY_PORT_MUD, PAL_HERO_MUD_BILLY
@@ -38,6 +32,12 @@ const hero_def_t g_hero_defs[HERO_COUNT] = {
         CROM_ID_DILLON_PORT, CROM_ID_DILLON_PORT_MUD, PAL_HERO_MUD_DILLON
     },
     {
+        "DUTCH ", 'D',  6u, 680u,  7u, 3u, 180u, 220, 2u,
+        CROM_ID_DUTCH_DOWN_0, CROM_ID_DUTCH_DOWN_1, CROM_ID_DUTCH_UP_0, CROM_ID_DUTCH_UP_1,
+        CROM_ID_DUTCH_SIDE, CROM_ID_DUTCH_SIDE_1, CROM_ID_DUTCH_SHOOT_0, CROM_ID_DUTCH_SHOOT_1,
+        CROM_ID_DUTCH_PORT, CROM_ID_DUTCH_PORT_MUD, PAL_HERO_MUD_DUTCH
+    },
+    {
         "ANNA  ", 'A',  8u, 688u,  7u, 2u, 180u, 230, 2u,
         CROM_ID_ANNA_DOWN_0, CROM_ID_ANNA_DOWN_1, CROM_ID_ANNA_UP_0, CROM_ID_ANNA_UP_1,
         CROM_ID_ANNA_SIDE, CROM_ID_ANNA_SIDE_1, CROM_ID_ANNA_SHOOT_0, CROM_ID_ANNA_SHOOT_1,
@@ -47,7 +47,7 @@ const hero_def_t g_hero_defs[HERO_COUNT] = {
 
 static squad_state_t g_squad;
 static u16           g_total_kills;
-static u8            g_selected_hero = HERO_DUTCH;
+static u8            g_selected_hero = HERO_BILLY;
 
 void squad_select_hero(u8 hero_idx) {
     if (hero_idx < HERO_COUNT) g_selected_hero = hero_idx;

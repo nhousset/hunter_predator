@@ -39,6 +39,9 @@ FIXED_GROUP_SLOT: Dict[str, int] = {
     "start_off": 83,    "start_on": 84,
     "palm_wall": 85,    "palm_arch": 86,   "floor_decal": 87,
     "gore_crimson": 88, "gore_puddle": 89, "gore_alien": 90,
+    "bunker_url": 91,   "port_dim_0": 92,  "port_dim_1": 93,
+    "port_dim_2": 94,   "port_dim_3": 95,  "hth_cage": 96,
+    "hth_pow": 97,      "hth_medkit": 98,  "hth_bridge": 99,
 }
 
 HERO_MUD_DERIVE: Tuple[Tuple[int, int, str, bool], ...] = (
@@ -49,8 +52,8 @@ HERO_MUD_DERIVE: Tuple[Tuple[int, int, str, bool], ...] = (
     (24, 25, "anna_mud",   True),
 )
 
-MPAL_FIRST_SLOT = 96
-MPAL_CLUSTER_COUNT = 136
+MPAL_FIRST_SLOT = 104
+MPAL_CLUSTER_COUNT = 132
 
 
 def extract_15_ng_colors(pixels_rgb: np.ndarray) -> Tuple[np.ndarray, List[int]]:
@@ -206,7 +209,8 @@ def emit_c_files(
         "#define PAL_HERO_MUD_BILLY  21u",
         "#define PAL_HERO_MUD_DILLON 23u",
         "#define PAL_HERO_MUD_ANNA   25u",
-        "typedef struct { u16 base_tile, tile_pal_offset, logical_w, logical_h; u8 palette_slot, hw_strips, hw_tiles_tall, has_tile_pals; } crom_asset_t;",
+        f"#define CROM_MPAL_FIRST_SLOT {MPAL_FIRST_SLOT}u",
+        "typedef struct __attribute__((aligned(16))) { u16 base_tile, tile_pal_offset, logical_w, logical_h; u8 palette_slot, hw_strips, hw_tiles_tall, has_tile_pals; } crom_asset_t;",
         "typedef struct { u16 slot; u16 colors[16]; } crom_palette_entry_t;",
         f"#define CROM_PALETTE_COUNT   {len(palettes_ng)}u",
         f"#define CROM_ASSET_COUNT     {len(assets_meta)}u",
@@ -236,10 +240,10 @@ def emit_c_files(
     for i in range(0, len(tp_vals), 32):
         lines_c.append("    " + ",".join(f"{v}u" for v in tp_vals[i:i + 32]) + ",")
     lines_c.extend(["};", "const crom_asset_t g_crom_assets[CROM_ASSET_COUNT] = {"])
-    for i in range(0, len(assets_meta), 3):
+    for i in range(0, len(assets_meta), 4):
         row = " ".join(
             f"{{{m['base_tile']}u,{m['tile_pal_offset']}u,{m['logical_w']}u,{m['logical_h']}u,{m['palette_slot']}u,{m['hw_strips']}u,{m['hw_tiles_tall']}u,{m['has_tile_pals']}u}},"
-            for m in assets_meta[i:i + 3]
+            for m in assets_meta[i:i + 4]
         )
         lines_c.append(f"    {row}")
     lines_c.append("};\n")

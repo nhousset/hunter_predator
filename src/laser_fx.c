@@ -302,9 +302,9 @@ void enemies_render_shadows(s16 cam_x, s16 cam_y) {
         s16 sx = (s16)(FP_TO_PX(e->x_fp) - cam_x - 8);
         s16 sy = (s16)(FP_TO_PX(e->y_fp) - cam_y - 8);
         if (sx <= -16 || sx >= SCREEN_W || sy <= -16 || sy >= SCREEN_H) continue;
-        (void)video_draw_asset(CROM_ID_FX_SHADOW_OVAL, sx, sy, 0u);
+        (void)video_draw_shadow(sx, sy);
     }
     if (director_get_boss_pos(&bx, &by) != 0u) {
-        (void)video_draw_asset(CROM_ID_FX_SHADOW_OVAL, (s16)(bx - cam_x - 8), (s16)(by - cam_y - 8), 0u);
+        (void)video_draw_shadow((s16)(bx - cam_x - 8), (s16)(by - cam_y - 8));
     }
 }

@@ -34,9 +34,9 @@ LOGO_ANIM_ENTRIES: List[Dict[str, object]] = [
     _e("sel_corner_tr",     LOGO_V2_SRC,   [2134, 1043,  113, 114], [ 16, 16], "sel_cursor"),
     _e("sel_corner_bl",     LOGO_V2_SRC,   [1209, 1211,  113, 114], [ 16, 16], "sel_cursor"),
     _e("sel_corner_br",     LOGO_V2_SRC,   [2134, 1211,  113, 114], [ 16, 16], "sel_cursor"),
-    _e("logo_start_off",    LOGO_V2_SRC,   [1208, 1359, 1040, 140], [144, 32], "start_off"),
-    _e("logo_start_on",     LOGO_V2_SRC,   [1208, 1532, 1040, 140], [144, 32], "start_on"),
-    _e("logo_laser_lock",   LOGO_ANIM_SRC, [  42,  535,  210, 184], [ 64, 64], "fx_laser"),
+    _e("logo_start_off",    LOGO_V2_SRC,          [1208, 1359, 1040, 140], [144, 32], "start_off"),
+    _e("logo_start_on",     LOGO_V2_SRC,          [1208, 1532, 1040, 140], [144, 32], "start_on"),
+    _e("logo_bunker_url",   "hd_bunker_url_sprite",[ 100,  804, 2104, 128], [256, 16], "bunker_url"),
 ]
 
 HOSTAGE_GATE_RADAR_ENTRIES: List[Dict[str, object]] = [
@@ -232,7 +232,6 @@ AUTO_BOMBS_ARSENAL_ENTRIES: List[Dict[str, object]] = [
     _e("wpn_plasma_bolt",  "hd_auto_bombs_arsenal", [1122, 1040, 194, 173], [16, 16], "fx_plasma"),
     _e("wpn_plasma_spark", "hd_auto_bombs_arsenal", [1338, 1126, 136, 146], [16, 16], "fx_plasma"),
     _e("wpn_mortar_shell", "hd_auto_bombs_arsenal", [1694,  930, 202, 146], [16, 16], "c4_bomb"),
-    _e("wpn_mortar_ret",   "hd_auto_bombs_arsenal", [1790, 1078, 220, 216], [32, 32], "fx_laser"),
     _e("wpn_mortar_blast", "hd_auto_bombs_arsenal", [1995,  996, 249, 297], [32, 32], "fx_explosion"),
     _e("hud_rack_machete", "hd_auto_bombs_arsenal", [ 166, 1426, 196, 194], [16, 16], "roul_gold", opaque=True, multi_pal=True),
     _e("hud_rack_rifle",   "hd_auto_bombs_arsenal", [ 522, 1426, 196, 194], [16, 16], "roul_gold", opaque=True, multi_pal=True),
@@ -266,6 +265,25 @@ BLOOD_GORE_ENTRIES: List[Dict[str, object]] = [
     _e("gore_alien_pl_1",  "hd_blood_gore_fx", [1856, 1464, 408, 184], [16, 16], "gore_alien"),
 ]
 
+# Animated Hostage Rescue Tutorial Sprites (hd_hostage_howto_anim, strict blood-safe red cross protection)
+HOSTAGE_HOWTO_ANIM_ENTRIES: List[Dict[str, object]] = [
+    _e("hth_cage_closed",  "hd_hostage_howto_anim", [  84,  128, 404, 430], [48, 48], "hth_cage"),
+    _e("hth_cage_sparks",  "hd_hostage_howto_anim", [ 553,  128, 469, 430], [48, 48], "hth_cage"),
+    _e("hth_cage_burst",   "hd_hostage_howto_anim", [1030,  101, 542, 480], [48, 48], "hth_cage"),
+    _e("hth_beacon_wave",  "hd_hostage_howto_anim", [1608,  235, 210, 213], [16, 16], "hud_arr_cool"),
+    _e("hth_lock_open",    "hd_hostage_howto_anim", [1866,  259, 142, 174], [16, 16], "hth_cage"),
+    _e("hth_wreck_kneel",  "hd_hostage_howto_anim", [  68,  774, 474, 377], [48, 32], "hth_pow"),
+    _e("hth_wreck_stand",  "hd_hostage_howto_anim", [ 586,  775, 473, 376], [48, 32], "hth_pow"),
+    _e("hth_pow_cheer",    "hd_hostage_howto_anim", [1196,  774, 199, 300], [32, 32], "hth_pow", sgroup="hth_pow", target_h=26.0, is_ref=True),
+    _e("hth_pow_salute",   "hd_hostage_howto_anim", [1531,  770, 243, 306], [32, 32], "hth_pow", sgroup="hth_pow", target_h=26.0),
+    _e("hth_pow_run",      "hd_hostage_howto_anim", [1895,  768, 248, 299], [32, 32], "hth_pow", sgroup="hth_pow", target_h=26.0),
+    _e("hth_dogtag",       "hd_hostage_howto_anim", [ 608, 1345, 166, 211], [16, 16], "hth_medkit"),
+    _e("hth_medkit",       "hd_hostage_howto_anim", [ 884, 1364, 188, 167], [32, 16], "hth_medkit"),
+    _e("hth_gold_key",     "hd_hostage_howto_anim", [1175, 1345, 185, 198], [32, 32], "hth_bridge"),
+    _e("hth_bridge_open",  "hd_hostage_howto_anim", [1465, 1345, 227, 217], [32, 32], "hth_bridge"),
+    _e("hth_gold_star",    "hd_hostage_howto_anim", [1788, 1350, 198, 208], [16, 16], "hth_bridge"),
+]
+
 EXT_SPRITE_PRESETS: List[Dict[str, object]] = (
     LOGO_ANIM_ENTRIES
     + HOSTAGE_GATE_RADAR_ENTRIES
@@ -275,4 +293,5 @@ EXT_SPRITE_PRESETS: List[Dict[str, object]] = (
     + ANIM_8WAY_ENEMY_ENTRIES
     + AUTO_BOMBS_ARSENAL_ENTRIES
     + BLOOD_GORE_ENTRIES
+    + HOSTAGE_HOWTO_ANIM_ENTRIES
 )

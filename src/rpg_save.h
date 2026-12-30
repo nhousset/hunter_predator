@@ -27,13 +27,13 @@
 #define SKILL_AP_ROUNDS         4u      /* Arsenal 2  : Balles Perforantes (1/4 brise camou) */
 #define SKILL_COOLING           5u      /* Arsenal 3  : Refroidissement (-25% chaleur) */
 #define SKILL_SAPPER            6u      /* Guérilla 1 : Sapeur (pièges réarmés 2x vite) */
-#define SKILL_LASER_REFLEX      7u      /* Guérilla 2 : Réflexe Laser (+20% délai lock) */
+#define SKILL_SHOCK_REFLEX      7u      /* Guérilla 2 : Réflexe Commando (+20% invincibilité) */
 #define SKILL_TRAP_MASTER       8u      /* Guérilla 3 : Maître des Pièges (x2 dégâts / +50%) */
 
 /* Cartes de Largage en Mission (1 choix sur 3) */
 #define CARD_INCENDIARY         0u      /* Munitions Incendiaires */
-#define CARD_SWAMP_BOOTS        1u      /* Bottes de Marais */
-#define CARD_MOTION_TRACKER     2u      /* Détecteur Thermique */
+#define CARD_SWAMP_BOOTS        1u      /* Bottes Commando */
+#define CARD_TAG_MAGNET         2u      /* Aimant à Plaques */
 #define CARD_PULLEYS            3u      /* Poulies Renforcées */
 #define CARD_MEDEVAC            4u      /* Ration Médicale */
 
@@ -91,7 +91,6 @@ const char *rpg_get_card_desc(u8 card_id);
 
 u32  rpg_calc_score(u32 base_pts, u8 combo, u8 is_trap);
 u8   rpg_get_loop_mult(void);
-u8   rpg_get_laser_lock_frames(void);
 u16  rpg_get_hero_mud_frames(u8 is_dutch);
 u8   rpg_get_cloak_level(void);
 u8   rpg_get_dash_frames(void);

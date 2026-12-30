@@ -57,11 +57,12 @@ def crop_and_matte(
         dtype=np.uint8,
     )
     is_gore = name.startswith("gore_")
+    strict_red = is_gore or name.startswith(("logo_bunker_url", "hth_"))
     clean_rgb, fg = matte_magenta_clean(
         rgb, preserve_dither_holes=True,
         min_comp_px=(2 if (dither_holes or is_gore) else 10),
         strip_mag_shadow=(not keep_shadow),
-        strict_blood_magenta=is_gore,
+        strict_blood_magenta=strict_red,
     )
     if name.startswith("logo_sheen_"):
         r, g, b = clean_rgb[:, :, 0].astype(np.int16), clean_rgb[:, :, 1].astype(np.int16), clean_rgb[:, :, 2].astype(np.int16)

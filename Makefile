@@ -36,7 +36,7 @@ endif
 
 ADPCMTOOL       := /usr/bin/adpcmtool.py
 
-CFLAGS          := -m68000 -mstrict-align -fno-store-merging -fno-tree-slp-vectorize -fno-builtin \
+CFLAGS          := -m68000 -mstrict-align -fno-store-merging -fno-tree-slp-vectorize -fno-jump-tables -fno-builtin \
                    -std=c99 -O2 -fomit-frame-pointer -ffreestanding -fno-pic \
                    -Wall -Wextra -Werror -Isrc -I$(GEN_DIR)
 LDFLAGS         := -m68000 -mstrict-align -nostdlib -Wl,--build-id=none -T src/neocd.ld -lgcc
@@ -74,6 +74,7 @@ OBJS            := $(CRT0_OBJ) \
                    $(OBJ_DIR)/ui_screens.o \
                    $(OBJ_DIR)/title_intro.o \
                    $(OBJ_DIR)/howto_anim.o \
+                   $(OBJ_DIR)/howto_hostages.o \
                    $(OBJ_DIR)/ui_pause_upg.o \
                    $(OBJ_DIR)/proc_map.o \
                    $(OBJ_DIR)/gore_fx.o \

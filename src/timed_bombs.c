@@ -226,7 +226,7 @@ void timed_bombs_render(s16 cam_x, s16 cam_y) {
         if (p->ttl < 120u && ((p->ttl & 4u) != 0u)) continue;
         bob = ((p->ttl & 16u) != 0u) ? -2 : 0;
         spr = (p->is_pack != 0u) ? CROM_ID_C4_LOOT_PACK : CROM_ID_C4_LOOT_GREN;
-        (void)video_draw_asset(spr, (s16)(p->wx - cam_x - 8), (s16)(p->wy - cam_y - 10 + bob), 0u);
+        (void)video_draw_loot(spr, (s16)(p->wx - cam_x - 8), (s16)(p->wy - cam_y - 10 + bob));
     }
 
     for (i = 0u; i < MAX_ARMED_BOMBS; i++) {
@@ -246,7 +246,7 @@ void timed_bombs_render(s16 cam_x, s16 cam_y) {
         else if (b->timer > 12u) spr = CROM_ID_C4_ARMED_3;
         else                     spr = ((b->timer & 2u) != 0u) ? CROM_ID_C4_ARMED_4 : CROM_ID_C4_ARMED_3;
 
-        (void)video_draw_asset(spr, (s16)(wx - cam_x - 8), (s16)(wy - cam_y - 10 - arc_y), 0u);
+        (void)video_draw_prop(spr, (s16)(wx - cam_x - 8), (s16)(wy - cam_y - 10 - arc_y), 0u, 0u);
     }
 }
 

@@ -355,15 +355,15 @@ def audit_codebase_and_budgets(repo_root: Path, files: dict[str, bytes], n_audio
     vid_h = (repo_root / "src" / "video.h").read_text(encoding="utf-8")
     m_spr = re.search(r"#define\s+NEO_MAX_SPRITES\s+(\d+)u", vid_h)
     m_sl = re.search(r"#define\s+NEO_MAX_SCANLINE_SPRITES\s+(\d+)u", vid_h)
-    if not m_spr or int(m_spr.group(1)) >= 380 or not m_sl or int(m_sl.group(1)) >= 96:
-        raise AssertionError("video.h must enforce NEO_MAX_SPRITES < 380 and NEO_MAX_SCANLINE_SPRITES < 96")
+    if not m_spr or int(m_spr.group(1)) >= 300 or not m_sl or int(m_sl.group(1)) >= 80:
+        raise AssertionError("video.h must enforce NEO_MAX_SPRITES < 300 and NEO_MAX_SCANLINE_SPRITES < 80")
 
     pstats = repo_root / "build" / "preview_stats.json"
     if pstats.is_file():
         import json
         for sname, st in json.loads(pstats.read_text(encoding="utf-8")).items():
-            if st["sprites"] >= 380 or st["peak_scanline"] >= 96:
-                raise AssertionError(f"Preview {sname} exceeded LSPC2 budget: {st}")
+            if st["sprites"] >= 300 or st["peak_scanline"] >= 80:
+                raise AssertionError(f"Preview {sname} exceeded LSPC2 budget (<300 spr, <80/sl): {st}")
     return spr_tiles, n_pals
 
 

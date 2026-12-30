@@ -161,61 +161,6 @@ def patch_weapon_medallions(assets_dir: str, norm_dir: str) -> None:
             Image.fromarray(out, mode="RGBA").save(os.path.join(norm_dir, f"{prefix}_{uid}.png"))
 
 
-_FONT_5X7: Dict[str, Tuple[int, ...]] = {
-    " ": (0, 0, 0, 0, 0, 0, 0),
-    "A": (0x0E, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11),
-    "C": (0x0E, 0x11, 0x10, 0x10, 0x10, 0x11, 0x0E),
-    "D": (0x1E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x1E),
-    "E": (0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x1F),
-    "I": (0x0E, 0x04, 0x04, 0x04, 0x04, 0x04, 0x0E),
-    "J": (0x07, 0x02, 0x02, 0x02, 0x12, 0x12, 0x0C),
-    "L": (0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x1F),
-    "N": (0x11, 0x19, 0x15, 0x13, 0x11, 0x11, 0x11),
-    "O": (0x0E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E),
-    "P": (0x1E, 0x11, 0x11, 0x1E, 0x10, 0x10, 0x10),
-    "R": (0x1E, 0x11, 0x11, 0x1E, 0x14, 0x12, 0x11),
-    "S": (0x0F, 0x10, 0x10, 0x0E, 0x01, 0x01, 0x1E),
-    "U": (0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E),
-}
-
-
-def _stamp_steel_text_5x7(canvas: np.ndarray, text: str, cy_top: int) -> None:
-    """Stamp crisp brushed-steel 5x7 pixel-art subtitle centered horizontally on a 320x224 RGB array."""
-    adv = 6
-    total_w = len(text) * adv - 1
-    x0 = (canvas.shape[1] - total_w) // 2
-    mask = np.zeros((9, total_w + 2), dtype=bool)
-    for ci, ch in enumerate(text):
-        rows = _FONT_5X7.get(ch, _FONT_5X7[" "])
-        gx = 1 + ci * adv
-        for ry, bits in enumerate(rows):
-            for rx in range(5):
-                if (bits >> (4 - rx)) & 1:
-                    mask[1 + ry, gx + rx] = True
-    # 1px dark steel outline around glyphs
-    outline = np.zeros_like(mask)
-    for dy in (-1, 0, 1):
-        for dx in (-1, 0, 1):
-            if dy != 0 or dx != 0:
-                s = np.zeros_like(mask)
-                sy0, sy1 = max(0, dy), mask.shape[0] + min(0, dy)
-                sx0, sx1 = max(0, dx), mask.shape[1] + min(0, dx)
-                s[sy0:sy1, sx0:sx1] = mask[sy0 - dy:sy1 - dy, sx0 - dx:sx1 - dx]
-                outline |= s
-    outline &= ~mask
-    sub = canvas[cy_top - 1:cy_top + 8, x0 - 1:x0 + total_w + 1]
-    sub[outline] = (8, 10, 14)
-    for ry in range(7):
-        t = ry / 6.0
-        col = (
-            int(round(224 * (1.0 - t) + 136 * t)),
-            int(round(232 * (1.0 - t) + 148 * t)),
-            int(round(240 * (1.0 - t) + 160 * t)),
-        )
-        row_m = mask[1 + ry]
-        sub[1 + ry, row_m] = col
-
-
 def _save_screen_slices_320(arr_rgb: np.ndarray, norm_dir: str, prefix: str) -> List[Dict[str, object]]:
     entries: List[Dict[str, object]] = []
     rgba = _to_safe_opaque_rgba(arr_rgb)
@@ -231,7 +176,7 @@ def _save_screen_slices_320(arr_rgb: np.ndarray, norm_dir: str, prefix: str) -> 
 
 
 def build_boot_and_select_screens(assets_dir: str, norm_dir: str) -> List[Dict[str, object]]:
-    """Build ui_bellevue_0..4 (#000000), ui_bunker_0..4 (+ subtitle), ui_select_0..4 (clean) & golden rails."""
+    """Build ui_bellevue_0..4 (#000000), ui_bunker_0..4 (compact collab, no author subtitle), ui_select_0..4 & rails."""
     out: List[Dict[str, object]] = []
 
     # 1. Bellevue Studio minimal boot screen on pure #000000 black
@@ -242,13 +187,12 @@ def build_boot_and_select_screens(assets_dir: str, norm_dir: str) -> List[Dict[s
     bel[bel.max(axis=2) <= 10] = (0, 0, 0)
     out.extend(_save_screen_slices_320(bel, norm_dir, "ui_bellevue"))
 
-    # 2. Le Bunker boot screen + sober brushed-steel "UN JEU DE NICOLAS DUPLESSIER"
+    # 2. Collaboration Le Bunker boot screen on pure #000000 black (no author subtitle)
     bun = np.array(
         Image.open(resolve_raw_asset(assets_dir, "hd_splash_bunker")).convert("RGB").resize((320, 224), Image.Resampling.LANCZOS),
         dtype=np.uint8,
     )
-    bun[bun.max(axis=2) <= 5] = (0, 0, 0)
-    _stamp_steel_text_5x7(bun, "UN JEU DE NICOLAS DUPLESSIER", 198)
+    bun[bun.max(axis=2) <= 8] = (0, 0, 0)
     out.extend(_save_screen_slices_320(bun, norm_dir, "ui_bunker"))
 
     # 3. Clean Commando Selection screen (ZERO painted yellow frame on Dutch, 4 empty dark alcoves)

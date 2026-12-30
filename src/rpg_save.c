@@ -36,13 +36,13 @@ static const char *const k_skill_descs[SKILL_COUNT] = {
 };
 
 static const char *const k_card_titles[DROP_CARD_COUNT] = {
-    "MUNITIONS INCENDIAIRES", "BOTTES DE MARAIS      ", "DÉTECTEUR THERMIQUE   ",
+    "MUNITIONS INCENDIAIRES", "BOTTES COMMANDO       ", "AIMANT À PLAQUES      ",
     "POULIES RENFORCÉES    ", "RATION MÉDICALE       "
 };
 
 static const char *const k_card_descs[DROP_CARD_COUNT] = {
     "+1 DÉGÂT BALLE & ZONE D'EXPLOSION ", "VITESSE +15% & DURÉE BOUE +2 SEC  ",
-    "PORTÉE TIR +36PX & RADAR PROXIMITÉ", "RECHARGE PIÈGES -35% & +30% SURCH.",
+    "RAYON AIMANT +40% & PORTÉE +36PX  ", "RECHARGE PIÈGES -35% & +30% SURCH.",
     "SOIN +4 PV / RÉANIME 1 K.O. +50%  "
 };
 
@@ -141,7 +141,7 @@ void rpg_save_init(void) {
         for (i = 0u; i < (u16)sizeof(SaveData); i++) dst[i] = g_mc_buf[20u + i];
         if (cand.magic == SAVE_MAGIC_HP && cand.crc16 == compute_save_crc16(&cand)) {
             g_save = cand;
-            rpg_start_run(DIFF_RECRUIT);
+            rpg_start_run(DIFF_COMMANDO);
             return;
         }
     } else if (!neocd_bram_is_bios_formatted()) {
@@ -151,14 +151,14 @@ void rpg_save_init(void) {
         if (cand.magic == SAVE_MAGIC_HP && cand.crc16 == compute_save_crc16(&cand)) {
             g_cd_save_mode = 2u;
             g_save = cand;
-            rpg_start_run(DIFF_RECRUIT);
+            rpg_start_run(DIFF_COMMANDO);
             return;
         }
     }
 
     load_default_save();
     rpg_save_flush();
-    rpg_start_run(DIFF_RECRUIT);
+    rpg_start_run(DIFF_COMMANDO);
 }
 
 static u8 calc_loop_mult(u8 loop_num) {
@@ -276,26 +276,21 @@ const char *rpg_get_card_desc(u8 id)   { return (id < DROP_CARD_COUNT) ? k_card_
 
 u32 rpg_calc_score(u32 base_pts, u8 combo, u8 is_trap) {
     u32 pts = base_pts;
+    u16 mult;
     if (is_trap != 0u && rpg_has_skill(SKILL_TRAP_MASTER) != 0u) pts += (pts >> 1);
     if (combo == 0u) combo = 1u;
-    return pts * (u32)combo * (u32)g_run.loop_mult;
+    mult = (u16)mulu16(combo, g_run.loop_mult);
+    return mulu16((u16)pts, mult) + (mulu16((u16)(pts >> 16), mult) << 16);
 }
 
 u8 rpg_get_loop_mult(void) { return g_run.loop_mult; }
-
-u8 rpg_get_laser_lock_frames(void) {
-    u8 base = (g_run.current_loop == 1u) ? 96u :
-              ((g_run.current_loop == 2u) ? 66u : ((g_run.current_loop == 3u) ? 42u : 34u));
-    if (rpg_has_skill(SKILL_LASER_REFLEX) != 0u) base = (u8)(base + (base >> 2));
-    return base;
-}
 
 u16 rpg_get_hero_mud_frames(u8 is_dutch) {
     u16 base = (g_run.current_loop == 1u) ? 720u :
                ((g_run.current_loop == 2u) ? 540u : ((g_run.current_loop == 3u) ? 360u : 300u));
     if (is_dutch != 0u) base = (u16)(base + (base >> 1));
     if (rpg_has_skill(SKILL_MUD_SKIN) != 0u) base = (u16)(base + 180u);
-    if (g_run.cards[CARD_SWAMP_BOOTS] > 0u)  base = (u16)(base + (u16)g_run.cards[CARD_SWAMP_BOOTS] * 120u);
+    if (g_run.cards[CARD_SWAMP_BOOTS] > 0u)  base = (u16)(base + (u16)mulu16(g_run.cards[CARD_SWAMP_BOOTS], 120u));
     return base;
 }
 
@@ -331,7 +326,7 @@ u8 rpg_modify_trap_damage(u8 base_dmg) {
 }
 
 u16 rpg_modify_walk_speed(u16 spd) { return (g_run.cards[CARD_SWAMP_BOOTS] > 0u) ? (u16)(spd + (spd >> 3)) : spd; }
-s16 rpg_get_bonus_range(void)      { return (s16)((s16)g_run.cards[CARD_MOTION_TRACKER] * 36); }
+s16 rpg_get_bonus_range(void)      { return (s16)muls16(g_run.cards[CARD_TAG_MAGNET], 36); }
 u8  rpg_get_bonus_bullet_dmg(void) { return g_run.cards[CARD_INCENDIARY]; }
 u32 rpg_get_high_score(void)       { return g_save.top5[0].score; }
 u8  rpg_qualifies_highscore(u32 s) { return (u8)(s > g_save.top5[HIGHSCORE_COUNT - 1u].score); }

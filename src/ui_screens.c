@@ -6,6 +6,7 @@
 #include "ui_screens.h"
 #include "title_intro.h"
 #include "howto_anim.h"
+#include "howto_hostages.h"
 #include "video.h"
 #include "fix_hud.h"
 #include "rpg_save.h"
@@ -44,24 +45,18 @@ static void enter_screen(u8 next_scr) {
         g_sel_idle_div = 0u; g_sel_idle_step = 0u;
         g_sel_act_div = 0u;  g_sel_step6 = 0u;
     }
-    if (next_scr == SCR_TITLE) {
-        title_intro_reset();
-    } else if (next_scr == STATE_HOW_TO_PLAY) {
-        howto_anim_reset(1u);
-    } else if (next_scr == SCR_CONTROLS) {
-        howto_anim_reset(0u);
-    } else if (next_scr == SCR_CUT_GAMEOVER) {
-        sound_play_bgm(BGM_STOP);
-        sound_play_sfx(SND_SFX_LOG_EXPLODE);
-    } else if (next_scr == SCR_CUT_TRUE_END || next_scr == SCR_LOOP_CLEAR) {
-        sound_play_bgm(BGM_VICTORY);
-    } else if (next_scr != SCR_GAMEPLAY && next_scr != SCR_ATTRACT_DEMO && next_scr != SCR_CUT_BRIEFING) {
-        sound_play_bgm(BGM_MENU);
-    }
+    if (next_scr == SCR_TITLE)                 title_intro_reset();
+    else if (next_scr == STATE_HOW_TO_PLAY)    howto_anim_reset(1u);
+    else if (next_scr == SCR_CONTROLS)         howto_anim_reset(0u);
+    else if (next_scr == SCR_ATTRACT_HOSTAGES) howto_hostages_reset(1u);
+    else if (next_scr == SCR_MISSION_GOAL)     howto_hostages_reset(0u);
+    else if (next_scr == SCR_CUT_GAMEOVER)     { sound_play_bgm(BGM_STOP); sound_play_sfx(SND_SFX_LOG_EXPLODE); }
+    else if (next_scr == SCR_CUT_TRUE_END || next_scr == SCR_LOOP_CLEAR) sound_play_bgm(BGM_VICTORY);
+    else if (next_scr != SCR_GAMEPLAY && next_scr != SCR_ATTRACT_DEMO)   sound_play_bgm(BGM_MENU);
 }
 
 void ui_screens_init(void) {
-    g_diff_sel = 1u; /* DUTCH sélectionné par défaut (colonne 1) */
+    g_diff_sel = 1u; /* BILLY (NORMAL) sélectionné par défaut (colonne 1) */
     g_sel_confirm_timer = 0u;
     g_qg_branch = 0u; g_qg_tier = 0u; g_init_pos = 0u;
     g_initials[0] = 'D'; g_initials[1] = 'U'; g_initials[2] = 'T';
@@ -197,21 +192,25 @@ u8 ui_screens_update_and_render(const arcade_input_t *in) {
     } else if (g_scr == STATE_HOW_TO_PLAY) {
         u8 act = howto_anim_update_and_render(in);
         if (act == HOWTO_ACT_CONFIRM)           enter_screen(SCR_SELECT_COMMANDO);
-        else if (act == HOWTO_ACT_ATTRACT_DONE) enter_screen(SCR_ATTRACT_RANK);
+        else if (act == HOWTO_ACT_ATTRACT_DONE) enter_screen(SCR_ATTRACT_HOSTAGES);
+    } else if (g_scr == SCR_ATTRACT_HOSTAGES) {
+        u8 hact = howto_hostages_update_and_render(in);
+        if (hact == HTH_ACT_CONFIRM)            enter_screen(SCR_SELECT_COMMANDO);
+        else if (hact == HTH_ACT_ATTRACT_DONE)  enter_screen(SCR_ATTRACT_RANK);
     } else if (g_scr == SCR_ATTRACT_RANK) {
         render_ranking_table(1u);
         if (start_or_ab != 0u) { sound_play_sfx(SND_SFX_UI_BLIP); enter_screen(SCR_SELECT_COMMANDO); }
         else if (g_scr_timer >= 360u) {
-            squad_select_hero(HERO_DUTCH);
+            squad_select_hero(HERO_BILLY);
             rpg_start_run(DIFF_COMMANDO); enter_screen(SCR_ATTRACT_DEMO); sound_play_bgm(BGM_JUNGLE);
             return UI_REQ_NEW_RUN;
         }
     } else if (g_scr == SCR_SELECT_COMMANDO) {
-        static const u8  k_hero_map[4] = { HERO_BLAIN, HERO_DUTCH, HERO_DILLON, HERO_BILLY };
+        static const u8  k_hero_map[4] = { HERO_BLAIN, HERO_BILLY, HERO_DILLON, HERO_DUTCH };
         static const u8  k_diff_map[4] = { DIFF_RECRUIT, DIFF_COMMANDO, DIFF_PREDATOR, DIFF_EXTREME };
-        static const s16 k_col_x0[4]   = {   9,  85, 160, 236 };
-        static const s16 k_col_x1[4]   = {  84, 159, 235, 310 };
-        static const s16 k_col_cx[4]   = {  46, 122, 197, 273 };
+        static const s16 k_col_x0[4]   = {  10,  86, 163, 239 };
+        static const s16 k_col_x1[4]   = {  85, 162, 238, 315 };
+        static const s16 k_col_cx[4]   = {  48, 124, 200, 277 };
         static const u8  k_idle_oct[4] = { OCT_S, OCT_SE, OCT_S, OCT_SW };
         static const u8  k_act_oct[4]  = { OCT_SE, OCT_E, OCT_SE, OCT_SW };
         static const char *const k_pv_str[4] = { "150", "100", "080", "060" };
@@ -233,14 +232,17 @@ u8 ui_screens_update_and_render(const arcade_input_t *in) {
         }
         step4 = (u8)((g_scr_timer >> 2) & 3u);
 
-        /* 1. Châssis acier neutre hd_select_commando_clean (ZÉRO cadre jaune peint sur Dutch !) */
+        /* 1. Châssis acier neutre hd_select_commando_clean (0=Blain, 1=Billy, 2=Dillon, 3=Dutch) */
         draw_fullscreen_320(CROM_ID_UI_SELECT_0);
 
-        /* 2. Les 4 commandos animés en temps réel dans les 4 alcôves sombres (pieds à Y=158, SCB2=0x0FFF) */
+        /* 2. Haut alcôve : Portrait Photo 48x48 (éclairé/assombri) + Bas alcôve : Sprite 32x32 animé */
         for (col = 0u; col < 4u; col++) {
             u8 hero = k_hero_map[col], hf = 0u, pal_ov = 0u;
             s16 cx = k_col_cx[col];
+            u16 photo = (col == g_diff_sel) ? (u16)(CROM_ID_SEL_PHOTO_LIT_0 + col)
+                                            : (u16)(CROM_ID_SEL_PHOTO_DIM_0 + col);
             u16 spr;
+            (void)video_draw_asset(photo, (s16)(cx - 24), 85, 0u);
             if (col == g_diff_sel) {
                 if (g_sel_confirm_timer > 0u) {
                     spr = ((g_sel_confirm_timer & 4u) != 0u) ? g_hero_defs[hero].spr_shoot_0 : g_hero_defs[hero].spr_shoot_1;
@@ -253,11 +255,11 @@ u8 ui_screens_update_and_render(const arcade_input_t *in) {
                 u8 ph = (u8)((g_sel_idle_step + col) & 3u);
                 spr = player_get_hero_run_asset(hero, k_idle_oct[ph], (u8)((ph & 1u) << 1), 0u, &hf);
             }
-            (void)video_draw_asset(CROM_ID_FX_SHADOW_OVAL, (s16)(cx - 8), 150, 0u);
-            (void)video_draw_asset_ex(spr, (s16)(cx - 16), 128, pal_ov, hf);
+            (void)video_draw_asset(CROM_ID_FX_SHADOW_OVAL, (s16)(cx - 8), 163, 0u);
+            (void)video_draw_asset_ex(spr, (s16)(cx - 16), 141, pal_ov, hf);
             if (col == g_diff_sel && g_sel_confirm_timer == 0u && (g_scr_timer & 7u) < 3u) {
                 s16 spk_dx = (hf != 0u) ? -17 : 5;
-                (void)video_draw_asset(CROM_ID_SPARK_0, (s16)(cx + spk_dx), 134, 0u);
+                (void)video_draw_asset(CROM_ID_SPARK_0, (s16)(cx + spk_dx), 147, 0u);
             }
         }
 
@@ -265,16 +267,16 @@ u8 ui_screens_update_and_render(const arcade_input_t *in) {
         x0 = k_col_x0[g_diff_sel]; x1 = k_col_x1[g_diff_sel];
         p = ((g_scr_timer & 16u) != 0u) ? 1 : 0;
         video_set_pal_highlight(PAL_SEL_CURSOR, (u8)((g_scr_timer & 8u) != 0u));
-        (void)video_draw_asset(CROM_ID_SEL_RAIL_H,    (s16)(x0 + 14),     (s16)(44 - p),  0u);
-        (void)video_draw_asset(CROM_ID_SEL_RAIL_H,    (s16)(x0 + 14),     (s16)(198 + p), 0u);
-        (void)video_draw_asset(CROM_ID_SEL_RAIL_V,    (s16)(x0 - p),      60,             0u);
-        (void)video_draw_asset_ex(CROM_ID_SEL_RAIL_V, (s16)(x1 - 15 + p), 60,             0u, 1u);
-        (void)video_draw_asset(CROM_ID_SEL_CORNER_TL, (s16)(x0 - p),      (s16)(44 - p),  0u);
-        (void)video_draw_asset(CROM_ID_SEL_CORNER_TR, (s16)(x1 - 15 + p), (s16)(44 - p),  0u);
-        (void)video_draw_asset(CROM_ID_SEL_CORNER_BL, (s16)(x0 - p),      (s16)(186 + p), 0u);
-        (void)video_draw_asset(CROM_ID_SEL_CORNER_BR, (s16)(x1 - 15 + p), (s16)(186 + p), 0u);
+        (void)video_draw_asset(CROM_ID_SEL_RAIL_H,    (s16)(x0 + 14),     (s16)(42 - p),  0u);
+        (void)video_draw_asset(CROM_ID_SEL_RAIL_H,    (s16)(x0 + 14),     (s16)(200 + p), 0u);
+        (void)video_draw_asset(CROM_ID_SEL_RAIL_V,    (s16)(x0 - p),      58,             0u);
+        (void)video_draw_asset_ex(CROM_ID_SEL_RAIL_V, (s16)(x1 - 15 + p), 58,             0u, 1u);
+        (void)video_draw_asset(CROM_ID_SEL_CORNER_TL, (s16)(x0 - p),      (s16)(42 - p),  0u);
+        (void)video_draw_asset(CROM_ID_SEL_CORNER_TR, (s16)(x1 - 15 + p), (s16)(42 - p),  0u);
+        (void)video_draw_asset(CROM_ID_SEL_CORNER_BL, (s16)(x0 - p),      (s16)(188 + p), 0u);
+        (void)video_draw_asset(CROM_ID_SEL_CORNER_BR, (s16)(x1 - 15 + p), (s16)(188 + p), 0u);
 
-        /* 4. Texte dynamique propre en bas à gauche (FIX X=2..24 nettoyé sur Y=27..28 = ty 25..26) */
+        /* 4. Texte dynamique propre en bas à gauche (OTAGES : X   PV : YYY) */
         fix_hud_puts(2u, 25u, HUD_PAL_WHITE, "                       ");
         fix_hud_puts(2u, 26u, HUD_PAL_WHITE, "                       ");
         fix_hud_puts(3u, 26u, HUD_PAL_GOLD,  "OTAGES : ");
@@ -284,11 +286,9 @@ u8 ui_screens_update_and_render(const arcade_input_t *in) {
 
         if (g_sel_confirm_timer > 0u) {
             g_sel_confirm_timer--;
-            if (g_sel_confirm_timer == 0u) {
-                enter_screen(SCR_CONTROLS);
-            }
+            if (g_sel_confirm_timer == 0u) enter_screen(SCR_CONTROLS);
         } else if (g_scr_timer > 8u && start_or_ab != 0u) {
-            sound_play_sfx((g_diff_sel == 0u) ? SND_SFX_SHOT_HEAVY : SND_SFX_SHOT_M16);
+            sound_play_sfx((g_diff_sel <= 1u) ? SND_SFX_SHOT_HEAVY : SND_SFX_SHOT_M16);
             squad_select_hero(k_hero_map[g_diff_sel]);
             rpg_start_run(k_diff_map[g_diff_sel]);
             g_sel_confirm_timer = 25u;
@@ -304,11 +304,7 @@ u8 ui_screens_update_and_render(const arcade_input_t *in) {
         render_qg_skill_tree();
         if ((in->sys_pressed & SYS_BTN_START) != 0u) { sound_play_sfx(SND_SFX_UI_BLIP); enter_screen(SCR_MISSION_GOAL); }
     } else if (g_scr == SCR_MISSION_GOAL) {
-        draw_fullscreen_320(CROM_ID_UI_MISSION_GOAL_0);
-        if ((g_scr_timer & 16u) != 0u) {
-            fix_hud_puts_centered(25u, HUD_PAL_GOLD, "[ START : LANCER LA MISSION ]");
-        }
-        if ((g_scr_timer > 10u && start_or_ab != 0u) || g_scr_timer >= 480u) {
+        if (howto_hostages_update_and_render(in) == HTH_ACT_CONFIRM) {
             enter_screen(SCR_GAMEPLAY);
             sound_play_bgm(BGM_JUNGLE);
             return UI_REQ_NEW_RUN;

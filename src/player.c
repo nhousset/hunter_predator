@@ -26,35 +26,35 @@ static const u8 k_roll_f18[18]    = { 0u,0u,0u, 1u,1u,1u, 2u,2u,2u, 3u,3u,3u, 4u
 
 /* Cycles de course 4 frames (N, NE, E-fallback, SE, S) à 15 fps (4 VBlanks/frame) */
 static const u16 k_hero_run4[HERO_COUNT][5][4] = {
-    {   /* DUTCH — vraies 8 directions harmonisées */
-        { CROM_ID_D8_DUTCH_N_0,  CROM_ID_D8_DUTCH_N_1,  CROM_ID_D8_DUTCH_N_2,  CROM_ID_D8_DUTCH_N_3  },
-        { CROM_ID_D8_DUTCH_NE_0, CROM_ID_D8_DUTCH_NE_1, CROM_ID_D8_DUTCH_NE_2, CROM_ID_D8_DUTCH_NE_3 },
-        { CROM_ID_D8_DUTCH_E_0,  CROM_ID_D8_DUTCH_E_1,  CROM_ID_D8_DUTCH_E_3,  CROM_ID_D8_DUTCH_E_4  },
-        { CROM_ID_D8_DUTCH_SE_0, CROM_ID_D8_DUTCH_SE_1, CROM_ID_D8_DUTCH_SE_2, CROM_ID_D8_DUTCH_SE_3 },
-        { CROM_ID_D8_DUTCH_S_0,  CROM_ID_D8_DUTCH_S_1,  CROM_ID_D8_DUTCH_S_2,  CROM_ID_D8_DUTCH_S_3  },
-    },
-    {   /* BLAIN — Minigun M134 */
+    {   /* 0: BLAIN — Minigun M134 */
         { CROM_ID_D8_BLAIN_N_0,  CROM_ID_D8_BLAIN_N_1,  CROM_ID_D8_BLAIN_N_2,  CROM_ID_D8_BLAIN_N_1  },
         { CROM_ID_D8_BLAIN_N_0,  CROM_ID_D8_BLAIN_N_1,  CROM_ID_D8_BLAIN_N_2,  CROM_ID_D8_BLAIN_N_1  },
         { CROM_ID_D8_BLAIN_SE_0, CROM_ID_D8_BLAIN_SE_1, CROM_ID_D8_BLAIN_E_0,  CROM_ID_D8_BLAIN_E_1  },
         { CROM_ID_D8_BLAIN_SE_0, CROM_ID_D8_BLAIN_SE_1, CROM_ID_D8_BLAIN_E_0,  CROM_ID_D8_BLAIN_E_1  },
         { CROM_ID_D8_BLAIN_S_0,  CROM_ID_D8_BLAIN_S_1,  CROM_ID_D8_BLAIN_S_2,  CROM_ID_D8_BLAIN_S_1  },
     },
-    {   /* BILLY — Pompe + Machette */
+    {   /* 1: BILLY — Pompe + Machette */
         { CROM_ID_D8_BILLY_N_0,  CROM_ID_D8_BILLY_N_1,  CROM_ID_D8_BILLY_N_2,  CROM_ID_D8_BILLY_N_1  },
         { CROM_ID_D8_BILLY_NE_0, CROM_ID_D8_BILLY_N_1,  CROM_ID_D8_BILLY_NE_0, CROM_ID_D8_BILLY_N_2  },
         { CROM_ID_D8_BILLY_E_0,  CROM_ID_D8_BILLY_E_1,  CROM_ID_D8_BILLY_E_2,  CROM_ID_D8_BILLY_E_1  },
         { CROM_ID_D8_BILLY_E_0,  CROM_ID_D8_BILLY_E_1,  CROM_ID_D8_BILLY_E_2,  CROM_ID_D8_BILLY_E_1  },
         { CROM_ID_D8_BILLY_S_0,  CROM_ID_D8_BILLY_S_1,  CROM_ID_D8_BILLY_S_2,  CROM_ID_D8_BILLY_S_1  },
     },
-    {   /* DILLON — Double MP5 */
+    {   /* 2: DILLON — Double MP5 */
         { CROM_ID_DILLON_UP_0,   CROM_ID_DILLON_UP_1,   CROM_ID_DILLON_UP_0,   CROM_ID_DILLON_UP_1   },
         { CROM_ID_DILLON_UP_0,   CROM_ID_D8_DILLON_E_2, CROM_ID_DILLON_UP_1,   CROM_ID_D8_DILLON_E_2 },
         { CROM_ID_D8_DILLON_E_0, CROM_ID_D8_DILLON_E_1, CROM_ID_D8_DILLON_E_2, CROM_ID_D8_DILLON_E_3 },
         { CROM_ID_D8_DILLON_SE_0,CROM_ID_D8_DILLON_SE_1,CROM_ID_D8_DILLON_SE_2,CROM_ID_D8_DILLON_SE_1},
         { CROM_ID_D8_DILLON_S_0, CROM_ID_D8_DILLON_S_1, CROM_ID_D8_DILLON_S_2, CROM_ID_D8_DILLON_S_1 },
     },
-    {   /* ANNA — Carabine */
+    {   /* 3: DUTCH — M16 / M203 (8 directions harmonisées) */
+        { CROM_ID_D8_DUTCH_N_0,  CROM_ID_D8_DUTCH_N_1,  CROM_ID_D8_DUTCH_N_2,  CROM_ID_D8_DUTCH_N_3  },
+        { CROM_ID_D8_DUTCH_NE_0, CROM_ID_D8_DUTCH_NE_1, CROM_ID_D8_DUTCH_NE_2, CROM_ID_D8_DUTCH_NE_3 },
+        { CROM_ID_D8_DUTCH_E_0,  CROM_ID_D8_DUTCH_E_1,  CROM_ID_D8_DUTCH_E_3,  CROM_ID_D8_DUTCH_E_4  },
+        { CROM_ID_D8_DUTCH_SE_0, CROM_ID_D8_DUTCH_SE_1, CROM_ID_D8_DUTCH_SE_2, CROM_ID_D8_DUTCH_SE_3 },
+        { CROM_ID_D8_DUTCH_S_0,  CROM_ID_D8_DUTCH_S_1,  CROM_ID_D8_DUTCH_S_2,  CROM_ID_D8_DUTCH_S_3  },
+    },
+    {   /* 4: ANNA — Carabine */
         { CROM_ID_ANNA_UP_0,     CROM_ID_ANNA_UP_1,     CROM_ID_ANNA_UP_0,     CROM_ID_ANNA_UP_1     },
         { CROM_ID_ANNA_UP_0,     CROM_ID_ANNA_SIDE,     CROM_ID_ANNA_UP_1,     CROM_ID_ANNA_SIDE_1   },
         { CROM_ID_ANNA_SIDE,     CROM_ID_ANNA_SIDE_1,   CROM_ID_ANNA_SIDE,     CROM_ID_ANNA_SIDE_1   },
@@ -65,14 +65,14 @@ static const u16 k_hero_run4[HERO_COUNT][5][4] = {
 
 /* Cycles de course Profil Est/Ouest 6 frames (15 fps = 4 VBlanks/frame) */
 static const u16 k_hero_prof6[HERO_COUNT][6] = {
-    { CROM_ID_D8_DUTCH_E_0,  CROM_ID_D8_DUTCH_E_1,  CROM_ID_D8_DUTCH_E_2,
-      CROM_ID_D8_DUTCH_E_3,  CROM_ID_D8_DUTCH_E_4,  CROM_ID_D8_DUTCH_E_5  },
     { CROM_ID_D8_BLAIN_SE_0, CROM_ID_D8_BLAIN_SE_1, CROM_ID_D8_BLAIN_E_0,
       CROM_ID_D8_BLAIN_E_1,  CROM_ID_D8_BLAIN_E_0,  CROM_ID_D8_BLAIN_SE_1 },
     { CROM_ID_D8_BILLY_E_0,  CROM_ID_D8_BILLY_E_1,  CROM_ID_D8_BILLY_E_2,
       CROM_ID_BILLY_SIDE_1,  CROM_ID_D8_BILLY_E_2,  CROM_ID_D8_BILLY_E_1  },
     { CROM_ID_D8_DILLON_E_0, CROM_ID_D8_DILLON_E_1, CROM_ID_D8_DILLON_E_2,
       CROM_ID_D8_DILLON_E_3, CROM_ID_D8_DILLON_E_2, CROM_ID_D8_DILLON_E_1 },
+    { CROM_ID_D8_DUTCH_E_0,  CROM_ID_D8_DUTCH_E_1,  CROM_ID_D8_DUTCH_E_2,
+      CROM_ID_D8_DUTCH_E_3,  CROM_ID_D8_DUTCH_E_4,  CROM_ID_D8_DUTCH_E_5  },
     { CROM_ID_ANNA_SIDE,     CROM_ID_ANNA_SIDE_1,   CROM_ID_ANNA_SIDE,
       CROM_ID_ANNA_SIDE_1,   CROM_ID_ANNA_SIDE,     CROM_ID_ANNA_SIDE_1   },
 };
@@ -82,8 +82,8 @@ static player_t g_player;
 u8 player_vec_to_octant(s16 dx, s16 dy) {
     s16 ax = (dx < 0) ? (s16)(-dx) : dx;
     s16 ay = (dy < 0) ? (s16)(-dy) : dy;
-    if (((s32)ax << 8) < ((s32)ay * 106)) return (dy < 0) ? OCT_N : OCT_S;
-    if (((s32)ay << 8) < ((s32)ax * 106)) return (dx >= 0) ? OCT_E : OCT_W;
+    if (((s32)ax << 8) < muls16(ay, 106)) return (dy < 0) ? OCT_N : OCT_S;
+    if (((s32)ay << 8) < muls16(ax, 106)) return (dx >= 0) ? OCT_E : OCT_W;
     if (dx >= 0) return (dy < 0) ? OCT_NE : OCT_SE;
     return (dy < 0) ? OCT_NW : OCT_SW;
 }
@@ -208,7 +208,7 @@ void player_update(const arcade_input_t *in) {
         g_player.dash_timer--;
         move_dx = g_player.dash_dx; move_dy = g_player.dash_dy;
     } else {
-        u16 walk_spd = (u16)(rpg_modify_walk_speed(def->speed_fp) + (u16)lv_boots * 56u);
+        u16 walk_spd = (u16)(rpg_modify_walk_speed(def->speed_fp) + (u16)mulu16(lv_boots, 56u));
         move_dx = in->dx; move_dy = in->dy;
         physics_step_inertia_24_8(&g_player.vx_fp, &g_player.vy_fp, move_dx, move_dy, (s32)walk_spd);
     }
@@ -290,8 +290,8 @@ u8 pl_mud_ambush_bonus(void) {
 
 void player_render_shadow(s16 cam_x, s16 cam_y) {
     if (squad_get()->alive_count == 0u || heli_extract_is_player_boarded() != 0u) return;
-    /* Ombre portée ovale compacte 1x1 (16x16) centrée sur (x >> 8, y_feet >> 8) */
-    (void)video_draw_asset(CROM_ID_FX_SHADOW_OVAL, (s16)(g_player.px - cam_x - 8), (s16)(g_player.py - cam_y - 8), 0u);
+    /* Ombre portée ovale compacte 1x1 (16x16) dans la bande ombres constante */
+    (void)video_draw_shadow((s16)(g_player.px - cam_x - 8), (s16)(g_player.py - cam_y - 8));
 }
 
 void player_render(s16 cam_x, s16 cam_y) {
@@ -365,7 +365,7 @@ u16 player_get_hero_roll_asset(u8 hero, u8 roll_frame_0_5, u8 *out_pal_override)
     u8 f = (roll_frame_0_5 < 6u) ? roll_frame_0_5 : 5u;
     u16 base_roll = (h == HERO_BLAIN) ? CROM_ID_D8_BLAIN_ROLL_0 : CROM_ID_D8_DUTCH_ROLL_0;
     if (out_pal_override != (u8 *)0) {
-        static const u8 k_hero_pal[HERO_COUNT] = { 0u, 0u, 20u, 22u, 24u };
+        static const u8 k_hero_pal[HERO_COUNT] = { 0u, 20u, 22u, 0u, 24u };
         *out_pal_override = k_hero_pal[h];
     }
     return (u16)(base_roll + f);

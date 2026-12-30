@@ -373,10 +373,6 @@ void weapons_render(s16 cam_x, s16 cam_y) {
 
 void weapons_render_fx(s16 cam_x, s16 cam_y) {
     u8 k;
-    s16 tx, ty;
-    if (g_locked_t1 >= 0 && enemies_get_pos((u8)g_locked_t1, &tx, &ty)) {
-        (void)video_draw_asset(CROM_ID_FX_RETICLE, (s16)(tx - cam_x - 8), (s16)(ty - cam_y - 18), 0u);
-    }
     for (k = 0u; k < g_active_bullet_count; k++) {
         const bullet_t *b = &player_bullets[active_bullet_ids[k]];
         s16 sx = (s16)(FP_TO_PX(b->x_fp) - cam_x - 8);

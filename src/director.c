@@ -148,8 +148,8 @@ static void update_elder_boss(const player_t *pl) {
 
     if (g_dir.boss_unmasked == 0u) {
         s16 spd = (dist_m > 130) ? 460 : 230;
-        vx = ((s32)(s16)ux * (s32)spd) >> 8;
-        vy = ((s32)(s16)uy * (s32)spd) >> 8;
+        vx = muls16((s16)ux, spd) >> 8;
+        vy = muls16((s16)uy, spd) >> 8;
         if (pl->in_cover == 0u && g_boss.attack_cd == 0u && dist_m <= 280) {
             s16 px_perp = (s16)((-uy) >> 3), py_perp = (s16)(ux >> 3);
             enemies_spawn_enemy_shot(bx, by, dx, dy, 1u);
@@ -165,11 +165,11 @@ static void update_elder_boss(const player_t *pl) {
             vx = g_boss.leap_vx;
             vy = g_boss.leap_vy;
         } else {
-            vx = ((s32)(s16)ux * 640) >> 8;
-            vy = ((s32)(s16)uy * 640) >> 8;
+            vx = muls16((s16)ux, 640) >> 8;
+            vy = muls16((s16)uy, 640) >> 8;
             if (g_boss.attack_cd == 0u && dist_m <= 230) {
-                g_boss.leap_vx = ((s32)(s16)ux * 1240) >> 8;
-                g_boss.leap_vy = ((s32)(s16)uy * 1240) >> 8;
+                g_boss.leap_vx = muls16((s16)ux, 1240) >> 8;
+                g_boss.leap_vy = muls16((s16)uy, 1240) >> 8;
                 g_boss.leap_timer = 15u;
                 g_boss.attack_cd = 44u;
                 enemies_spawn_enemy_shot(bx, by, dx, dy, 1u);
@@ -195,10 +195,10 @@ void director_update(u8 chopper_extracted) {
     if (g_dir.phase == DIR_PHASE_CHOPPER) {
         heli_extract_update(pl->px, pl->py);
         if (chopper_extracted != 0u || heli_extract_get_state() == HELI_EXTRACTED_DONE) {
-            u16 sec_left = (u16)((u16)g_dir.rem_min * 60u + (u16)g_dir.rem_sec);
+            u16 sec_left = (u16)(mulu16(g_dir.rem_min, 60u) + (u16)g_dir.rem_sec);
             g_dir.phase = DIR_PHASE_VICTORY;
             g_dir.extraction_bonus = sec_left;
-            player_add_score32(rpg_calc_score((u32)sec_left * 1500u + 15000u, 1u, 0u));
+            player_add_score32(rpg_calc_score(mulu16(sec_left, 1500u) + 15000u, 1u, 0u));
             sound_play_bgm(BGM_VICTORY);
             return;
         }

@@ -26,7 +26,7 @@ static hunt_drop_t  g_drops[MAX_HUNT_DROPS];
 static s8           g_modal_prev_dx;
 
 static const char *const k_upg_titles[UPG_COUNT] = {
-    "FUSIL AUTO",       "TAILLADE MACHETTE","PLASMA RICOCHET",  "MORTIER CIBLE",
+    "FUSIL AUTO",       "TAILLADE MACHETTE","PLASMA RICOCHET",  "MORTIER AUTO",
     "BOTTES DE MARAIS", "ROULADE ESQUIVE",  "ARMURE DE BOUE",   "TROUSSE MEDICALE",
     "AIMANT A PLAQUES", "COUTEAUX ORBITAUX","BOULES DE FEU",    "AIMANT PERMANENT"
 };
@@ -218,10 +218,11 @@ void hunt_xp_update_drops(s16 pl_x, s16 pl_y, u8 magnet_held) {
     u8 i;
     u8 mag_lv = g_hunt.levels[UPG_MAGNET];
     u8 tag_lv = g_hunt.levels[UPG_TAG_MAGNET];
+    s16 bonus_q8  = (s16)((u16)tag_lv * 102u);
     s16 base_pick = (s16)(28 + (s16)(mag_lv << 2));
     s16 base_mag  = (mag_lv > 0u) ? (s16)(136 + (s16)(mag_lv - 1u) * 42) : 56;
-    s16 pickup_r  = (s16)(base_pick + (((s32)base_pick * (s32)((s16)tag_lv * 102)) >> 8));
-    s16 magnet_r  = (s16)(base_mag  + (((s32)base_mag  * (s32)((s16)tag_lv * 102)) >> 8));
+    s16 pickup_r  = (s16)(base_pick + (muls16(base_pick, bonus_q8) >> 8));
+    s16 magnet_r  = (s16)(base_mag  + (muls16(base_mag,  bonus_q8) >> 8));
     s16 pull_spd  = (s16)((mag_lv > 0u || tag_lv > 0u) ? (12u + mag_lv + tag_lv) : 7u);
     (void)magnet_held;
 
@@ -255,8 +256,8 @@ void hunt_xp_update_drops(s16 pl_x, s16 pl_y, u8 magnet_held) {
         if (d->kind != DROP_CAP_GOLD && dist <= magnet_r) {
             s32 ux, uy;
             math_unit_vec_fp(dx, dy, &ux, &uy);
-            d->x_fp += (s32)(s16)ux * (s32)pull_spd;
-            d->y_fp += (s32)(s16)uy * (s32)pull_spd;
+            d->x_fp += muls16((s16)ux, pull_spd);
+            d->y_fp += muls16((s16)uy, pull_spd);
         }
     }
 }
@@ -278,7 +279,7 @@ void hunt_xp_render_drops(s16 cam_x, s16 cam_y) {
         wx = FP_TO_PX(d->x_fp);
         wy = FP_TO_PX(d->y_fp);
         ox = (k >= TROPHY_MASK && k <= TROPHY_SKULL) ? 16 : 8;
-        (void)video_draw_asset(k_spr[k], (s16)(wx - cam_x - ox), (s16)(wy - cam_y - ox), 0u);
+        (void)video_draw_loot(k_spr[k], (s16)(wx - cam_x - ox), (s16)(wy - cam_y - ox));
     }
 }
 

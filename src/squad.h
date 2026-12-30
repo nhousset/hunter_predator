@@ -8,10 +8,10 @@
 
 #include "neogeo_hw.h"
 
-#define HERO_DUTCH          0u
-#define HERO_BLAIN          1u
-#define HERO_BILLY          2u
-#define HERO_DILLON         3u
+#define HERO_BLAIN          0u
+#define HERO_BILLY          1u
+#define HERO_DILLON         2u
+#define HERO_DUTCH          3u
 #define HERO_ANNA           4u
 #define HERO_COUNT          5u
 

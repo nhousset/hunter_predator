@@ -50,10 +50,10 @@ void physics_step_inertia_24_8(s32 *io_vx_fp, s32 *io_vy_fp,
                                s8 move_dx, s8 move_dy, s32 max_speed_fp) {
     s16 spd16 = (s16)max_speed_fp;
     s16 axis_max = (move_dx != 0 && move_dy != 0)
-                   ? (s16)(((s32)spd16 * 181) >> 8)
+                   ? (s16)(muls16(spd16, 181) >> 8)
                    : spd16;
-    s32 tvx = (s32)((s16)move_dx * axis_max);
-    s32 tvy = (s32)((s16)move_dy * axis_max);
+    s32 tvx = (move_dx < 0) ? -(s32)axis_max : ((move_dx > 0) ? (s32)axis_max : 0);
+    s32 tvy = (move_dy < 0) ? -(s32)axis_max : ((move_dy > 0) ? (s32)axis_max : 0);
     s32 step_fp = (s32)((axis_max > 0 ? axis_max : spd16) >> 1) + 1;
 
     *io_vx_fp = ramp_axis_2f(*io_vx_fp, tvx, step_fp);
@@ -66,10 +66,10 @@ void physics_calc_roll_vel_24_8(u8 rem_frames, s8 dash_dx, s8 dash_dy,
              ? (u8)(ROLL_TOTAL_FRAMES - rem_frames)
              : (u8)(ROLL_TOTAL_FRAMES - 1u);
     s16 spd = (s16)k_roll_curve_fp[idx];
-    if (lv_roll > 0u) spd = (s16)(spd + (((s32)spd * (s32)(s16)lv_roll) >> 4));
-    if (dash_dx != 0 && dash_dy != 0) spd = (s16)(((s32)spd * 181) >> 8);
-    *out_vx_fp = (s32)((s16)dash_dx * spd);
-    *out_vy_fp = (s32)((s16)dash_dy * spd);
+    if (lv_roll > 0u) spd = (s16)(spd + (muls16(spd, (s16)lv_roll) >> 4));
+    if (dash_dx != 0 && dash_dy != 0) spd = (s16)(muls16(spd, 181) >> 8);
+    *out_vx_fp = (dash_dx < 0) ? -(s32)spd : ((dash_dx > 0) ? (s32)spd : 0);
+    *out_vy_fp = (dash_dy < 0) ? -(s32)spd : ((dash_dy > 0) ? (s32)spd : 0);
 }
 
 static inline u8 tile_blocks_foot(s16 tx, s16 ty) {

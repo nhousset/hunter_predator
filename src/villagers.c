@@ -102,9 +102,9 @@ void villagers_update(void) {
             continue;
         }
         if ((v->anim & 31u) == 0u) v->dir_x = (dx >= 0) ? 1 : -1;
-        if (v->dir_x != 0 && v->dir_y != 0) spd = (s16)(((s32)spd * 181) >> 8);
-        vx_fp = (s32)((s16)v->dir_x * spd);
-        vy_fp = (s32)((s16)v->dir_y * spd);
+        if (v->dir_x != 0 && v->dir_y != 0) spd = (s16)(muls16(spd, 181) >> 8);
+        vx_fp = (v->dir_x < 0) ? -(s32)spd : ((v->dir_x > 0) ? (s32)spd : 0);
+        vy_fp = (v->dir_y < 0) ? -(s32)spd : ((v->dir_y > 0) ? (s32)spd : 0);
         physics_move_enemy_24_8(&v->x_fp, &v->y_fp, vx_fp, 0, &blk_x);
         physics_move_enemy_24_8(&v->x_fp, &v->y_fp, 0, vy_fp, &blk_y);
         if (blk_x != 0u) v->dir_x = (s8)-v->dir_x;
@@ -121,7 +121,7 @@ void villagers_render(s16 cam_x, s16 cam_y) {
         u16 spr;
         if (sx <= -32 || sx >= SCREEN_W || sy <= -32 || sy >= SCREEN_H) continue;
         spr = (u16)(CROM_ID_VILLAGER_0 + ((v->anim >> 2) & 3u));
-        (void)video_draw_asset_ex(spr, sx, sy, 0u, (u8)(v->dir_x < 0));
+        (void)video_draw_prop(spr, sx, sy, 0u, (u8)(v->dir_x < 0));
     }
 }
 

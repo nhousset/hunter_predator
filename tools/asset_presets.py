@@ -35,8 +35,8 @@ SQUAD_ENTRIES: List[Dict[str, object]] = [
     _e("dutch_shoot_1",  "hd_anim_squad_1", [121, 162, 111, 122], [32, 32], "dutch_normal", sgroup="dutch", target_h=26.0),
     _e("commando_roll",  "hd_anim_squad_1", [705, 180, 100, 104], [32, 32], "dutch_normal", sgroup="dutch", target_h=26.0),
     _e("commando_roll_1","hd_anim_squad_1", [822, 180, 101, 104], [32, 32], "dutch_normal", sgroup="dutch", target_h=26.0),
-    _e("dutch_port",     "hd_portraits_cutscenes", [  8,  40, 185, 185], [32, 32], "port_dutch", opaque=True),
-    _e("dutch_port_mud", "hd_portraits_cutscenes", [  8, 248, 185, 185], [32, 32], "port_mud",   opaque=True),
+    _e("dutch_port",     "hd_select_photo_portraits", [1764, 179, 504, 504], [32, 32], "port_dutch", opaque=True),
+    _e("dutch_port_mud", "hd_portraits_cutscenes",    [   8, 248, 185, 185], [32, 32], "port_mud",   opaque=True),
 
     _e("blain_down_0",   "hd_anim_squad_1", [ 18, 448,  88, 126], [32, 32], "blain_normal", sgroup="blain", target_h=26.0, is_ref=True),
     _e("blain_down_1",   "hd_anim_squad_1", [127, 448,  92, 126], [32, 32], "blain_normal", sgroup="blain", target_h=26.0),
@@ -46,8 +46,8 @@ SQUAD_ENTRIES: List[Dict[str, object]] = [
     _e("blain_up_1",     "hd_anim_squad_1", [595, 448,  90, 126], [32, 32], "blain_normal", sgroup="blain", target_h=26.0),
     _e("blain_shoot_0",  "hd_anim_squad_1", [ 10, 592, 151, 128], [32, 32], "blain_normal", sgroup="blain", target_h=26.0),
     _e("blain_shoot_1",  "hd_anim_squad_1", [161, 592, 148, 128], [32, 32], "blain_normal", sgroup="blain", target_h=26.0),
-    _e("blain_port",     "hd_portraits_cutscenes", [199,  42, 183, 183], [32, 32], "port_blain", opaque=True),
-    _e("blain_port_mud", "hd_portraits_cutscenes", [199, 251, 183, 182], [32, 32], "port_mud",   opaque=True),
+    _e("blain_port",     "hd_select_photo_portraits", [  36, 179, 504, 504], [32, 32], "port_blain", opaque=True),
+    _e("blain_port_mud", "hd_portraits_cutscenes",    [ 199, 251, 183, 182], [32, 32], "port_mud",   opaque=True),
 
     _e("billy_down_0",   "hd_anim_squad_2", [ 14,  18,  87, 124], [32, 32], "billy_normal", sgroup="billy", target_h=26.0, is_ref=True),
     _e("billy_down_1",   "hd_anim_squad_2", [102,  18,  94, 124], [32, 32], "billy_normal", sgroup="billy", target_h=26.0),
@@ -58,8 +58,8 @@ SQUAD_ENTRIES: List[Dict[str, object]] = [
     _e("billy_shoot_0",  "hd_anim_squad_2", [603,  20,  99, 122], [32, 32], "billy_normal", sgroup="billy", target_h=26.0),
     _e("billy_shoot_1",  "hd_anim_squad_2", [716,  20, 128, 122], [32, 32], "billy_normal", sgroup="billy", target_h=26.0),
     _e("billy_mach_0",   "hd_anim_squad_2", [124, 162, 109, 120], [32, 32], "billy_normal", sgroup="billy", target_h=26.0),
-    _e("billy_port",     "hd_portraits_cutscenes", [388,  42, 185, 183], [32, 32], "port_billy", opaque=True),
-    _e("billy_port_mud", "hd_portraits_cutscenes", [388, 250, 185, 183], [32, 32], "port_mud",   opaque=True),
+    _e("billy_port",     "hd_select_photo_portraits", [ 612, 179, 504, 504], [32, 32], "port_billy", opaque=True),
+    _e("billy_port_mud", "hd_portraits_cutscenes",    [ 388, 250, 185, 183], [32, 32], "port_mud",   opaque=True),
 
     _e("dillon_down_0",  "hd_anim_squad_2", [ 14, 307,  82, 124], [32, 32], "dillon_normal", sgroup="dillon", target_h=26.0, is_ref=True),
     _e("dillon_down_1",  "hd_anim_squad_2", [105, 307,  88, 124], [32, 32], "dillon_normal", sgroup="dillon", target_h=26.0),
@@ -69,8 +69,8 @@ SQUAD_ENTRIES: List[Dict[str, object]] = [
     _e("dillon_side_1",  "hd_anim_squad_2", [491, 307,  90, 124], [32, 32], "dillon_normal", sgroup="dillon", target_h=26.0),
     _e("dillon_shoot_0", "hd_anim_squad_2", [604, 306, 122, 125], [32, 32], "dillon_normal", sgroup="dillon", target_h=26.0),
     _e("dillon_shoot_1", "hd_anim_squad_2", [735, 306, 121, 125], [32, 32], "dillon_normal", sgroup="dillon", target_h=26.0),
-    _e("dillon_port",    "hd_portraits_cutscenes", [580,  42, 184, 183], [32, 32], "port_dillon", opaque=True),
-    _e("dillon_port_mud","hd_portraits_cutscenes", [580, 250, 184, 183], [32, 32], "port_mud",    opaque=True),
+    _e("dillon_port",    "hd_select_photo_portraits", [1188, 179, 504, 504], [32, 32], "port_dillon", opaque=True),
+    _e("dillon_port_mud","hd_portraits_cutscenes",    [ 580, 250, 184, 183], [32, 32], "port_mud",    opaque=True),
 
     _e("anna_down_0",    "hd_anim_squad_2", [ 13, 595,  81, 123], [32, 32], "anna_normal", sgroup="anna", target_h=26.0, is_ref=True),
     _e("anna_down_1",    "hd_anim_squad_2", [103, 595,  88, 123], [32, 32], "anna_normal", sgroup="anna", target_h=26.0),
@@ -83,6 +83,16 @@ SQUAD_ENTRIES: List[Dict[str, object]] = [
     _e("anna_port",      "hd_portraits_cutscenes", [770,  41, 184, 184], [32, 32], "port_anna", opaque=True),
     _e("anna_port_mud",  "hd_portraits_cutscenes", [770, 250, 184, 183], [32, 32], "port_mud",  opaque=True),
     _e("pred_port",      "hd_portraits_cutscenes", [960,  41, 184, 184], [32, 32], "predator",  opaque=True),
+
+    # 48x48 (3x3 tiles) Photo Portraits for Commando Selection (0=Blain, 1=Billy, 2=Dillon, 3=Dutch)
+    _e("sel_photo_lit_0", "hd_select_photo_portraits", [   0,  143, 576, 577], [48, 48], "port_blain",  opaque=True),
+    _e("sel_photo_lit_1", "hd_select_photo_portraits", [ 576,  143, 576, 577], [48, 48], "port_billy",  opaque=True),
+    _e("sel_photo_lit_2", "hd_select_photo_portraits", [1152,  143, 576, 577], [48, 48], "port_dillon", opaque=True),
+    _e("sel_photo_lit_3", "hd_select_photo_portraits", [1728,  143, 576, 577], [48, 48], "port_dutch",  opaque=True),
+    _e("sel_photo_dim_0", "hd_select_photo_portraits", [   0, 1007, 576, 577], [48, 48], "port_dim_0",  opaque=True),
+    _e("sel_photo_dim_1", "hd_select_photo_portraits", [ 576, 1007, 576, 577], [48, 48], "port_dim_1",  opaque=True),
+    _e("sel_photo_dim_2", "hd_select_photo_portraits", [1152, 1007, 576, 577], [48, 48], "port_dim_2",  opaque=True),
+    _e("sel_photo_dim_3", "hd_select_photo_portraits", [1728, 1007, 576, 577], [48, 48], "port_dim_3",  opaque=True),
 ]
 
 # 2. Compact 32x32 Vietnam Guerrillas (H=26), Hounds (32x32), Predators (H=28), Elder Boss (48x48)
@@ -124,7 +134,6 @@ ENEMY_ENTRIES: List[Dict[str, object]] = [
     _e("fx_expl_5",       "hd_enemies_boss", [732, 734, 120, 120], [32, 32], "fx_explosion"),
 
     _e("fx_laser_dot",    "hd_enemies_boss", [878, 740,  44,  40], [16, 16], "fx_laser"),
-    _e("fx_reticle",      "hd_enemies_boss", [1015, 732, 54,  56], [16, 16], "fx_laser"),
     _e("fx_smart_disc",   "hd_enemies_boss", [736, 198,  71,  46], [16, 16], "fx_plasma"),
 ]
 
