@@ -10,6 +10,8 @@
 #include "video.h"
 #include "fix_hud.h"
 #include "rpg_save.h"
+#include "save_carryover.h"
+#include "deck.h"
 #include "player.h"
 #include "squad.h"
 #include "director.h"
@@ -21,7 +23,7 @@ static u8   g_scr;
 static u16  g_scr_timer;
 static s8   g_prev_dx, g_prev_dy;
 static u8   g_diff_sel, g_qg_branch, g_qg_tier, g_init_pos;
-static u8   g_sel_confirm_timer, g_sel_idle_div, g_sel_idle_step, g_sel_act_div, g_sel_step6;
+static u8   g_sel_confirm_timer, g_sel_load_save, g_sel_idle_div, g_sel_idle_step, g_sel_act_div, g_sel_step6;
 static char g_initials[3];
 
 static u8 stick_edge_y(s8 dy) { u8 h = (u8)(dy != 0 && dy != g_prev_dy); g_prev_dy = dy; return h; }
@@ -35,16 +37,17 @@ static void enter_screen(u8 next_scr) {
     video_set_thermal_flash(PAL_MODE_DAY);
     video_purge_all_sprites_and_cache();
     if (next_scr == SCR_SELECT_COMMANDO) {
-        g_sel_confirm_timer = 0u;
+        g_sel_confirm_timer = 0u; g_sel_load_save = 0u;
         g_sel_idle_div = 0u; g_sel_idle_step = 0u;
         g_sel_act_div = 0u;  g_sel_step6 = 0u;
     }
-    if (next_scr == SCR_TITLE)                 title_intro_reset();
-    else if (next_scr == STATE_HOW_TO_PLAY)    howto_anim_reset(1u);
-    else if (next_scr == SCR_CONTROLS)         howto_anim_reset(0u);
-    else if (next_scr == SCR_ATTRACT_HOSTAGES) howto_hostages_reset(1u);
-    else if (next_scr == SCR_MISSION_GOAL)     howto_hostages_reset(0u);
-    else if (next_scr == SCR_CUT_GAMEOVER)     { sound_play_bgm(BGM_STOP); sound_play_sfx(SND_SFX_LOG_EXPLODE); }
+    if (next_scr == SCR_TITLE)                   title_intro_reset();
+    else if (next_scr == STATE_HOW_TO_PLAY)      howto_anim_reset(1u);
+    else if (next_scr == SCR_CONTROLS)           howto_anim_reset(0u);
+    else if (next_scr == SCR_ATTRACT_HOSTAGES)   howto_hostages_reset(1u);
+    else if (next_scr == SCR_MISSION_GOAL)       howto_hostages_reset(0u);
+    else if (next_scr == SCR_CARRYOVER_SELECT)   { save_carryover_open_screen(); sound_play_bgm(BGM_VICTORY); }
+    else if (next_scr == SCR_CUT_GAMEOVER)       { sound_play_bgm(BGM_STOP); sound_play_sfx(SND_SFX_LOG_EXPLODE); }
     else if (next_scr == SCR_CUT_TRUE_END || next_scr == SCR_LOOP_CLEAR) sound_play_bgm(BGM_VICTORY);
     else if (next_scr != SCR_GAMEPLAY && next_scr != SCR_ATTRACT_DEMO)   sound_play_bgm(BGM_MENU);
 }
@@ -141,7 +144,7 @@ u8 ui_screens_handle_draft_modal(const arcade_input_t *in) {
 void ui_screens_on_loop_victory(void) {
     rpg_bank_run_dog_tags();
     player_add_score32(rpg_calc_score(20000u, 1u, 0u));
-    enter_screen(SCR_CUT_TRUE_END);
+    enter_screen(SCR_CARRYOVER_SELECT);
 }
 
 void ui_screens_on_game_over(void) {
@@ -195,13 +198,12 @@ u8 ui_screens_update_and_render(const arcade_input_t *in) {
         render_ranking_table(1u);
         if (start_or_ab != 0u) { sound_play_sfx(SND_SFX_UI_BLIP); enter_screen(SCR_SELECT_COMMANDO); }
         else if (g_scr_timer >= 360u) {
-            squad_select_hero(HERO_BILLY);
-            rpg_start_run(DIFF_COMMANDO); enter_screen(SCR_ATTRACT_DEMO); sound_play_bgm(BGM_JUNGLE);
+            save_carryover_prepare_fresh_run(1u);
+            enter_screen(SCR_ATTRACT_DEMO); sound_play_bgm(BGM_JUNGLE);
             return UI_REQ_NEW_RUN;
         }
     } else if (g_scr == SCR_SELECT_COMMANDO) {
         static const u8  k_hero_map[4] = { HERO_BLAIN, HERO_BILLY, HERO_DILLON, HERO_DUTCH };
-        static const u8  k_diff_map[4] = { DIFF_RECRUIT, DIFF_COMMANDO, DIFF_PREDATOR, DIFF_EXTREME };
         static const s16 k_col_x0[4]   = {  10,  86, 163, 239 };
         static const s16 k_col_x1[4]   = {  85, 162, 238, 315 };
         static const s16 k_col_cx[4]   = {  48, 124, 200, 277 };
@@ -226,10 +228,8 @@ u8 ui_screens_update_and_render(const arcade_input_t *in) {
         }
         step4 = (u8)((g_scr_timer >> 2) & 3u);
 
-        /* 1. Châssis acier neutre hd_select_commando_clean (0=Blain, 1=Billy, 2=Dillon, 3=Dutch) */
         draw_fullscreen_320(CROM_ID_UI_SELECT_0);
 
-        /* 2. Haut alcôve : Portrait Photo 48x48 (éclairé/assombri) + Bas alcôve : Sprite 32x32 animé */
         for (col = 0u; col < 4u; col++) {
             u8 hero = k_hero_map[col], hf = 0u, pal_ov = 0u;
             s16 cx = k_col_cx[col];
@@ -257,7 +257,6 @@ u8 ui_screens_update_and_render(const arcade_input_t *in) {
             }
         }
 
-        /* 3. Curseur jaune/or 100 % mobile en sprites LSPC2 autour de selected_col uniquement (+-1 px + pulse) */
         x0 = k_col_x0[g_diff_sel]; x1 = k_col_x1[g_diff_sel];
         p = ((g_scr_timer & 16u) != 0u) ? 1 : 0;
         video_set_pal_highlight(PAL_SEL_CURSOR, (u8)((g_scr_timer & 8u) != 0u));
@@ -270,8 +269,20 @@ u8 ui_screens_update_and_render(const arcade_input_t *in) {
         (void)video_draw_asset(CROM_ID_SEL_CORNER_BL, (s16)(x0 - p),      (s16)(188 + p), 0u);
         (void)video_draw_asset(CROM_ID_SEL_CORNER_BR, (s16)(x1 - 15 + p), (s16)(188 + p), 0u);
 
-        /* 4. Texte dynamique propre en bas à gauche (OTAGES : X   PV : YYY) */
-        fix_hud_puts(2u, 25u, HUD_PAL_WHITE, "                       ");
+        /* Bandeau CONTINUER SAUVEGARDE (C : CHARGER) si une sauvegarde Backup RAM 'HUNTER_P' existe */
+        fix_hud_puts(2u, 25u, HUD_PAL_WHITE, "                                    ");
+        if (save_carryover_has_valid() != 0u) {
+            const carryover_save16_t *sv = save_carryover_get();
+            char code7[7];
+            save_carryover_format_code(code7);
+            fix_hud_puts(27u, 0u, HUD_PAL_STEEL, "CODE:");
+            fix_hud_puts(32u, 0u, HUD_PAL_CYAN, code7);
+            fix_hud_puts(2u, 25u, HUD_PAL_CYAN, "SAUV:");
+            fix_hud_puts(8u, 25u, HUD_PAL_GOLD, save_carryover_diff_label(sv->target_difficulty, sv->loop_rank));
+            fix_hud_put_tile(18u, 25u, HUD_PAL_GREEN, (u8)'+');
+            fix_hud_put_tile(19u, 25u, HUD_PAL_GREEN, (u8)((u8)'0' + save_carryover_count_kept()));
+            fix_hud_puts(20u, 25u, ((g_scr_timer & 16u) != 0u) ? HUD_PAL_GREEN : HUD_PAL_GOLD, " BONUS (C:CHARGER)");
+        }
         fix_hud_puts(2u, 26u, HUD_PAL_WHITE, "                       ");
         fix_hud_puts(3u, 26u, HUD_PAL_GOLD,  "OTAGES : ");
         fix_hud_put_tile(12u, 26u, HUD_PAL_CYAN, (u8)k_host_ch[g_diff_sel]);
@@ -280,11 +291,24 @@ u8 ui_screens_update_and_render(const arcade_input_t *in) {
 
         if (g_sel_confirm_timer > 0u) {
             g_sel_confirm_timer--;
-            if (g_sel_confirm_timer == 0u) enter_screen(SCR_CONTROLS);
+            if (g_sel_confirm_timer == 0u) {
+                if (g_sel_load_save != 0u) {
+                    enter_screen(SCR_GAMEPLAY);
+                    sound_play_bgm(BGM_JUNGLE);
+                    return UI_REQ_NEW_RUN;
+                }
+                enter_screen(SCR_CONTROLS);
+            }
+        } else if (g_scr_timer > 8u && save_carryover_has_valid() != 0u && (in->pressed & INPUT_BTN_C) != 0u) {
+            save_carryover_prepare_from_saved();
+            g_diff_sel = save_carryover_get_active_diff();
+            g_sel_load_save = 1u;
+            sound_play_sfx(SND_SFX_SHOT_HEAVY);
+            g_sel_confirm_timer = 22u;
         } else if (g_scr_timer > 8u && start_or_ab != 0u) {
             sound_play_sfx((g_diff_sel <= 1u) ? SND_SFX_SHOT_HEAVY : SND_SFX_SHOT_M16);
-            squad_select_hero(k_hero_map[g_diff_sel]);
-            rpg_start_run(k_diff_map[g_diff_sel]);
+            save_carryover_prepare_fresh_run(g_diff_sel);
+            g_sel_load_save = 0u;
             g_sel_confirm_timer = 25u;
         }
     } else if (g_scr == SCR_CONTROLS) {
@@ -303,31 +327,14 @@ u8 ui_screens_update_and_render(const arcade_input_t *in) {
             sound_play_bgm(BGM_JUNGLE);
             return UI_REQ_NEW_RUN;
         }
-    } else if (g_scr == SCR_CUT_TRUE_END || g_scr == SCR_LOOP_CLEAR) {
-        const player_t *pl = player_get();
-        draw_cutscene_vignette_256(CROM_ID_UI_CUT_CIGAR_0);
-        fix_hud_puts_centered(0u, HUD_PAL_GOLD, "EXTRACTION RÉUSSIE - VICTOIRE !");
-        fix_hud_draw_box(2u, 17u, 36u, 8u, HUD_PAL_GOLD);
-        fix_hud_puts_centered(18u, HUD_PAL_GREEN, "DUTCH ALLUME SON CIGARE À L'AUBE !");
-        fix_hud_puts(5u, 20u, HUD_PAL_WHITE, "SCORE ACTUEL    :");
-        fix_hud_put_u32_7(24u, 20u, HUD_PAL_GOLD, pl->score);
-        fix_hud_puts(5u, 21u, HUD_PAL_GOLD,  "PLAQUES (PLQ)   :");
-        fix_hud_put_u16(24u, 21u, HUD_PAL_GOLD, pl->dog_tags, 4u);
-        fix_hud_puts(5u, 23u, HUD_PAL_STEEL, "AMÉLIORATIONS   :");
-        fix_hud_put_u16(24u, 23u, HUD_PAL_GREEN, hunt_xp_get()->active_upg_count, 2u);
-        fix_hud_puts(26u, 23u, HUD_PAL_WHITE, "/12 CONSERVÉES");
-        fix_hud_puts_centered(25u, HUD_PAL_GREEN, "[A/START] BOUCLE +1   [B] CLASSEMENT");
-        if (g_scr_timer > 20u) {
-            if ((in->pressed & INPUT_BTN_B) != 0u) {
-                g_init_pos = 0u;
-                enter_screen((rpg_qualifies_highscore(pl->score) != 0u) ? SCR_NAME_ENTRY : SCR_RANKING);
-            } else if (start_or_ab != 0u) {
-                rpg_advance_next_loop();
-                enter_screen(SCR_GAMEPLAY);
-                sound_play_bgm(BGM_JUNGLE);
-                return UI_REQ_NEXT_LOOP;
-            }
+    } else if (g_scr == SCR_CARRYOVER_SELECT) {
+        if (save_carryover_update_and_render(in) == CARRY_ACT_LAUNCH_NEXT) {
+            enter_screen(SCR_GAMEPLAY);
+            sound_play_bgm(BGM_JUNGLE);
+            return UI_REQ_NEW_RUN;
         }
+    } else if (g_scr == SCR_CUT_TRUE_END || g_scr == SCR_LOOP_CLEAR) {
+        enter_screen(SCR_CARRYOVER_SELECT);
     } else if (g_scr == SCR_CUT_GAMEOVER) {
         const player_t *pl = player_get();
         draw_cutscene_vignette_256(CROM_ID_UI_CUT_NUKE_0);

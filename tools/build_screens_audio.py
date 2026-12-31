@@ -10,6 +10,7 @@ from PIL import Image, ImageEnhance
 
 from asset_utils import matte_magenta_clean, resolve_raw_asset
 from build_adpcma_sfx import build_vrom_and_inc
+from build_deck_assets import build_deck_and_carryover_assets
 from build_jungle_decor import build_boot_and_select_screens, patch_weapon_medallions
 
 
@@ -370,6 +371,7 @@ def build_screen_manifest(assets_dir: str, norm_dir: str, base_manifest: str, ou
         manifest.extend(save_multi_slices(im, norm_dir, key, [64, 64, 64, 64]))
     patch_weapon_medallions(assets_dir, norm_dir)
     manifest.extend(build_biomes_and_traps(assets_dir, norm_dir))
+    manifest.extend(build_deck_and_carryover_assets(assets_dir, norm_dir))
     verify_transparent_sprites(manifest)
     with open(out_manifest, "w", encoding="utf-8") as f:
         json.dump(manifest, f, indent=2)

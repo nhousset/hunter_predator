@@ -8,6 +8,8 @@
 #include "director.h"
 #include "player.h"
 #include "squad.h"
+#include "deck.h"
+#include "hostages.h"
 #include "destructibles.h"
 #include "hunt_xp.h"
 #include "math_rng.h"
@@ -109,22 +111,16 @@ void weapons_spawn_plasma_spark(s16 wx, s16 wy) {
 }
 
 u8 weapons_get_rack_level(u8 slot_0_5) {
-    static const u8 k_slot_upg[6] = {
-        UPG_MACHETE, UPG_SALVO, UPG_FIREBALL, UPG_PLASMA, UPG_KNIVES, UPG_MORTAR
-    };
-    u8 lv;
-    if (slot_0_5 >= 6u) return 0u;
-    lv = hunt_xp_get_level(k_slot_upg[slot_0_5]);
-    if (slot_0_5 == 1u && lv == 0u) lv = 1u;
-    if (slot_0_5 == 0u && squad_get()->active_idx == HERO_BILLY && lv == 0u) lv = 1u;
-    if (slot_0_5 == 5u && squad_get()->active_idx == HERO_DUTCH && lv == 0u) lv = 1u;
-    return lv;
+    /* Correspondance directe vers les 6 cartes d'armes du Deck (0=Minigun, 1=Machette, 2=Feu, 3=Plasma, 4=Couteaux, 5=Mortier) */
+    return deck_get_weapon_level(slot_0_5);
 }
 
 static void cleave_machete_side(s16 px, s16 py, s8 dir_x, u8 dmg) {
+    s16 reach = (deck_has_synergy(CARD_WPN_MACHETE) != 0u) ? 44 : 34;
     s16 cx = (dir_x < 0) ? (s16)(px - 28) : (s16)(px + 28);
     s16 cy = (s16)(py - 10);
     u8 k;
+    (void)hostages_damage_at(cx, py, dmg);
     destructibles_blast_aoe(cx, py, 30, dmg);
     (void)director_damage_boss_aoe(cx, py, 42, dmg, PRED_DECLOAK_FRAMES);
     for (k = g_active_enemies; k > 0u; ) {
@@ -133,7 +129,7 @@ static void cleave_machete_side(s16 px, s16 py, s8 dir_x, u8 dmg) {
         k--;
         idx = active_enemy_ids[k];
         e = &g_enemy_pool[idx];
-        if (iabs16((s16)(FP_TO_PX(e->x_fp) - cx)) <= 34 &&
+        if (iabs16((s16)(FP_TO_PX(e->x_fp) - cx)) <= reach &&
             iabs16((s16)((FP_TO_PX(e->y_fp) - 10) - cy)) <= 24) {
             enemy_apply_damage_ex(idx, dmg, 1u, 0u, 1u, (u8)(dir_x < 0));
         }
@@ -141,8 +137,8 @@ static void cleave_machete_side(s16 px, s16 py, s8 dir_x, u8 dmg) {
 }
 
 static void launch_mortar_salvo(const player_t *pl, u8 lv, s8 primary_t) {
-    u8 count = (lv >= 5u) ? 4u : ((lv >= 4u) ? 3u : ((lv >= 2u) ? 2u : 1u));
-    u8 dmg = (u8)(12u + (lv << 2));
+    u8 count = (u8)(((lv >= 5u) ? 4u : ((lv >= 4u) ? 3u : ((lv >= 2u) ? 2u : 1u))) + deck_has_synergy(CARD_WPN_MORTAR));
+    u8 dmg = (u8)(12u + (lv << 2) + deck_get_passive_level(CARD_PAS_AMMO));
     u8 spawned = 0u, scan = (u8)(rng_u8() & 31u), k;
     if (g_active_enemies == 0u && primary_t < 0) return;
 
@@ -174,16 +170,10 @@ static void launch_mortar_salvo(const player_t *pl, u8 lv, s8 primary_t) {
 }
 
 static void compute_magnet_radii(s16 *out_pickup_r, s16 *out_magnet_r, s16 *out_pull_spd) {
-    u8 mag_lv = hunt_xp_get_level(UPG_MAGNET);
-    u8 tag_lv = hunt_xp_get_level(UPG_TAG_MAGNET);
-    s16 base_pick = (s16)(MAGNET_RADIUS_PICKUP + (s16)(mag_lv << 2));
-    s16 base_mag  = (mag_lv > 0u)
-                    ? (s16)(MAGNET_RADIUS_UNLOCKED + (s16)mulu16((u16)(mag_lv - 1u), 42u))
-                    : MAGNET_RADIUS_COMFORT;
-    s16 bonus_q8  = (s16)mulu16((u16)tag_lv, 102u);
-    *out_pickup_r = (s16)(base_pick + (muls16(base_pick, bonus_q8) >> 8));
-    *out_magnet_r = (s16)(base_mag  + (muls16(base_mag,  bonus_q8) >> 8));
-    *out_pull_spd = (s16)((mag_lv > 0u || tag_lv > 0u) ? (12u + mag_lv + tag_lv) : 7u);
+    u8 mag_lv = deck_get_passive_level(CARD_PAS_MAGNET);
+    *out_pickup_r = (s16)(MAGNET_RADIUS_PICKUP + ((s16)mag_lv << 2));
+    *out_magnet_r = (mag_lv > 0u) ? (s16)(96 + (s16)mulu16((u16)mag_lv, 44u)) : MAGNET_RADIUS_COMFORT;
+    *out_pull_spd = (s16)((mag_lv > 0u) ? (12u + (mag_lv << 1)) : 7u);
 }
 
 static void update_dog_tags_magnet(const player_t *pl) {
@@ -191,7 +181,7 @@ static void update_dog_tags_magnet(const player_t *pl) {
     u8 k, has_mag;
     if (g_active_loot_count == 0u) return;
     compute_magnet_radii(&pickup_r, &magnet_r, &pull_spd);
-    has_mag = (u8)((hunt_xp_get_level(UPG_MAGNET) | hunt_xp_get_level(UPG_TAG_MAGNET)) != 0u);
+    has_mag = (u8)(deck_get_passive_level(CARD_PAS_MAGNET) != 0u);
 
     for (k = g_active_loot_count; k > 0u; ) {
         u8 slot;
@@ -233,20 +223,25 @@ static void update_dog_tags_magnet(const player_t *pl) {
 }
 
 void arsenal_fx_update(s8 primary_target) {
-    static const u8 k_slash_cds[6]  = { 36u, 36u, 31u, 26u, 21u, 16u };
-    static const u8 k_mortar_cds[6] = { 48u, 48u, 42u, 36u, 30u, 24u };
+    static const u8 k_slash_cds[6]  = { 34u, 34u, 29u, 24u, 19u, 15u };
+    static const u8 k_mortar_cds[6] = { 46u, 46u, 40u, 34u, 28u, 22u };
     const player_t *pl = player_get();
-    u8 lv_mach = weapons_get_rack_level(0u);
-    u8 lv_kniv = weapons_get_rack_level(4u);
-    u8 lv_mort = weapons_get_rack_level(5u);
+    u8 lv_mach = deck_get_weapon_level(CARD_WPN_MACHETE);
+    u8 lv_kniv = deck_get_weapon_level(CARD_WPN_KNIVES);
+    u8 lv_mort = deck_get_weapon_level(CARD_WPN_MORTAR);
+    u8 ammo_lv = deck_get_passive_level(CARD_PAS_AMMO);
+    u8 surge   = (u8)(deck_get()->xeno_surge_timer > 0u);
     u8 i;
 
     if (g_slash_timer > 0u) g_slash_timer--;
     if (lv_mach > 0u) {
         if (g_slash_cd > 0u) g_slash_cd--;
         else {
-            u8 dmg = (u8)((5u + (lv_mach << 1)) * squad_get_damage_mult(pl->is_muddy));
-            g_slash_cd = k_slash_cds[(lv_mach <= 5u) ? lv_mach : 5u];
+            u8 cd = k_slash_cds[(lv_mach <= 5u) ? lv_mach : 5u];
+            u8 dmg = (u8)((5u + (lv_mach << 1) + (ammo_lv >> 1)) * squad_get_damage_mult(pl->is_muddy));
+            if (ammo_lv >= 2u && cd > 10u) cd = (u8)(cd - 3u);
+            if (surge != 0u) cd = (u8)((cd >> 1) + 1u);
+            g_slash_cd = cd;
             g_slash_timer = 8u;
             if (lv_mach >= 3u) {
                 g_slash_mask = 3u;
@@ -261,18 +256,19 @@ void arsenal_fx_update(s8 primary_target) {
         }
     }
 
-    g_orb_angle = (u8)((g_orb_angle + 1u) & 31u);
+    g_orb_angle = (u8)((g_orb_angle + 1u + deck_has_synergy(CARD_WPN_KNIVES)) & 31u);
     if (lv_kniv > 0u) {
-        static const u8 k_step32[6] = { 32u, 32u, 16u, 11u, 8u, 6u };
-        u8 n = (lv_kniv > 5u) ? 5u : lv_kniv;
+        static const u8 k_step32[7] = { 32u, 32u, 16u, 11u, 8u, 6u, 5u };
+        u8 n = (u8)(((lv_kniv > 5u) ? 5u : lv_kniv) + deck_has_synergy(CARD_WPN_KNIVES));
         g_orb_hit_tick++;
-        if (g_orb_hit_tick >= 5u) {
-            u8 k, dmg = (u8)(2u + (lv_kniv >> 1)), step = k_step32[n], ang = g_orb_angle;
+        if (g_orb_hit_tick >= (u8)((surge != 0u) ? 3u : 5u)) {
+            u8 k, dmg = (u8)(2u + (lv_kniv >> 1) + (ammo_lv >> 1)), step = k_step32[n], ang = g_orb_angle;
             g_orb_hit_tick = 0u;
             for (k = 0u; k < n; k++) {
                 s16 ox = (s16)(pl->px + (g_cos32[ang] >> 3));
                 s16 oy = (s16)(pl->py + (g_sin32[ang] >> 3) - 10);
                 u8 dummy = 0xFFu;
+                (void)hostages_damage_at(ox, oy, dmg);
                 (void)enemies_hit_point_ex(ox, oy, 14u, dmg, 1u, (u8)(ang >= 16u), &dummy);
                 ang = (u8)((ang + step) & 31u);
             }
@@ -282,7 +278,10 @@ void arsenal_fx_update(s8 primary_target) {
     if (lv_mort > 0u) {
         if (g_mortar_cd > 0u) g_mortar_cd--;
         else {
-            g_mortar_cd = k_mortar_cds[(lv_mort <= 5u) ? lv_mort : 5u];
+            u8 cd = k_mortar_cds[(lv_mort <= 5u) ? lv_mort : 5u];
+            if (ammo_lv >= 2u && cd > 14u) cd = (u8)(cd - 4u);
+            if (surge != 0u) cd = (u8)((cd >> 1) + 2u);
+            g_mortar_cd = cd;
             launch_mortar_salvo(pl, lv_mort, primary_target);
         }
     }
@@ -292,6 +291,7 @@ void arsenal_fx_update(s8 primary_target) {
         if (m->active == 0u) continue;
         m->tick++;
         if (m->tick == MORTAR_FLIGHT_F) {
+            (void)hostages_damage_at(m->tx, m->ty, m->dmg);
             destructibles_blast_aoe(m->tx, m->ty, 48, m->dmg);
             enemies_aoe_blast_gore(m->tx, m->ty, 54, m->dmg, PRED_DECLOAK_FRAMES, 1u);
             traps_trigger_impact(0u, 4u);
@@ -336,10 +336,11 @@ void arsenal_fx_render_sorted(s16 cam_x, s16 cam_y) {
 }
 
 void arsenal_fx_render_air(s16 cam_x, s16 cam_y) {
-    static const u8 k_step32[6] = { 32u, 32u, 16u, 11u, 8u, 6u };
+    static const u8 k_step32[7] = { 32u, 32u, 16u, 11u, 8u, 6u, 5u };
     const player_t *pl = player_get();
-    u8 lv_kniv = weapons_get_rack_level(4u);
-    u8 i, k, n = (lv_kniv > 5u) ? 5u : lv_kniv, step = k_step32[n], ang = g_orb_angle;
+    u8 lv_kniv = deck_get_weapon_level(CARD_WPN_KNIVES);
+    u8 i, k, n = (u8)(((lv_kniv > 5u) ? 5u : lv_kniv) + ((lv_kniv > 0u) ? deck_has_synergy(CARD_WPN_KNIVES) : 0u));
+    u8 step = k_step32[n], ang = g_orb_angle;
 
     for (k = 0u; k < n; k++) {
         s16 ox = (s16)(pl->px + (g_cos32[ang] >> 3));

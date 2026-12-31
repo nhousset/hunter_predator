@@ -10,6 +10,7 @@ import numpy as np
 from PIL import Image
 
 from asset_utils import neogeo16_to_rgb24
+from render_deck_previews import render_deck_and_carryover_previews
 from sim_vram_transitions import run_multistate_transition_audit
 
 SCREEN_W, SCREEN_H = 320, 224
@@ -364,6 +365,7 @@ def render_all_previews(hw: NeoCdHardwareBanks, out_dir: Path) -> Dict[str, Dict
     c.puts(33, 24, 5, " -- ")
     c.puts_center(26, 4, "[START] REPRENDRE   [B] GRILLE 12 BONUS")
     stats["preview_pause_map_upgrades.png"] = c.save(out_dir / "preview_pause_map_upgrades.png", "PauseMapUpgrades")
+    stats.update(render_deck_and_carryover_previews(Lspc2Canvas, hw, out_dir))
 
     (out_dir / "preview_stats.json").write_text(json.dumps(stats, indent=2), encoding="utf-8")
     return stats

@@ -1,5 +1,5 @@
 /*
- * main.c — Boucle Principale 60.0 Hz (Grandes Clairières 3072x2048, Murs Palmiers Fixes, Sang Gore & FPS:60)
+ * main.c — Boucle 60.0 Hz (Deck-Builder 4+4, Draft Médailles, Têtes Predator, Carryover Save 16B & FPS:60)
  * HUNTER PREDATOR — SNK Neo Geo CD / CDZ (4:3 Horizontal 320x224, 100% Français)
  */
 
@@ -10,6 +10,10 @@
 #include "math_rng.h"
 #include "sound.h"
 #include "rpg_save.h"
+#include "deck.h"
+#include "deck_ui.h"
+#include "roulette.h"
+#include "save_carryover.h"
 #include "ui_screens.h"
 #include "ui_pause_upg.h"
 #include "proc_map.h"
@@ -55,37 +59,18 @@ static void start_fresh_deployment(void) {
     const dungeon_info_t *di;
     hunt_xp_init_run();
     ui_pause_init();
+    deck_ui_init();
+    roulette_init();
     proc_map_generate((u16)(video_get_stats()->vblank_frames ^ 0xA53Cu));
     di = proc_map_get_info();
     destructibles_init();
     gore_fx_init();
     squad_init();
+    /* Initialise le Deck du commando + injecte dès 00:00 les <= 3 cartes sauvegardées le cas échéant ! */
+    save_carryover_apply_to_new_deployment();
     hostages_init(squad_get()->active_idx);
     villagers_init();
     player_init(di->spawn_x, di->spawn_y);
-    director_init();
-    weapons_init();
-    timed_bombs_init();
-    enemies_init(di->spawn_x, di->spawn_y);
-    video_set_bg_enabled(1u);
-    video_scroll_bg(player_get()->cam_x, player_get()->cam_y);
-    video_set_thermal_flash(PAL_MODE_DAY);
-    video_purge_all_sprites_and_cache();
-    fix_hud_init_gameplay();
-}
-
-static void start_endless_next_loop(void) {
-    const dungeon_info_t *di;
-    hunt_xp_reset_map_caches();
-    ui_pause_init();
-    proc_map_generate((u16)(video_get_stats()->vblank_frames ^ 0x5CA3u));
-    di = proc_map_get_info();
-    destructibles_init();
-    gore_fx_init();
-    squad_prepare_next_loop();
-    hostages_init(squad_get()->active_idx);
-    villagers_init();
-    player_redeploy_next_loop(di->spawn_x, di->spawn_y);
     director_init();
     weapons_init();
     timed_bombs_init();
@@ -109,6 +94,9 @@ int main(void) {
     proc_map_init_tables();
     video_init();
     rpg_save_init();
+    save_carryover_init();
+    deck_ui_init();
+    roulette_init();
     ui_pause_init();
     ui_screens_init();
 
@@ -126,16 +114,25 @@ int main(void) {
         scr = ui_screens_get_state();
         if (scr != SCR_GAMEPLAY && scr != SCR_ATTRACT_DEMO) {
             u8 req = ui_screens_update_and_render(in);
-            if (req == UI_REQ_NEW_RUN)        start_fresh_deployment();
-            else if (req == UI_REQ_NEXT_LOOP) start_endless_next_loop();
+            if (req == UI_REQ_NEW_RUN || req == UI_REQ_NEXT_LOOP) start_fresh_deployment();
         } else {
-            u8 paused_drawn = 0u;
-            u8 just_unpaused = 0u;
-            if (scr == SCR_GAMEPLAY && ui_pause_is_open() != 0u) {
-                if (ui_pause_update_and_render(in) != 0u) paused_drawn = 1u;
-                else just_unpaused = 1u;
+            u8 modal_drawn = 0u;
+            u8 just_resumed = 0u;
+
+            if (scr == SCR_GAMEPLAY) {
+                if (ui_pause_is_open() != 0u) {
+                    if (ui_pause_update_and_render(in) != 0u) modal_drawn = 1u;
+                    else just_resumed = 1u;
+                } else if (deck_ui_is_open() != 0u) {
+                    if (deck_ui_update_and_render(in) != 0u) modal_drawn = 1u;
+                    else just_resumed = 1u;
+                } else if (roulette_is_open() != 0u) {
+                    if (roulette_update_and_render(in) != 0u) modal_drawn = 1u;
+                    else just_resumed = 1u;
+                }
             }
-            if (paused_drawn == 0u) {
+
+            if (modal_drawn == 0u) {
                 arcade_input_t demo_in;
                 const arcade_input_t *act_in = in;
                 u8 aborted = 0u;
@@ -154,28 +151,18 @@ int main(void) {
                         ui_screens_on_loop_victory();
                     } else if (scr == SCR_GAMEPLAY && (sq->alive_count == 0u || phase == DIR_PHASE_FAILED)) {
                         ui_screens_on_game_over();
-                    } else if (just_unpaused == 0u && scr == SCR_GAMEPLAY &&
-                               hunt_xp_is_modal_active() == 0u && (in->sys_pressed & SYS_BTN_START) != 0u) {
+                    } else if (just_resumed == 0u && scr == SCR_GAMEPLAY &&
+                               (in->sys_pressed & SYS_BTN_START) != 0u) {
                         ui_pause_open();
                         (void)ui_pause_update_and_render(in);
                     } else {
                         s16 rcam_x, rcam_y;
-                        u8 modal = (scr == SCR_GAMEPLAY) ? hunt_xp_is_modal_active() : 0u;
-                        u8 just_closed_modal = 0u;
                         if (scr == SCR_GAMEPLAY && (in->sys_pressed & SYS_BTN_SELECT) != 0u) {
                             fix_hud_toggle_perf();
                         }
 
-                        if (modal != 0u) {
-                            (void)hunt_xp_update_modal(in);
-                            modal = hunt_xp_is_modal_active();
-                            if (modal == 0u) {
-                                ui_close_hunt_modal_to_gameplay();
-                                just_closed_modal = 1u;
-                            }
-                        }
-
-                        if (modal == 0u && just_unpaused == 0u && just_closed_modal == 0u && traps_consume_hitstop() == 0u) {
+                        if (just_resumed == 0u && traps_consume_hitstop() == 0u) {
+                            deck_tick_frame();
                             player_update(act_in);
                             destructibles_update();
                             hostages_update();
@@ -187,13 +174,16 @@ int main(void) {
                             gore_fx_update();
                         }
 
-                        /* Relit modal après weapons_update() pour masquer immédiatement le monde + HUD [300..360] ! */
-                        modal = (scr == SCR_GAMEPLAY) ? hunt_xp_is_modal_active() : 0u;
-                        pl = player_get();
-                        sq = squad_get();
-                        camera_get_render_px(&rcam_x, &rcam_y);
+                        /* Si une Médaille a déclenché ARSENAL TACTIQUE ou une Tête Predator la ROULETTE à cette frame : */
+                        if (scr == SCR_GAMEPLAY && roulette_is_open() != 0u) {
+                            (void)roulette_update_and_render(in);
+                        } else if (scr == SCR_GAMEPLAY && deck_has_pending_draft() != 0u) {
+                            deck_ui_open();
+                            (void)deck_ui_update_and_render(in);
+                        } else {
+                            pl = player_get();
+                            camera_get_render_px(&rcam_x, &rcam_y);
 
-                        if (modal == 0u) {
                             video_set_thermal_flash(director_get_bg_pal_mode(0u));
                             video_scroll_bg(rcam_x, rcam_y);
 
@@ -201,7 +191,7 @@ int main(void) {
                             proc_map_render_walls(rcam_x, rcam_y);
                             gore_fx_render_puddles(rcam_x, rcam_y);
 
-                            /* Slots Dynamiques [81..299] : Sol, Plaques, Ombres, Horde Vivante, Joueur & FX */
+                            /* Slots Dynamiques [81..299] : Sol, Plaques, Têtes Predator, Ombres, Horde, Joueur & FX */
                             proc_map_render_ground(rcam_x, rcam_y);
                             destructibles_render_ground(rcam_x, rcam_y);
                             heli_extract_render_ground(rcam_x, rcam_y);
@@ -226,14 +216,13 @@ int main(void) {
                             timed_bombs_render_fx(rcam_x, rcam_y);
                             heli_extract_render(rcam_x, rcam_y);
 
-                            /* Slots HUD [300..360] : Rack 6 Armes, Mini-Carte Radar & Indicateur Cyan/Vert 16x16 */
+                            /* Slots HUD [300..360] : Deck 4+4, Mini-Carte Radar & Indicateur Cyan/Vert 16x16 */
                             fix_hud_render_tactical_sprites(pl);
                             fix_hud_update_gameplay(pl, video_get_stats(), fps_display);
-                        }
-                        ui_render_hunt_modal();
 
-                        if (scr == SCR_ATTRACT_DEMO) {
-                            ui_screens_draw_attract_overlay();
+                            if (scr == SCR_ATTRACT_DEMO) {
+                                ui_screens_draw_attract_overlay();
+                            }
                         }
                     }
                 }

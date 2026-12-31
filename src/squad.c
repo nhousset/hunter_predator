@@ -4,6 +4,7 @@
  */
 
 #include "squad.h"
+#include "deck.h"
 #include "player.h"
 #include "weapons.h"
 #include "enemies.h"
@@ -227,12 +228,18 @@ void squad_add_overdrive(u8 amount) {
     g_squad.overdrive = (next > OVERDRIVE_MAX) ? OVERDRIVE_MAX : (u8)next;
 }
 
+u8 squad_get_active_max_hp(void) {
+    u8 m = (u8)(g_hero_defs[g_squad.active_idx].max_hp + deck_get()->bonus_max_hp);
+    return (m > 30u) ? 30u : m;
+}
+
 void squad_heal_all_living(u8 hp_amount) {
     u8 i;
     for (i = 0u; i < HERO_COUNT; i++) {
         if (g_squad.hp[i] > 0u) {
+            u8 cap = (i == g_squad.active_idx) ? squad_get_active_max_hp() : g_hero_defs[i].max_hp;
             u8 nhp = (u8)(g_squad.hp[i] + hp_amount);
-            g_squad.hp[i] = (nhp > g_hero_defs[i].max_hp) ? g_hero_defs[i].max_hp : nhp;
+            g_squad.hp[i] = (nhp > cap) ? cap : nhp;
         }
     }
 }

@@ -84,6 +84,7 @@ void squad_on_perfect_dodge(void);
 void squad_set_banner(u8 kind, u8 duration);
 void squad_trigger_warm_flash(u8 duration);
 u8   squad_get_damage_mult(u8 is_muddy);
+u8   squad_get_active_max_hp(void);
 const hero_def_t    *squad_active_def(void);
 const squad_state_t *squad_get(void);
 

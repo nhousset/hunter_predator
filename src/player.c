@@ -11,6 +11,7 @@
 #include "proc_map.h"
 #include "destructibles.h"
 #include "hostages.h"
+#include "deck.h"
 #include "hunt_xp.h"
 #include "heli_extract.h"
 #include "weapons.h"
@@ -144,7 +145,7 @@ void player_update(const arcade_input_t *in) {
     s8 move_dx, move_dy;
     s32 step_vx, step_vy;
     u8 terrain, target_oct, was_muddy = g_player.is_muddy;
-    u8 lv_boots = hunt_xp_get_level(UPG_BOOTS), lv_roll = hunt_xp_get_level(UPG_ROLL);
+    u8 lv_boots = deck_get_passive_level(CARD_PAS_BOOTS), lv_roll = lv_boots;
 
     if (sq->alive_count == 0u || heli_extract_is_player_boarded() != 0u) return;
 
@@ -277,8 +278,14 @@ void player_grant_invuln(u8 frames) {
 }
 
 void player_try_damage(u8 dmg) {
-    if (g_player.dash_timer > 0u || g_player.invuln_timer > 0u || heli_extract_is_player_boarded() != 0u) return;
-    if (hunt_xp_get_level(UPG_MUD_ARMOR) >= 3u && dmg > 1u) dmg--;
+    if (g_player.dash_timer > 0u || g_player.invuln_timer > 0u ||
+        deck_get()->xeno_surge_timer > 0u || heli_extract_is_player_boarded() != 0u) return;
+    if (deck_try_absorb_kevlar_hit() != 0u) {
+        player_grant_invuln(24u);
+        sound_play_sfx(SND_SFX_UI_BLIP);
+        return;
+    }
+    if (deck_get_passive_level(CARD_PAS_KEVLAR) >= 3u && dmg > 1u) dmg--;
     if (squad_take_damage(dmg, g_player.px, g_player.py) != 0u) {
         g_player.recoil_timer = 8u;
     }

@@ -27,6 +27,8 @@
 #define SCR_RANKING          12u
 #define SCR_CONTROLS         13u
 #define SCR_ATTRACT_HOSTAGES 14u
+#define SCR_CARRYOVER_SELECT 15u
+#define STATE_CARRYOVER_SELECT SCR_CARRYOVER_SELECT
 
 #define UI_REQ_NONE         0u
 #define UI_REQ_NEW_RUN      1u

@@ -123,6 +123,30 @@ static void launch_armed_c4(const player_t *pl) {
     }
 }
 
+void timed_bombs_spawn_c4_rain(u8 count) {
+    static const s8 k_rx[4] = { -48,  48,   0, -32 };
+    static const s8 k_ry[4] = { -24, -24,  44,  32 };
+    const player_t *pl = player_get();
+    u8 n = 0u, i;
+    for (i = 0u; i < MAX_ARMED_BOMBS && n < count; i++) {
+        if (g_armed[i].active == 0u) {
+            armed_bomb_t *b = &g_armed[i];
+            s16 tx = (s16)(pl->px + (s16)k_rx[n & 3u]);
+            s16 ty = (s16)(pl->py + (s16)k_ry[n & 3u]);
+            if (map_blocks_move_px(tx, ty) != 0u) { tx = pl->px; ty = pl->py; }
+            b->x_fp = PX_TO_FP(pl->px);
+            b->y_fp = PX_TO_FP(pl->py);
+            b->vx_fp = (s16)((PX_TO_FP(tx) - b->x_fp) >> 3);
+            b->vy_fp = (s16)((PX_TO_FP(ty) - b->y_fp) >> 3);
+            b->flight = 8u;
+            b->timer = (u8)(C4_COUNTDOWN_FRAMES - (u8)(n << 3));
+            b->active = 1u;
+            n++;
+        }
+    }
+    squad_set_banner(4u, 65u);
+}
+
 static void detonate_c4_charge(s16 bx, s16 by) {
     static const s8 k_tag_ox[5] = { -18, -9, 0, 9, 18 };
     u8 i;

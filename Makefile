@@ -71,6 +71,10 @@ OBJS            := $(CRT0_OBJ) \
                    $(OBJ_DIR)/cdda_audio.o \
                    $(OBJ_DIR)/sound.o \
                    $(OBJ_DIR)/rpg_save.o \
+                   $(OBJ_DIR)/deck.o \
+                   $(OBJ_DIR)/deck_ui.o \
+                   $(OBJ_DIR)/roulette.o \
+                   $(OBJ_DIR)/save_carryover.o \
                    $(OBJ_DIR)/ui_screens.o \
                    $(OBJ_DIR)/title_intro.o \
                    $(OBJ_DIR)/howto_anim.o \
@@ -128,6 +132,7 @@ $(NORM_DIR)/manifest_sprites.json: tools/normalize_ai_sheet.py \
 		--debug-strip $(BUILD_DIR)/debug_sprite_scale_strip.png
 
 $(SCREENS_STAMP): tools/build_screens_audio.py \
+                  tools/build_deck_assets.py \
                   tools/build_jungle_decor.py \
                   tools/build_adpcma_sfx.py \
                   tools/asset_utils.py \
@@ -229,7 +234,7 @@ $(NEOCD_CUE) $(NEOCD_BIN): tools/build_neocd_assets.py tools/build_title_sys.py 
 		--cue $(NEOCD_CUE) \
 		--elf $(ELF)
 
-previews: $(NEOCD_CUE) tools/render_previews.py
+previews: $(NEOCD_CUE) tools/render_previews.py tools/render_deck_previews.py
 	$(PYTHON) tools/render_previews.py \
 		--disc-dir $(DISC_DIR) \
 		--crom-source $(GEN_DIR)/crom_assets.c \

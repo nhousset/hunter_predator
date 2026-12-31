@@ -20,8 +20,8 @@ void input_init(void) {
 void input_update(void) {
     u8 hw_p1 = (u8)(~(*REG_P1CNT));
     u8 hw_sys = (u8)((~(*REG_STATUS_B)) & 0x03u);
-    /* Masque strictement les boutons C (bit 6) et D (bit 7) : seuls Stick + A/B sont actifs */
-    u8 raw_p1 = (u8)((bios_p1current | hw_p1) & 0x3Fu);
+    /* Boutons A/B en jeu + Bouton C utilisé uniquement au menu pour CHARGER SAUVEGARDE */
+    u8 raw_p1 = (u8)((bios_p1current | hw_p1) & 0x7Fu);
     u8 raw_sys = (u8)((bios_statcurnt & 0x03u) | hw_sys);
     u8 prev_held = g_input.held;
     u8 prev_sys = g_input.sys_held;
