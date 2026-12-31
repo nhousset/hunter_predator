@@ -225,24 +225,26 @@ void proc_map_render_ground(s16 cam_x, s16 cam_y) {
     u16 br_spr = (g_dinfo.bridge_is_trunk != 0u) ? CROM_ID_BRIDGE_TRUNK_OV : CROM_ID_BRIDGE_SUSP_OV;
     s16 gx0 = (s16)(cam_x & ~127), gy0 = (s16)(cam_y & ~127);
     s16 gx1 = (s16)(cam_x + SCREEN_W + 16), gy1 = (s16)(cam_y + SCREEN_H + 16);
-    s16 gx, gy;
+    s16 gx, gy, bx, by;
+
+    bx = (s16)(g_dinfo.bridge_x - cam_x - 48); by = (s16)(g_dinfo.bridge_y - cam_y - 32);
+    if (bx > -96 && bx < SCREEN_W && by > -64 && by < SCREEN_H) (void)video_draw_ground(br_spr, bx, by);
+    (void)video_draw_ground(CROM_ID_MUD_PATCH_32, (s16)(g_dinfo.arena_cx[0] - 240 - cam_x - 24), (s16)(g_dinfo.arena_cy[0] + 192 - cam_y - 16));
+    (void)video_draw_ground(CROM_ID_WATER_PATCH_32, (s16)(g_dinfo.arena_cx[1] + 240 - cam_x - 24), (s16)(g_dinfo.arena_cy[1] - 192 - cam_y - 16));
+    (void)video_draw_ground(CROM_ID_MUD_PATCH_32, (s16)(g_dinfo.arena_cx[2] + 240 - cam_x - 24), (s16)(g_dinfo.arena_cy[2] + 192 - cam_y - 16));
+    (void)video_draw_ground(CROM_ID_MUD_PATCH_32, (s16)(g_dinfo.arena_cx[5] - 240 - cam_x - 24), (s16)(g_dinfo.arena_cy[5] + 192 - cam_y - 16));
 
     for (gy = gy0; gy <= gy1; gy = (s16)(gy + 128)) {
         for (gx = gx0; gx <= gx1; gx = (s16)(gx + 128)) {
             u16 h = (u16)((((u16)gx >> 7) * 37u) ^ (((u16)gy >> 7) * 59u));
             s16 wx = (s16)(gx + 24 + (s16)((h >> 2) & 63u));
             s16 wy = (s16)(gy + 24 + (s16)((h >> 7) & 63u));
-            if (map_get_attr_px(wx, wy) == TILE_GROUND) {
-                (void)video_draw_ground(k_decals[h & 3u], (s16)(wx - cam_x - 8), (s16)(wy - cam_y - 8));
+            s16 sx = (s16)(wx - cam_x - 8), sy = (s16)(wy - cam_y - 8);
+            if (sx > -32 && sx < SCREEN_W && sy > -16 && sy < SCREEN_H && map_get_attr_px(wx, wy) == TILE_GROUND) {
+                (void)video_draw_ground(k_decals[h & 3u], sx, sy);
             }
         }
     }
-
-    (void)video_draw_ground(CROM_ID_MUD_PATCH_32, (s16)(g_dinfo.arena_cx[0] - 240 - cam_x - 24), (s16)(g_dinfo.arena_cy[0] + 192 - cam_y - 16));
-    (void)video_draw_ground(CROM_ID_WATER_PATCH_32, (s16)(g_dinfo.arena_cx[1] + 240 - cam_x - 24), (s16)(g_dinfo.arena_cy[1] - 192 - cam_y - 16));
-    (void)video_draw_ground(CROM_ID_MUD_PATCH_32, (s16)(g_dinfo.arena_cx[2] + 240 - cam_x - 24), (s16)(g_dinfo.arena_cy[2] + 192 - cam_y - 16));
-    (void)video_draw_ground(CROM_ID_MUD_PATCH_32, (s16)(g_dinfo.arena_cx[5] - 240 - cam_x - 24), (s16)(g_dinfo.arena_cy[5] + 192 - cam_y - 16));
-    (void)video_draw_ground(br_spr, (s16)(g_dinfo.bridge_x - cam_x - 48), (s16)(g_dinfo.bridge_y - cam_y - 32));
 }
 
 static void resolve_wall_draw(u8 wc, s16 c, s16 r, s16 sx, s16 sy,
@@ -283,10 +285,16 @@ void proc_map_render_walls(s16 cam_x, s16 cam_y) {
     s32p[0] = 0u; s32p[1] = 0u; s32p[2] = 0u; s32p[3] = 0u;
 
     for (r = r0; r <= r1; r++) {
+        s16 sy = (s16)(((s16)r << 6) - cam_y);
         for (c = c0; c <= c1; c++) {
-            if (g_wcell[r][c] != WCELL_OPEN) {
-                u8 bk = g_cell_bkt[r][c];
-                if (bk < NEO_WALL_BUCKETS) g_bkt_seen[bk] = 1u;
+            u8 wc = g_wcell[r][c], bk = g_cell_bkt[r][c];
+            if (wc != WCELL_OPEN && bk < NEO_WALL_BUCKETS) {
+                u16 spr; s16 dx, dy;
+                resolve_wall_draw(wc, c, r, (s16)(((s16)c << 6) - cam_x), sy, &spr, &dx, &dy);
+                if (dx + (s16)g_crom_assets[spr].logical_w > 0 && dx < SCREEN_W &&
+                    dy + (s16)g_crom_assets[spr].logical_h > 0 && dy < SCREEN_H) {
+                    g_bkt_seen[bk] = 1u;
+                }
             }
         }
     }
@@ -302,10 +310,11 @@ void proc_map_render_walls(s16 cam_x, s16 cam_y) {
         s16 sy = (s16)(((s16)r << 6) - cam_y);
         for (c = c0; c <= c1; c++) {
             u8 wc = g_wcell[r][c], bk;
-            u16 spr;
-            s16 dx, dy;
+            u16 spr; s16 dx, dy;
             if (wc == WCELL_OPEN) continue;
             resolve_wall_draw(wc, c, r, (s16)(((s16)c << 6) - cam_x), sy, &spr, &dx, &dy);
+            if (dx + (s16)g_crom_assets[spr].logical_w <= 0 || dx >= SCREEN_W ||
+                dy + (s16)g_crom_assets[spr].logical_h <= 0 || dy >= SCREEN_H) continue;
             bk = g_cell_bkt[r][c];
             if (bk >= NEO_WALL_BUCKETS) {
                 while (free_scan < NEO_WALL_BUCKETS && g_bkt_owner[free_scan] != 0xFFFFu) free_scan++;

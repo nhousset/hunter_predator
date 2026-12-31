@@ -209,12 +209,11 @@ int main(void) {
 
                             gore_fx_render_bursts(rcam_x, rcam_y);
                             weapons_render_fx(rcam_x, rcam_y);
-                            enemies_render_fx(rcam_x, rcam_y);
                             destructibles_render_fx(rcam_x, rcam_y);
                             timed_bombs_render_fx(rcam_x, rcam_y);
                             heli_extract_render(rcam_x, rcam_y);
 
-                            /* Slots HUD [300..360] : Rack 6 Armes, Mini-Carte Radar & Flèches */
+                            /* Slots HUD [300..360] : Rack 6 Armes, Mini-Carte Radar & Indicateur Cyan/Vert 16x16 */
                             fix_hud_render_tactical_sprites(pl);
                             fix_hud_update_gameplay(pl, video_get_stats(), fps_display);
                         }

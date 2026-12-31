@@ -311,18 +311,18 @@ void destructibles_render_ground(s16 cam_x, s16 cam_y) {
 
     for (i = 0u; i < MAX_DESTRUCT_PROPS; i++) {
         const destruct_prop_t *p = &g_props[i];
-        if (p->destroyed != 0u) {
-            (void)video_draw_ground(k_wreck_id[p->kind],
-                                    (s16)(p->wx - cam_x + k_ox[p->kind]),
-                                    (s16)(p->wy - cam_y + k_oy[p->kind]));
-        }
+        s16 sx, sy;
+        if (p->destroyed == 0u) continue;
+        sx = (s16)(p->wx - cam_x + k_ox[p->kind]); sy = (s16)(p->wy - cam_y + k_oy[p->kind]);
+        if (sx > -64 && sx < SCREEN_W && sy > -48 && sy < SCREEN_H)
+            (void)video_draw_ground(k_wreck_id[p->kind], sx, sy);
     }
     for (i = 0u; i < MAX_TRAPS; i++) {
         const trap_slot_t *tr = &g_traps[i];
         if (tr->kind == TRAP_PUNJI_PIT && (tr->anim_timer > 0u || tr->cooldown == 0u)) {
-            (void)video_draw_ground(CROM_ID_TRAP_PUNJI,
-                                    (s16)(tr->zone_x - cam_x - 16),
-                                    (s16)(tr->zone_y - cam_y - 16));
+            s16 sx = (s16)(tr->zone_x - cam_x - 16), sy = (s16)(tr->zone_y - cam_y - 16);
+            if (sx > -32 && sx < SCREEN_W && sy > -32 && sy < SCREEN_H)
+                (void)video_draw_ground(CROM_ID_TRAP_PUNJI, sx, sy);
         }
     }
 }
@@ -337,21 +337,20 @@ void destructibles_render(s16 cam_x, s16 cam_y) {
 
     for (i = 0u; i < MAX_DESTRUCT_PROPS; i++) {
         const destruct_prop_t *p = &g_props[i];
-        u8 pal;
+        s16 sx, sy;
         if (p->destroyed != 0u) continue;
-        pal = (p->flash > 0u) ? PAL_HIT_FLASH_WHITE : 0u;
-        (void)video_draw_prop(k_intact_id[p->kind],
-                              (s16)(p->wx - cam_x + k_ox[p->kind]),
-                              (s16)(p->wy - cam_y + k_oy[p->kind]), pal, 0u);
+        sx = (s16)(p->wx - cam_x + k_ox[p->kind]); sy = (s16)(p->wy - cam_y + k_oy[p->kind]);
+        if (sx > -64 && sx < SCREEN_W && sy > -48 && sy < SCREEN_H)
+            (void)video_draw_prop(k_intact_id[p->kind], sx, sy, (p->flash > 0u) ? PAL_HIT_FLASH_WHITE : 0u, 0u);
     }
 
     for (i = 0u; i < MAX_TRAPS; i++) {
         const trap_slot_t *tr = &g_traps[i];
         s16 zx = (s16)(tr->zone_x - cam_x), zy = (s16)(tr->zone_y - cam_y);
+        if (zx <= -64 || zx >= (SCREEN_W + 64) || zy <= -48 || zy >= (SCREEN_H + 32)) continue;
         if (tr->anim_timer > 0u) {
             if (tr->kind == TRAP_DEADFALL_LOG) {
-                u16 lspr = (tr->anim_timer > 28u) ? CROM_ID_TRAP_LOG_1 :
-                           ((tr->anim_timer > 12u) ? CROM_ID_TRAP_LOG_2 : CROM_ID_TRAP_LOG_3);
+                u16 lspr = (tr->anim_timer > 28u) ? CROM_ID_TRAP_LOG_1 : ((tr->anim_timer > 12u) ? CROM_ID_TRAP_LOG_2 : CROM_ID_TRAP_LOG_3);
                 (void)video_draw_prop(lspr, (s16)(zx - 32), (s16)(zy - 16), 0u, 0u);
             }
             continue;
@@ -360,12 +359,10 @@ void destructibles_render(s16 cam_x, s16 cam_y) {
         if (tr->kind == TRAP_BARREL) {
             (void)video_draw_prop(CROM_ID_TRAP_BARREL, (s16)(zx - 8), (s16)(zy - 8), 0u, 0u);
         } else if (tr->kind == TRAP_PUNJI_PIT) {
-            s16 lx = (s16)(tr->trig_x - cam_x), ly = (s16)(tr->trig_y - cam_y);
-            (void)video_draw_prop(CROM_ID_TRAP_LEVER, (s16)(lx - 8), (s16)(ly - 8), 0u, 0u);
+            (void)video_draw_prop(CROM_ID_TRAP_LEVER, (s16)(tr->trig_x - cam_x - 8), (s16)(tr->trig_y - cam_y - 8), 0u, 0u);
         } else {
-            s16 lx = (s16)(tr->trig_x - cam_x), ly = (s16)(tr->trig_y - cam_y);
             (void)video_draw_prop(CROM_ID_TRAP_LOG_0, (s16)(zx - 32), (s16)(zy - 22), 0u, 0u);
-            (void)video_draw_prop(CROM_ID_TRAP_LEVER, (s16)(lx - 8), (s16)(ly - 8), 0u, 0u);
+            (void)video_draw_prop(CROM_ID_TRAP_LEVER, (s16)(tr->trig_x - cam_x - 8), (s16)(tr->trig_y - cam_y - 8), 0u, 0u);
         }
     }
 }

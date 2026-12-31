@@ -36,7 +36,7 @@ typedef struct {
     u8  wander_dir;
     u8  wander_timer;
     u8  octants;                /* bits 0..2: move_octant, bits 4..6: target_octant */
-    u8  shoot_flash;
+    u8  pad0;
     u8  stun_timer;
     u8  prof_frame;
     u8  anim_phase;

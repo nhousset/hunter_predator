@@ -12,44 +12,44 @@
 #define SCREEN_H                    224
 
 /*
- * Partitionnement matériel LSPC2 sans thrashing SCB1 :
- *   Slots 1..48    : Murs de Palmiers Fixes (12 buckets persistants de 4 colonnes)
- *   Slots 49..64   : 16 Mares de Sang 16x16 persistantes (1 colonne LSPC2 par mare)
- *   Slots 65..82   : Sol / Décors plats / Pont / Épaves
- *   Slots 83..106  : Plaques Militaires / Trophées / Sacoches C4 (1x1)
- *   Slots 107..146 : Ombres ovales 16x16 (tuile constante = 0 réécriture SCB1 !)
- *   Slots 147..164 : Caisses, Pièges, Cages d'Otages & Villageois
- *   Slots 165..240 : 38 Paires 2x2 dédiées aux Ennemis idx 0..37 (0 décalage inter-slots !)
- *   Slots 241..299 : Boss, Joueur, Projectiles, Geysers & Explosions (65..299 en Menus UI)
- *   Slots 300..360 : Widgets exclusifs du HUD (portrait photo, rack 6 armes, radar)
+ * Partitionnement matériel LSPC2 sans thrashing SCB1 ni balayage de trous :
+ *   Slots 1..64    : Murs de Palmiers Fixes (16 buckets persistants de 4 colonnes = 0 overflow !)
+ *   Slots 65..80   : 16 Mares de Sang 16x16 persistantes (1 colonne LSPC2 par mare)
+ *   Slots 81..98   : Sol / Décors plats / Pont / Épaves
+ *   Slots 99..122  : Plaques Militaires / Trophées / Sacoches C4 (1x1 stable)
+ *   Slots 123..162 : Ombres ovales 16x16 (tuile constante = 0 réécriture SCB1 !)
+ *   Slots 163..180 : Caisses, Pièges, Cages d'Otages & Villageois
+ *   Slots 181..252 : 36 Paires 2x2 dédiées aux Ennemis idx 0..35 (0 décalage inter-slots !)
+ *   Slots 253..299 : Boss, Joueur, Projectiles Joueur, Geysers & Explosions (81..299 en Menus UI)
+ *   Slots 300..360 : Widgets exclusifs du HUD (portrait photo, rack 6 armes, radar, flèche 16x16)
  */
 #define NEO_WALL_FIRST_SLOT         1u
-#define NEO_WALL_MAX_SLOT           48u
-#define NEO_WALL_BUCKETS            12u
+#define NEO_WALL_MAX_SLOT           64u
+#define NEO_WALL_BUCKETS            16u
 
-#define NEO_PUDDLE_FIRST_SLOT       49u
-#define NEO_PUDDLE_MAX_SLOT         64u
+#define NEO_PUDDLE_FIRST_SLOT       65u
+#define NEO_PUDDLE_MAX_SLOT         80u
 
-#define NEO_GROUND_FIRST_SLOT       65u
-#define NEO_GROUND_MAX_SLOT         82u
+#define NEO_GROUND_FIRST_SLOT       81u
+#define NEO_GROUND_MAX_SLOT         98u
 
-#define NEO_LOOT_FIRST_SLOT         83u
-#define NEO_LOOT_MAX_SLOT           106u
+#define NEO_LOOT_FIRST_SLOT         99u
+#define NEO_LOOT_MAX_SLOT           122u
 
-#define NEO_SHADOW_FIRST_SLOT       107u
-#define NEO_SHADOW_MAX_SLOT         146u
+#define NEO_SHADOW_FIRST_SLOT       123u
+#define NEO_SHADOW_MAX_SLOT         162u
 
-#define NEO_PROP_FIRST_SLOT         147u
-#define NEO_PROP_MAX_SLOT           164u
+#define NEO_PROP_FIRST_SLOT         163u
+#define NEO_PROP_MAX_SLOT           180u
 
-#define NEO_ENEMY_FIRST_SLOT        165u
-#define NEO_ENEMY_DEDICATED         38u
-#define NEO_ENEMY_MAX_SLOT          240u
+#define NEO_ENEMY_FIRST_SLOT        181u
+#define NEO_ENEMY_DEDICATED         36u
+#define NEO_ENEMY_MAX_SLOT          252u
 
-#define NEO_FG_FIRST_SLOT           241u
-#define NEO_WORLD_FIRST_SLOT        65u
+#define NEO_FG_FIRST_SLOT           253u
+#define NEO_WORLD_FIRST_SLOT        81u
 #define NEO_WORLD_MAX_SLOT          299u
-#define NEO_WORLD_CAPACITY          235u
+#define NEO_WORLD_CAPACITY          219u
 
 #define NEO_HUD_FIRST_SLOT          300u
 #define NEO_HUD_MAX_SLOT            360u

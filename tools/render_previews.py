@@ -234,7 +234,7 @@ def build_pause_dungeon_map(cv: Lspc2Canvas) -> None:
 
 
 def render_crimson_gore_arena(hw: NeoCdHardwareBanks, out_dir: Path) -> Dict[str, Dict[str, int]]:
-    """60.0 FPS Fast Combat: Fixed Palm Walls [1..64], 16x16 Blood Puddles [65..80], Geysers, ZERO Corpses, ZERO Laser/THM."""
+    """60.0 FPS Pure Melee Horde: 36+ Enemies, Geysers/Puddles, SOS Cage, Auto-Weapons, ZERO Red Bullets/Arrows."""
     c = Lspc2Canvas(hw, backdrop_ng=0x5553)
     c.draw_asset("pwall_c_tl", 0, 18); c.draw_asset("pwall_h_1", 40, 18); c.draw_asset("pwall_arch_l", 96, 6)
     c.draw_asset("pwall_arch_r", 172, 6); c.draw_asset("pwall_h_0", 214, 18); c.draw_asset("pwall_c_tr", 274, 18)
@@ -248,20 +248,20 @@ def render_crimson_gore_arena(hw: NeoCdHardwareBanks, out_dir: Path) -> Dict[str
 
     for dname, dx, dy in (("decal_dirt", 48, 86), ("decal_fern", 176, 82), ("decal_rock", 92, 168), ("decal_leaf", 222, 146)):
         c.draw_asset(dname, dx, dy)
-    for tname, tx, ty in (("dogtag_silver_0", 76, 108), ("dogtag_gold", 178, 92), ("dogtag_silver_1", 204, 118),
-                          ("dogtag_magnet", 138, 132), ("dogtag_silver_0", 242, 86), ("dogtag_silver_1", 86, 168)):
+    for tname, tx, ty in (("dogtag_silver_0", 76, 108), ("dogtag_gold", 178, 92), ("dogtag_silver_0", 204, 118),
+                          ("dogtag_magnet", 138, 132), ("dogtag_silver_0", 242, 86), ("dogtag_silver_0", 86, 168)):
         c.draw_asset(tname, tx, ty)
 
     horde = [
         ("d8_nonla_s_1", 30, 52, False), ("viet_reg_0", 62, 54, False), ("d8_pred_s_2", 88, 48, False), ("d8_nonla_s_2", 114, 42, False),
         ("d8_nonla_se_1", 168, 50, True), ("viet_reg_1", 204, 52, True), ("d8_nonla_se_2", 258, 54, True), ("d8_nonla_e_1", 26, 78, False),
-        ("hound_1", 52, 82, False), ("d8_nonla_s_0", 92, 76, False), ("d8_nonla_se_3", 214, 76, True), ("viet_rpg", 244, 78, True),
+        ("hound_1", 52, 82, False), ("d8_nonla_s_0", 92, 76, False), ("d8_nonla_se_3", 214, 76, True), ("viet_reg_0", 244, 78, True),
         ("d8_nonla_e_2", 268, 82, True), ("d8_nonla_e_3", 24, 106, False), ("villager_1", 50, 110, False), ("d8_pred_e_2", 216, 104, True),
-        ("d8_nonla_e_4", 246, 108, True), ("viet_gren", 270, 112, True), ("hound_2", 96, 106, False), ("d8_nonla_e_0", 28, 134, False),
+        ("d8_nonla_e_4", 246, 108, True), ("viet_reg_1", 270, 112, True), ("hound_2", 96, 106, False), ("d8_nonla_e_0", 28, 134, False),
         ("d8_nonla_se_0", 58, 138, False), ("d8_pred_e_4", 88, 136, False), ("hound_0", 186, 136, True), ("d8_nonla_e_5", 222, 138, True),
         ("villager_2", 256, 136, True), ("d8_nonla_n_1", 32, 160, False), ("viet_reg_0", 64, 162, False), ("d8_nonla_n_3", 112, 160, False),
         ("d8_pred_n_1", 162, 158, True), ("d8_nonla_n_2", 196, 162, True), ("viet_reg_1", 228, 160, True), ("d8_nonla_n_0", 44, 182, False),
-        ("hound_1", 84, 184, False), ("d8_nonla_n_2", 126, 182, False), ("d8_nonla_n_1", 174, 182, True), ("viet_gren", 210, 180, True),
+        ("hound_1", 84, 184, False), ("d8_nonla_n_2", 126, 182, False), ("d8_nonla_n_1", 174, 182, True), ("viet_reg_0", 210, 180, True),
     ]
     for _, ex, ey, _ in horde:
         c.draw_asset("fx_shadow_oval", ex + 8, ey + 22)
@@ -281,12 +281,13 @@ def render_crimson_gore_arena(hw: NeoCdHardwareBanks, out_dir: Path) -> Dict[str
 
     c.draw_asset("radar_frame", 252, 158); c.draw_asset("radar_ping_0", 268, 182)
     c.draw_asset("radar_pip_br_red", 287, 182); c.draw_asset("radar_ping_1", 274, 170)
+    c.draw_asset("hud_arr_e_cyan", 298, 96)
     c.draw_clean_hud("dutch_port", "06:18", 4, 82, 3, 9, "0542800", "0148", [4, 5, 3, 4, 3, 2], fps_val=60)
     c.puts(14, 3, 3, "  BOMBE C4 AMORCÉE !  ")
 
-    out_clean = out_dir / "preview_60fps_clean_combat.png"
-    st_main = c.save(out_clean, "CleanCombat60FPS")
-    return {"preview_60fps_clean_combat.png": st_main}
+    st_main = c.save(out_dir / "preview_no_red_bullets_60fps.png", "NoRedBullets60FPS")
+    Image.open(out_dir / "preview_no_red_bullets_60fps.png").save(out_dir / "preview_60fps_clean_combat.png")
+    return {"preview_no_red_bullets_60fps.png": st_main, "preview_60fps_clean_combat.png": st_main}
 
 
 def render_all_previews(hw: NeoCdHardwareBanks, out_dir: Path) -> Dict[str, Dict[str, int]]:

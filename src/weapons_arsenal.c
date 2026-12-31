@@ -33,7 +33,7 @@ typedef struct {
     s32 x_fp, y_fp;
     u16 ttl;
     u8  is_gold, active;
-    u8  active_pos, pad0;
+    u8  active_pos, is_pulled;
 } loot_item_t;
 
 static mortar_strike_t g_mortars[MAX_MORTAR_STRIKES];
@@ -90,7 +90,7 @@ void weapons_drop_dog_tag_ex(s16 wx, s16 wy, u8 is_gold) {
         if (it->is_gold != 0u) player_add_dog_tag();
     }
     it->x_fp = PX_TO_FP(wx); it->y_fp = PX_TO_FP(wy);
-    it->ttl = 1800u; it->is_gold = is_gold;
+    it->ttl = 1800u; it->is_gold = is_gold; it->is_pulled = 0u;
 }
 
 void weapons_drop_dog_tag(s16 wx, s16 wy, s8 offset_x) { weapons_drop_dog_tag_ex((s16)(wx + (s16)offset_x), wy, 0u); }
@@ -122,7 +122,7 @@ u8 weapons_get_rack_level(u8 slot_0_5) {
 }
 
 static void cleave_machete_side(s16 px, s16 py, s8 dir_x, u8 dmg) {
-    s16 cx = (s16)(px + (s16)dir_x * 28);
+    s16 cx = (dir_x < 0) ? (s16)(px - 28) : (s16)(px + 28);
     s16 cy = (s16)(py - 10);
     u8 k;
     destructibles_blast_aoe(cx, py, 30, dmg);
@@ -178,9 +178,9 @@ static void compute_magnet_radii(s16 *out_pickup_r, s16 *out_magnet_r, s16 *out_
     u8 tag_lv = hunt_xp_get_level(UPG_TAG_MAGNET);
     s16 base_pick = (s16)(MAGNET_RADIUS_PICKUP + (s16)(mag_lv << 2));
     s16 base_mag  = (mag_lv > 0u)
-                    ? (s16)(MAGNET_RADIUS_UNLOCKED + (s16)(mag_lv - 1u) * 42)
+                    ? (s16)(MAGNET_RADIUS_UNLOCKED + (s16)mulu16((u16)(mag_lv - 1u), 42u))
                     : MAGNET_RADIUS_COMFORT;
-    s16 bonus_q8  = (s16)((u16)tag_lv * 102u); /* +40% par niveau (102/256 = 0.3984) */
+    s16 bonus_q8  = (s16)mulu16((u16)tag_lv, 102u);
     *out_pickup_r = (s16)(base_pick + (muls16(base_pick, bonus_q8) >> 8));
     *out_magnet_r = (s16)(base_mag  + (muls16(base_mag,  bonus_q8) >> 8));
     *out_pull_spd = (s16)((mag_lv > 0u || tag_lv > 0u) ? (12u + mag_lv + tag_lv) : 7u);
@@ -188,9 +188,10 @@ static void compute_magnet_radii(s16 *out_pickup_r, s16 *out_magnet_r, s16 *out_
 
 static void update_dog_tags_magnet(const player_t *pl) {
     s16 pickup_r, magnet_r, pull_spd;
-    u8 k;
+    u8 k, has_mag;
     if (g_active_loot_count == 0u) return;
     compute_magnet_radii(&pickup_r, &magnet_r, &pull_spd);
+    has_mag = (u8)((hunt_xp_get_level(UPG_MAGNET) | hunt_xp_get_level(UPG_TAG_MAGNET)) != 0u);
 
     for (k = g_active_loot_count; k > 0u; ) {
         u8 slot;
@@ -206,6 +207,10 @@ static void update_dog_tags_magnet(const player_t *pl) {
         it->ttl--;
         dx = (s16)(pl->px - FP_TO_PX(it->x_fp));
         dy = (s16)(pl->py - FP_TO_PX(it->y_fp));
+        if (dx > magnet_r || dx < -magnet_r || dy > magnet_r || dy < -magnet_r) {
+            it->is_pulled = 0u;
+            continue;
+        }
         dist_m = manhattan16(dx, dy);
         if (dist_m <= pickup_r) {
             u8 gold = it->is_gold;
@@ -220,6 +225,9 @@ static void update_dog_tags_magnet(const player_t *pl) {
             math_unit_vec_fp(dx, dy, &ux, &uy);
             it->x_fp += muls16((s16)ux, pull_spd);
             it->y_fp += muls16((s16)uy, pull_spd);
+            it->is_pulled = has_mag;
+        } else {
+            it->is_pulled = 0u;
         }
     }
 }
@@ -259,14 +267,14 @@ void arsenal_fx_update(s8 primary_target) {
         u8 n = (lv_kniv > 5u) ? 5u : lv_kniv;
         g_orb_hit_tick++;
         if (g_orb_hit_tick >= 5u) {
-            u8 k, dmg = (u8)(2u + (lv_kniv >> 1));
+            u8 k, dmg = (u8)(2u + (lv_kniv >> 1)), step = k_step32[n], ang = g_orb_angle;
             g_orb_hit_tick = 0u;
             for (k = 0u; k < n; k++) {
-                u8 ang = (u8)((g_orb_angle + (u8)(k * k_step32[n])) & 31u);
-                s16 ox = (s16)(pl->px + ((g_cos32[ang] * 32) >> 8));
-                s16 oy = (s16)(pl->py + ((g_sin32[ang] * 32) >> 8) - 10);
+                s16 ox = (s16)(pl->px + (g_cos32[ang] >> 3));
+                s16 oy = (s16)(pl->py + (g_sin32[ang] >> 3) - 10);
                 u8 dummy = 0xFFu;
                 (void)enemies_hit_point_ex(ox, oy, 14u, dmg, 1u, (u8)(ang >= 16u), &dummy);
+                ang = (u8)((ang + step) & 31u);
             }
         }
     }
@@ -305,32 +313,20 @@ void arsenal_fx_update(s8 primary_target) {
 
 void arsenal_fx_render_ground(s16 cam_x, s16 cam_y) {
     static const s8 k_bounce16[16] = { 0, -4, -7, -9, -10, -10, -9, -7, -4, -1, 0, -2, -3, -2, -1, 0 };
-    const player_t *pl = player_get();
-    s16 dummy_p, mag_vis_r, dummy_s;
-    u8 i, has_mag = (u8)((hunt_xp_get_level(UPG_MAGNET) | hunt_xp_get_level(UPG_TAG_MAGNET)) != 0u);
-    compute_magnet_radii(&dummy_p, &mag_vis_r, &dummy_s);
-    if (has_mag == 0u) mag_vis_r = 0;
+    u8 i;
 
-    /* Zéro cible rouge au sol pour le Mortier Auto : l'obus tombe directement en cloche ! */
+    /* Zéro cible rouge au sol & tuiles SCB1 stables pour les plaques ! */
     for (i = 0u; i < g_active_loot_count; i++) {
-        u8 slot = active_loot_ids[i];
-        const loot_item_t *it = &g_loot_items[slot];
-        s16 lx = FP_TO_PX(it->x_fp), ly = FP_TO_PX(it->y_fp);
-        s16 sx = (s16)(lx - cam_x - 8), sy;
+        const loot_item_t *it = &g_loot_items[active_loot_ids[i]];
+        s16 sx = (s16)(FP_TO_PX(it->x_fp) - cam_x - 8), sy, bob;
         u16 age, spr;
-        s16 bob;
         if (sx <= -16 || sx >= SCREEN_W) continue;
         age = (it->ttl <= 1800u) ? (u16)(1800u - it->ttl) : 16u;
         bob = (age < 16u) ? (s16)k_bounce16[age] : (s16)(-((it->ttl >> 3) & 1u));
-        sy = (s16)(ly - cam_y - 8 + bob);
+        sy = (s16)(FP_TO_PX(it->y_fp) - cam_y - 8 + bob);
         if (sy <= -16 || sy >= SCREEN_H) continue;
-        if (mag_vis_r > 0 && manhattan16((s16)(pl->px - lx), (s16)(pl->py - ly)) <= mag_vis_r) {
-            spr = ((it->ttl & 4u) != 0u) ? CROM_ID_DOGTAG_MAGNET : CROM_ID_DOGTAG_SILVER_1;
-        } else if (((it->ttl + slot) & 7u) < 2u) {
-            spr = CROM_ID_DOGTAG_SILVER_1;
-        } else {
-            spr = (it->is_gold != 0u) ? CROM_ID_DOGTAG_GOLD : CROM_ID_DOGTAG_SILVER_0;
-        }
+        spr = (it->is_pulled != 0u) ? CROM_ID_DOGTAG_MAGNET
+                                    : ((it->is_gold != 0u) ? CROM_ID_DOGTAG_GOLD : CROM_ID_DOGTAG_SILVER_0);
         (void)video_draw_loot(spr, sx, sy);
     }
 }
@@ -343,14 +339,14 @@ void arsenal_fx_render_air(s16 cam_x, s16 cam_y) {
     static const u8 k_step32[6] = { 32u, 32u, 16u, 11u, 8u, 6u };
     const player_t *pl = player_get();
     u8 lv_kniv = weapons_get_rack_level(4u);
-    u8 i, k, n = (lv_kniv > 5u) ? 5u : lv_kniv;
+    u8 i, k, n = (lv_kniv > 5u) ? 5u : lv_kniv, step = k_step32[n], ang = g_orb_angle;
 
     for (k = 0u; k < n; k++) {
-        u8 ang = (u8)((g_orb_angle + (u8)(k * k_step32[n])) & 31u);
-        s16 ox = (s16)(pl->px + ((g_cos32[ang] * 32) >> 8));
-        s16 oy = (s16)(pl->py + ((g_sin32[ang] * 32) >> 8) - 10);
+        s16 ox = (s16)(pl->px + (g_cos32[ang] >> 3));
+        s16 oy = (s16)(pl->py + (g_sin32[ang] >> 3) - 10);
         u16 spr = ((ang & 4u) != 0u) ? CROM_ID_ORB_KNIFE_1 : CROM_ID_ORB_KNIFE_0;
         (void)video_draw_asset_ex(spr, (s16)(ox - cam_x - 8), (s16)(oy - cam_y - 8), 0u, (u8)(ang >= 16u));
+        ang = (u8)((ang + step) & 31u);
     }
 
     if (g_slash_timer > 0u) {
@@ -374,11 +370,11 @@ void arsenal_fx_render_air(s16 cam_x, s16 cam_y) {
         const mortar_strike_t *m = &g_mortars[i];
         if (m->active == 0u) continue;
         if (m->tick < MORTAR_FLIGHT_F) {
-            s16 w = (s16)((u16)m->tick * 12u);
+            s16 w = (s16)mulu16((u16)m->tick, 12u);
             s16 wx = (s16)(m->sx + (muls16((s16)(m->tx - m->sx), w) >> 8));
             s16 wy = (s16)(m->sy + (muls16((s16)(m->ty - m->sy), w) >> 8));
             s16 d = (s16)m->tick - 11;
-            s16 arc = (s16)(44 - ((d * d) >> 1));
+            s16 arc = (s16)(44 - (muls16(d, d) >> 1));
             (void)video_draw_asset_ex(CROM_ID_WPN_MORTAR_SHELL,
                                       (s16)(wx - cam_x - 8), (s16)(wy - cam_y - 12 - arc),
                                       0u, (u8)(m->tx < m->sx));

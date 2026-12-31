@@ -280,20 +280,6 @@ void enemies_reveal_all_onscreen(u16 decloak_frames, u8 stun_frames) {
     }
 }
 
-u8 enemies_find_nearest_predator(s16 px, s16 py, s16 *out_wx, s16 *out_wy) {
-    u8 k, found = 0u;
-    s16 best_d = 30000, bx, by;
-    if (director_get_boss_pos(&bx, &by) != 0u) { *out_wx = bx; *out_wy = by; return 1u; }
-    for (k = 0u; k < g_active_enemies; k++) {
-        const enemy_slot_t *e = &g_enemy_pool[active_enemy_ids[k]];
-        if (enemy_kind(e) == ENEMY_PREDATOR_SCOUT) {
-            s16 ex = FP_TO_PX(e->x_fp), ey = FP_TO_PX(e->y_fp);
-            s16 d = manhattan16((s16)(ex - px), (s16)(ey - py));
-            if (d < best_d) { best_d = d; *out_wx = ex; *out_wy = ey; found = 1u; }
-        }
-    }
-    return found;
-}
 
 void enemies_render_shadows(s16 cam_x, s16 cam_y) {
     u8 k; s16 bx, by;

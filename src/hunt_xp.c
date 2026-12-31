@@ -215,12 +215,10 @@ void hunt_xp_grant_dogtag(void) {
 }
 
 void hunt_xp_update_drops(s16 pl_x, s16 pl_y, u8 magnet_held) {
-    u8 i;
-    u8 mag_lv = g_hunt.levels[UPG_MAGNET];
-    u8 tag_lv = g_hunt.levels[UPG_TAG_MAGNET];
-    s16 bonus_q8  = (s16)((u16)tag_lv * 102u);
+    u8 i, mag_lv = g_hunt.levels[UPG_MAGNET], tag_lv = g_hunt.levels[UPG_TAG_MAGNET];
+    s16 bonus_q8  = (s16)mulu16((u16)tag_lv, 102u);
     s16 base_pick = (s16)(28 + (s16)(mag_lv << 2));
-    s16 base_mag  = (mag_lv > 0u) ? (s16)(136 + (s16)(mag_lv - 1u) * 42) : 56;
+    s16 base_mag  = (mag_lv > 0u) ? (s16)(136 + (s16)mulu16((u16)(mag_lv - 1u), 42u)) : 56;
     s16 pickup_r  = (s16)(base_pick + (muls16(base_pick, bonus_q8) >> 8));
     s16 magnet_r  = (s16)(base_mag  + (muls16(base_mag,  bonus_q8) >> 8));
     s16 pull_spd  = (s16)((mag_lv > 0u || tag_lv > 0u) ? (12u + mag_lv + tag_lv) : 7u);
@@ -234,30 +232,22 @@ void hunt_xp_update_drops(s16 pl_x, s16 pl_y, u8 magnet_held) {
             if (d->ttl == 0u) { d->active = 0u; continue; }
             d->ttl--;
         }
-        dx = (s16)(pl_x - FP_TO_PX(d->x_fp));
-        dy = (s16)(pl_y - FP_TO_PX(d->y_fp));
+        dx = (s16)(pl_x - FP_TO_PX(d->x_fp)); dy = (s16)(pl_y - FP_TO_PX(d->y_fp));
+        if (dx > magnet_r || dx < -magnet_r || dy > magnet_r || dy < -magnet_r) continue;
         dist = manhattan16(dx, dy);
 
         if (dist <= pickup_r) {
             u8 kind = d->kind;
-            d->active = 0u;
-            sound_play_sfx(SND_SFX_UI_BLIP);
-            if (kind <= TROPHY_SKULL) {
-                add_hunt_xp(k_trophy_xp[kind]);
-            } else if (kind == DROP_CAP_MED) {
-                squad_heal_all_living(3u);
-                squad_set_banner(6u, 60u);
-            } else if (kind == DROP_CAP_GOLD && g_hunt.modal_mode == MODAL_NONE) {
-                start_golden_capsule_modal();
-            }
+            d->active = 0u; sound_play_sfx(SND_SFX_UI_BLIP);
+            if (kind <= TROPHY_SKULL) add_hunt_xp(k_trophy_xp[kind]);
+            else if (kind == DROP_CAP_MED) { squad_heal_all_living(3u); squad_set_banner(6u, 60u); }
+            else if (kind == DROP_CAP_GOLD && g_hunt.modal_mode == MODAL_NONE) start_golden_capsule_modal();
             continue;
         }
-
         if (d->kind != DROP_CAP_GOLD && dist <= magnet_r) {
             s32 ux, uy;
             math_unit_vec_fp(dx, dy, &ux, &uy);
-            d->x_fp += muls16((s16)ux, pull_spd);
-            d->y_fp += muls16((s16)uy, pull_spd);
+            d->x_fp += muls16((s16)ux, pull_spd); d->y_fp += muls16((s16)uy, pull_spd);
         }
     }
 }
@@ -273,13 +263,13 @@ void hunt_xp_render_drops(s16 cam_x, s16 cam_y) {
     for (i = 0u; i < MAX_HUNT_DROPS; i++) {
         const hunt_drop_t *d = &g_drops[i];
         u8 k;
-        s16 wx, wy, ox;
+        s16 ox, sx, sy;
         if (d->active == 0u) continue;
         k = (d->kind < 7u) ? d->kind : 0u;
-        wx = FP_TO_PX(d->x_fp);
-        wy = FP_TO_PX(d->y_fp);
         ox = (k >= TROPHY_MASK && k <= TROPHY_SKULL) ? 16 : 8;
-        (void)video_draw_loot(k_spr[k], (s16)(wx - cam_x - ox), (s16)(wy - cam_y - ox));
+        sx = (s16)(FP_TO_PX(d->x_fp) - cam_x - ox); sy = (s16)(FP_TO_PX(d->y_fp) - cam_y - ox);
+        if (sx > -32 && sx < SCREEN_W && sy > -32 && sy < SCREEN_H)
+            (void)video_draw_loot(k_spr[k], sx, sy);
     }
 }
 

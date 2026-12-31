@@ -1,5 +1,5 @@
 /*
- * enemies.c — Hordes 32x32 @ 60 FPS : Pool Compact Actif O(1), Zéro Cadavre, Zéro Visée Laser
+ * enemies.c — Hordes 32x32 @ 60 FPS : 100% Corps-à-Corps Survivor, Zéro Boulette Rouge, Zéro Laser
  * HUNTER PREDATOR — SNK Neo Geo CD / CDZ (4:3 Horizontal 320x224, 100% Français)
  */
 
@@ -17,12 +17,6 @@
 #include "video.h"
 #include "crom_assets.h"
 
-typedef struct {
-    s32 x_fp, y_fp;
-    s16 vx_fp, vy_fp;
-    u8  ttl, dmg, is_plasma, active;
-} enemy_bullet_t;
-
 enemy_slot_t g_enemy_pool[MAX_ENEMIES];
 u8           active_enemy_ids[MAX_ENEMIES];
 u8           g_active_enemies;
@@ -33,10 +27,6 @@ static u8  free_enemy_ids[MAX_ENEMIES];
 static u8  g_free_enemy_top;
 static u16 dirty_cells[MAX_ENEMIES];
 static u8  g_dirty_cell_count;
-
-static enemy_bullet_t enemy_bullets[MAX_ENEMY_BULLETS];
-static u8             active_ebullet_ids[MAX_ENEMY_BULLETS];
-static u8             g_active_ebullets;
 
 static const u8 k_e_dir5[8]  = { 0u, 1u, 2u, 3u, 4u, 3u, 2u, 1u };
 static const u8 k_e_hflip[8] = { 0u, 0u, 0u, 0u, 0u, 1u, 1u, 1u };
@@ -114,8 +104,8 @@ void enemy_spawn_at(u8 kind, s16 wx, s16 wy, u8 is_elite) {
     e->hp = (is_elite != 0u) ? (u8)(16u + bonus_hp)
           : ((kind == ENEMY_PREDATOR_SCOUT) ? (u8)(7u + bonus_hp)
           : ((kind == ENEMY_GUERRILLA) ? (u8)(3u + (bonus_hp >> 1)) : 2u));
-    e->attack_cd = (u8)(22u + (rng_u8() & 31u));
-    e->stun_timer = 0u; e->shoot_flash = 0u;
+    e->attack_cd = 0u;
+    e->stun_timer = 0u; e->pad0 = 0u;
     e->anim_phase = (u8)(slot << 4); e->prof_frame = (u8)(slot & 3u);
     e->octants = (u8)((OCT_S << 4) | OCT_S); e->facing_x = 1;
     e->decloak2 = (is_elite != 0u) ? 80u : 44u;
@@ -138,25 +128,6 @@ void enemies_spawn_elite_predator(s16 wx, s16 wy) {
     enemy_spawn_at(ENEMY_PREDATOR_SCOUT, wx, wy, 1u);
 }
 
-void enemies_spawn_enemy_shot(s16 sx, s16 sy, s16 dx, s16 dy, u8 is_plasma) {
-    u8 i; s32 ux32, uy32;
-    if (g_active_ebullets >= MAX_ENEMY_BULLETS) return;
-    for (i = 0u; i < MAX_ENEMY_BULLETS; i++) {
-        if (enemy_bullets[i].active == 0u) {
-            s16 mul = (is_plasma != 0u) ? 26 : 18;
-            math_unit_vec_fp(dx, dy, &ux32, &uy32);
-            enemy_bullets[i].x_fp = PX_TO_FP(sx); enemy_bullets[i].y_fp = PX_TO_FP(sy - 10);
-            enemy_bullets[i].vx_fp = (s16)(muls16((s16)ux32, mul) >> 2);
-            enemy_bullets[i].vy_fp = (s16)(muls16((s16)uy32, mul) >> 2);
-            enemy_bullets[i].ttl = (is_plasma != 0u) ? 54u : 58u;
-            enemy_bullets[i].dmg = (is_plasma != 0u) ? 2u : 1u;
-            enemy_bullets[i].is_plasma = is_plasma; enemy_bullets[i].active = 1u;
-            active_ebullet_ids[g_active_ebullets++] = i;
-            return;
-        }
-    }
-}
-
 void enemies_init(s16 start_px, s16 start_py) {
     u16 c; u8 i;
     for (c = 0u; c < ENEMY_SPATIAL_CELLS; c++) g_enemy_spatial_head[c] = ENEMY_SPATIAL_NONE;
@@ -166,8 +137,7 @@ void enemies_init(s16 start_px, s16 start_py) {
         g_enemy_pool[i].flags = 0u; g_enemy_pool[i].spatial_cell = 0u;
         free_enemy_ids[g_free_enemy_top++] = i;
     }
-    for (i = 0u; i < MAX_ENEMY_BULLETS; i++) enemy_bullets[i].active = 0u;
-    g_active_ebullets = 0u; g_enemy_frame_tick = 0u;
+    g_enemy_frame_tick = 0u;
     spawner_init(start_px, start_py);
 }
 
@@ -204,7 +174,6 @@ void enemies_update(void) {
         u8 blk = 0u, prev_step, kind, cur_oct, tgt_oct;
 
         if ((e->flags & EF_HIT_MASK) != 0u) e->flags = (u8)(e->flags - (1u << EF_HIT_SHIFT));
-        if (e->shoot_flash > 0u) e->shoot_flash--;
         if (even_frame != 0u && e->decloak2 > 0u) e->decloak2--;
 
         if (e->stun_timer > 0u) {
@@ -215,7 +184,6 @@ void enemies_update(void) {
             }
             continue;
         }
-        if (e->attack_cd > 0u) e->attack_cd--;
         prev_step = (u8)(e->anim_phase >> 4);
         e->anim_phase = (u8)(e->anim_phase + 5u);
         if ((u8)(e->anim_phase >> 4) != prev_step)
@@ -242,34 +210,27 @@ void enemies_update(void) {
 
         kind = enemy_kind(e);
         if ((e->flags & EF_WANDER) != 0u) {
-            u8 wd; s16 wspd;
+            u8 wd; s16 wspd; s8 wx_d, wy_d;
             if (e->wander_timer <= 1u) {
                 u8 r = rng_u8();
                 e->wander_dir = (u8)(r & 7u); e->wander_timer = (u8)(28u + ((r >> 3) & 31u));
             } else e->wander_timer--;
             wd = (u8)(e->wander_dir & 7u);
             wspd = ((wd & 1u) != 0u) ? (s16)((300 * 181) >> 8) : 300;
-            e->vx_fp = (s16)((s16)k_wdirs_x[wd] * wspd);
-            e->vy_fp = (s16)((s16)k_wdirs_y[wd] * wspd);
+            wx_d = k_wdirs_x[wd]; wy_d = k_wdirs_y[wd];
+            e->vx_fp = (wx_d < 0) ? (s16)-wspd : ((wx_d > 0) ? wspd : 0);
+            e->vy_fp = (wy_d < 0) ? (s16)-wspd : ((wy_d > 0) ? wspd : 0);
         } else {
+            /* ZÉRO tir de boulette : tous les ennemis convergent / chargent au contact physique ! */
             s32 ux32, uy32; s16 spd;
             math_unit_vec_fp(dx, dy, &ux32, &uy32);
             if (kind == ENEMY_HOUND) {
                 spd = 590;
             } else if (kind == ENEMY_PREDATOR_SCOUT) {
-                spd = (dist_m > 96) ? 490 : 230;
-                if (pl->in_cover == 0u && dist_m <= 210 && e->attack_cd == 0u) {
-                    enemies_spawn_enemy_shot(ex, ey, dx, dy, 1u);
-                    e->shoot_flash = 10u; e->decloak2 = 42u;
-                    e->attack_cd = enemy_is_elite(e) ? 52u : 74u;
-                    sound_play_sfx(SND_SFX_PREDATOR_CLICK);
-                }
+                spd = (dist_m <= 96) ? 560 : 470;
+                if (dist_m <= 84 && e->decloak2 < 24u) e->decloak2 = 24u;
             } else {
-                spd = 420;
-                if (pl->in_cover == 0u && dist_m <= 185 && e->attack_cd == 0u) {
-                    enemies_spawn_enemy_shot(ex, ey, dx, dy, 0u);
-                    e->shoot_flash = 10u; e->attack_cd = 84u;
-                }
+                spd = 430;
             }
             if (loop >= 2u) spd = (s16)(spd + (spd >> 2));
             e->vx_fp = (s16)(muls16((s16)ux32, spd) >> 8);
@@ -289,7 +250,7 @@ void enemies_update(void) {
         if (iabs16(dx) < 12 && iabs16(dy) < 12) {
             add_enemy_repel(e, (s16)-dx, (s16)-dy, 160);
             player_add_soft_push(dx, dy, 110);
-            player_try_damage(1u);
+            player_try_damage(enemy_is_elite(e) ? 2u : 1u);
         }
 
         physics_move_enemy_24_8(&e->x_fp, &e->y_fp, (s32)e->vx_fp + (s32)e->push_vx_fp,
@@ -299,23 +260,6 @@ void enemies_update(void) {
     }
 
     rebuild_enemy_spatial_grid();
-
-    for (k = g_active_ebullets; k > 0u; ) {
-        u8 bi; enemy_bullet_t *b; s16 bx, by;
-        k--;
-        bi = active_ebullet_ids[k]; b = &enemy_bullets[bi];
-        b->x_fp += (s32)b->vx_fp; b->y_fp += (s32)b->vy_fp;
-        bx = FP_TO_PX(b->x_fp); by = FP_TO_PX(b->y_fp);
-        if (b->ttl == 0u || map_blocks_bullet_px(bx, by) != 0u) {
-            b->active = 0u; g_active_ebullets--; active_ebullet_ids[k] = active_ebullet_ids[g_active_ebullets];
-            continue;
-        }
-        b->ttl--;
-        if (manhattan16((s16)(bx - pl->px), (s16)(by - (pl->py - 8))) <= 12) {
-            b->active = 0u; g_active_ebullets--; active_ebullet_ids[k] = active_ebullet_ids[g_active_ebullets];
-            player_try_damage(b->dmg);
-        }
-    }
 }
 
 void enemies_render(s16 cam_x, s16 cam_y) {
@@ -332,15 +276,15 @@ void enemies_render(s16 cam_x, s16 cam_y) {
         oct = (u8)(e->octants & 7u); dir5 = k_e_dir5[oct]; hflip = k_e_hflip[oct];
         kind = enemy_kind(e); hf_timer = enemy_hit_flash(e);
 
+        /* ZÉRO frame shoot_flash (aucun flash bleu/rouge de départ de tir sur les ennemis !) */
         if (kind == ENEMY_HOUND) {
             spr = (u16)(CROM_ID_HOUND_0 + step4); hflip = (u8)(e->facing_x < 0);
         } else if (kind == ENEMY_PREDATOR_SCOUT) {
-            if (e->decloak2 == 0u && e->shoot_flash == 0u && hf_timer == 0u) {
+            if (e->decloak2 == 0u && hf_timer == 0u) {
                 spr = ((step4 & 1u) != 0u) ? CROM_ID_PREDATOR_CLOAK1 : CROM_ID_PREDATOR_CLOAK0;
                 hflip = (u8)(e->facing_x < 0);
             } else {
-                if (hf_timer > 0u) spr = CROM_ID_PREDATOR_HIT;
-                else if (e->shoot_flash > 0u) { spr = CROM_ID_PREDATOR_SHOOT1; hflip = (u8)(e->facing_x < 0); }
+                if (hf_timer > 0u)   spr = CROM_ID_PREDATOR_HIT;
                 else if (dir5 == 2u) spr = (u16)(CROM_ID_D8_PRED_E_0 + e->prof_frame);
                 else if (dir5 == 3u) spr = (u16)(CROM_ID_D8_PRED_SE_0 + step4);
                 else if (dir5 <= 1u) spr = (u16)(CROM_ID_D8_PRED_N_0 + step4);
@@ -350,9 +294,6 @@ void enemies_render(s16 cam_x, s16 cam_y) {
         } else {
             if (hf_timer > 0u) { spr = CROM_ID_GUERRILLA_HIT; hflip = (u8)(e->facing_x < 0); }
             else if ((idx & 7u) == 5u) { spr = ((step4 & 1u) != 0u) ? CROM_ID_VIET_REG_1 : CROM_ID_VIET_REG_0; hflip = (u8)(e->facing_x < 0); }
-            else if ((idx & 7u) == 7u && e->shoot_flash > 0u) { spr = CROM_ID_VIET_GREN; hflip = (u8)(e->facing_x < 0); }
-            else if ((idx & 3u) == 2u && e->shoot_flash > 0u) { spr = CROM_ID_VIET_RPG; hflip = (u8)(e->facing_x < 0); }
-            else if (e->shoot_flash > 0u && dir5 == 2u) { spr = CROM_ID_GUERRILLA_SHOOT; hflip = (u8)(e->facing_x < 0); }
             else if (dir5 == 2u) spr = (u16)(CROM_ID_D8_NONLA_E_0 + e->prof_frame);
             else if (dir5 == 3u) spr = (u16)(CROM_ID_D8_NONLA_SE_0 + step4);
             else if (dir5 <= 1u) spr = (u16)(CROM_ID_D8_NONLA_N_0 + step4);
@@ -360,18 +301,6 @@ void enemies_render(s16 cam_x, s16 cam_y) {
         }
         if (hf_timer > 0u) pal = PAL_HIT_FLASH_WHITE;
         (void)video_stage_enemy_2x2(idx, spr, sx, sy, pal, hflip);
-    }
-}
-
-void enemies_render_fx(s16 cam_x, s16 cam_y) {
-    u8 k;
-    for (k = 0u; k < g_active_ebullets; k++) {
-        const enemy_bullet_t *b = &enemy_bullets[active_ebullet_ids[k]];
-        s16 sx = (s16)(FP_TO_PX(b->x_fp) - cam_x - 8), sy = (s16)(FP_TO_PX(b->y_fp) - cam_y - 8);
-        u16 spr;
-        if (sx <= -16 || sx >= SCREEN_W || sy <= -16 || sy >= SCREEN_H) continue;
-        spr = (b->is_plasma != 0u) ? (((b->ttl & 2u) != 0u) ? CROM_ID_FX_PLASMA_1 : CROM_ID_FX_PLASMA) : CROM_ID_FX_LASER_DOT;
-        (void)video_draw_asset_ex(spr, sx, sy, 0u, (u8)(b->vx_fp > 0));
     }
 }
 

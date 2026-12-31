@@ -146,35 +146,30 @@ static void update_elder_boss(const player_t *pl) {
     dist_m = manhattan16(dx, dy);
     math_unit_vec_fp(dx, dy, &ux, &uy);
 
-    if (g_dir.boss_unmasked == 0u) {
-        s16 spd = (dist_m > 130) ? 460 : 230;
-        vx = muls16((s16)ux, spd) >> 8;
-        vy = muls16((s16)uy, spd) >> 8;
-        if (pl->in_cover == 0u && g_boss.attack_cd == 0u && dist_m <= 280) {
-            s16 px_perp = (s16)((-uy) >> 3), py_perp = (s16)(ux >> 3);
-            enemies_spawn_enemy_shot(bx, by, dx, dy, 1u);
-            enemies_spawn_enemy_shot(bx, by, (s16)(dx + px_perp), (s16)(dy + py_perp), 1u);
-            enemies_spawn_enemy_shot(bx, by, (s16)(dx - px_perp), (s16)(dy - py_perp), 1u);
+    if (g_boss.leap_timer > 0u) {
+        g_boss.leap_timer--;
+        vx = g_boss.leap_vx;
+        vy = g_boss.leap_vy;
+    } else if (g_dir.boss_unmasked == 0u) {
+        vx = muls16((s16)ux, 480) >> 8;
+        vy = muls16((s16)uy, 480) >> 8;
+        if (pl->in_cover == 0u && g_boss.attack_cd == 0u && dist_m <= 180) {
+            g_boss.leap_vx = muls16((s16)ux, 960) >> 8;
+            g_boss.leap_vy = muls16((s16)uy, 960) >> 8;
+            g_boss.leap_timer = 12u;
             g_boss.decloak_timer = 60u;
             g_boss.attack_cd = 52u;
             sound_play_sfx(SND_SFX_PREDATOR_CLICK);
         }
     } else {
-        if (g_boss.leap_timer > 0u) {
-            g_boss.leap_timer--;
-            vx = g_boss.leap_vx;
-            vy = g_boss.leap_vy;
-        } else {
-            vx = muls16((s16)ux, 640) >> 8;
-            vy = muls16((s16)uy, 640) >> 8;
-            if (g_boss.attack_cd == 0u && dist_m <= 230) {
-                g_boss.leap_vx = muls16((s16)ux, 1240) >> 8;
-                g_boss.leap_vy = muls16((s16)uy, 1240) >> 8;
-                g_boss.leap_timer = 15u;
-                g_boss.attack_cd = 44u;
-                enemies_spawn_enemy_shot(bx, by, dx, dy, 1u);
-                sound_play_sfx(SND_SFX_PREDATOR_CLICK);
-            }
+        vx = muls16((s16)ux, 640) >> 8;
+        vy = muls16((s16)uy, 640) >> 8;
+        if (g_boss.attack_cd == 0u && dist_m <= 220) {
+            g_boss.leap_vx = muls16((s16)ux, 1240) >> 8;
+            g_boss.leap_vy = muls16((s16)uy, 1240) >> 8;
+            g_boss.leap_timer = 15u;
+            g_boss.attack_cd = 44u;
+            sound_play_sfx(SND_SFX_PREDATOR_CLICK);
         }
     }
 

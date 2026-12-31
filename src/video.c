@@ -17,10 +17,11 @@ typedef struct __attribute__((aligned(16))) {
 } hw_slot_cache_t;
 
 static hw_slot_cache_t g_slots[SHADOW_SLOT_ARRAY];
-static u8  g_slot_tall[SHADOW_SLOT_ARRAY], g_prev_tall[SHADOW_SLOT_ARRAY], g_scb2_ok[SHADOW_SLOT_ARRAY];
+static u8  g_slot_tall[SHADOW_SLOT_ARRAY], g_prev_tall[SHADOW_SLOT_ARRAY];
 static u8  __attribute__((aligned(4))) g_band16_counts[16], g_faded_slots[32];
-static u16 g_world_high_slot, g_prev_world_high_slot, g_hud_used, g_hud_prev_used, g_fixed_count, g_entity_count;
-static u16 g_ground_cur, g_loot_cur, g_shadow_cur, g_prop_cur, g_fg_cur;
+static u16 g_fixed_high, g_prev_fixed_high, g_enemy_high, g_prev_enemy_high, g_hud_used, g_hud_prev_used, g_fixed_count, g_entity_count;
+static u16 g_ground_cur, g_loot_cur, g_shadow_cur, g_prop_cur, g_fg_first, g_fg_cur;
+static u16 g_prev_ground_cur, g_prev_loot_cur, g_prev_shadow_cur, g_prev_prop_cur, g_prev_fg_first, g_prev_fg_cur;
 static u8  g_thermal_flash, g_prev_thermal_flash, g_hi_slot, g_hi_active, g_prev_hi_slot, g_prev_hi_active;
 static u8  g_bg_enabled = 1u, g_prev_bg_enabled = 1u, g_north_soil = 0u, g_prev_north_soil = 0u;
 static u8  g_master_fade = 16u, g_prev_master_fade = 16u, g_slot_fade_id, g_slot_fade_lv = 16u, g_prev_slot_fade_id, g_prev_slot_fade_lv = 16u;
@@ -68,8 +69,7 @@ static void write_crom_slot_scaled_vblank(u8 slot, u8 highlight, u8 fade_lv) {
     if (slot == 0u) return;
     for (p = 0u; p < CROM_PALETTE_COUNT; p++) {
         if (g_crom_palettes[p].slot == (u16)slot) {
-            u16 base = (u16)((u16)slot << 4);
-            MMAP_PALBANK1[base] = 0x8000u;
+            u16 base = (u16)((u16)slot << 4); MMAP_PALBANK1[base] = 0x8000u;
             for (c = 1u; c < 16u; c++) {
                 u16 w = g_crom_palettes[p].colors[c];
                 if (highlight != 0u) w = brighten_ng_color(w);
@@ -100,34 +100,30 @@ static void load_all_palettes_vblank(void) {
 }
 
 static void commit_partition_vblank(u16 first_slot, u16 cur_max_slot, u16 prev_max_slot) {
-    vu16 * const va = REG_VRAMADDR;
-    vu16 * const rw = REG_VRAMRW;
+    vu16 * const va = REG_VRAMADDR; vu16 * const rw = REG_VRAMRW;
     hw_slot_cache_t *sp = &g_slots[first_slot];
+    const u8 *ct = &g_slot_tall[first_slot]; u8 *pt = &g_prev_tall[first_slot];
     u16 s;
-    for (s = first_slot; s <= cur_max_slot; s++, sp++) {
-        u16 scb3 = sp->scb3, tile, attr, scb4;
-        u8 tall, t;
+    for (s = first_slot; s <= cur_max_slot; s++, sp++, ct++, pt++) {
+        u16 scb3 = sp->scb3, tile, attr, scb4; u8 tall;
         if (scb3 == 0u) {
             if (sp->prev_scb3 != 0u) { sp->prev_scb3 = 0u; *va = (u16)(ADDR_SCB3 + s); *rw = 0u; }
             continue;
         }
-        tile = sp->tile0; attr = sp->attr; scb4 = sp->scb4; tall = g_slot_tall[s];
-        if (sp->prev_tile != tile || sp->prev_attr != attr || g_prev_tall[s] != tall) {
-            sp->prev_tile = tile; sp->prev_attr = attr; g_prev_tall[s] = tall;
-            *va = (u16)(ADDR_SCB1 + (s << 6));
+        tile = sp->tile0; attr = sp->attr; scb4 = sp->scb4; tall = *ct;
+        if (__builtin_expect(sp->prev_tile != tile || sp->prev_attr != attr || *pt != tall, 0)) {
+            u8 t;
+            sp->prev_tile = tile; sp->prev_attr = attr; *pt = tall; *va = (u16)(ADDR_SCB1 + (s << 6));
             if ((attr & ATTR_MULTIPAL_BIT) == 0u) {
                 for (t = tall; t >= 4u; t = (u8)(t - 4u)) {
-                    *rw = tile++; *rw = attr; *rw = tile++; *rw = attr;
-                    *rw = tile++; *rw = attr; *rw = tile++; *rw = attr;
+                    *rw = tile++; *rw = attr; *rw = tile++; *rw = attr; *rw = tile++; *rw = attr; *rw = tile++; *rw = attr;
                 }
                 while (t > 0u) { *rw = tile++; *rw = attr; t--; }
             } else {
-                const u8 *tp = &g_crom_tile_pals[(attr >> 1) & 0x3FFFu];
-                u16 flip_bit = (u16)(attr & 1u);
-                for (t = 0u; t < tall; t++) { *rw = tile++; *rw = (u16)(((u16)(*tp++) << 8) | flip_bit); }
+                const u8 *tp = &g_crom_tile_pals[(attr >> 1) & 0x3FFFu]; u16 fb = (u16)(attr & 1u);
+                for (t = 0u; t < tall; t++) { *rw = tile++; *rw = (u16)(((u16)(*tp++) << 8) | fb); }
             }
         }
-        if (g_scb2_ok[s] == 0u) { g_scb2_ok[s] = 1u; *va = (u16)(ADDR_SCB2 + s); *rw = 0x0FFFu; }
         if (sp->prev_scb3 != scb3) { sp->prev_scb3 = scb3; *va = (u16)(ADDR_SCB3 + s); *rw = scb3; }
         if (sp->prev_scb4 != scb4) { sp->prev_scb4 = scb4; *va = (u16)(ADDR_SCB4 + s); *rw = scb4; }
     }
@@ -136,29 +132,23 @@ static void commit_partition_vblank(u16 first_slot, u16 cur_max_slot, u16 prev_m
 }
 
 static void apply_active_master_fade_vblank(void) {
-    u8 cur_used[32];
-    u16 s, p, c;
+    u8 cur_used[32]; u16 s, p, c;
     for (s = 0u; s < 32u; s++) cur_used[s] = 0u;
     if (g_master_fade < 16u) {
-        for (s = NEO_WORLD_FIRST_SLOT; s <= g_world_high_slot; s++) {
-            u16 attr;
+        for (s = g_fg_first; s < g_fg_cur; s++) {
+            u16 attr = g_slots[s].attr;
             if (g_slots[s].scb3 == 0u) continue;
-            attr = g_slots[s].attr;
-            if ((attr & ATTR_MULTIPAL_BIT) == 0u) {
-                u8 sl = (u8)(attr >> 8); cur_used[sl >> 3] |= (u8)(1u << (sl & 7u));
-            } else {
-                const u8 *tp = &g_crom_tile_pals[(attr >> 1) & 0x3FFFu];
-                u8 t, tall = g_slot_tall[s];
+            if ((attr & ATTR_MULTIPAL_BIT) == 0u) { u8 sl = (u8)(attr >> 8); cur_used[sl >> 3] |= (u8)(1u << (sl & 7u)); }
+            else {
+                const u8 *tp = &g_crom_tile_pals[(attr >> 1) & 0x3FFFu]; u8 t, tall = g_slot_tall[s];
                 for (t = 0u; t < tall; t++) { u8 sl = tp[t]; cur_used[sl >> 3] |= (u8)(1u << (sl & 7u)); }
             }
         }
     }
     for (p = 0u; p < CROM_PALETTE_COUNT; p++) {
-        u8 sl = (u8)g_crom_palettes[p].slot, m = (u8)(1u << (sl & 7u)), bi = (u8)(sl >> 3);
-        u8 in_cur = (u8)((cur_used[bi] & m) != 0u);
+        u8 sl = (u8)g_crom_palettes[p].slot, m = (u8)(1u << (sl & 7u)), bi = (u8)(sl >> 3), in_cur = (u8)((cur_used[bi] & m) != 0u);
         if (in_cur != 0u || (g_faded_slots[bi] & m) != 0u) {
-            u8 lv = (in_cur != 0u) ? g_master_fade : 16u;
-            u16 base = (u16)((u16)sl << 4);
+            u8 lv = (in_cur != 0u) ? g_master_fade : 16u; u16 base = (u16)((u16)sl << 4);
             if (sl == g_slot_fade_id && g_slot_fade_lv < lv) lv = g_slot_fade_lv;
             MMAP_PALBANK1[base] = 0x8000u;
             for (c = 1u; c < 16u; c++) MMAP_PALBANK1[base + c] = scale_ng_color(g_crom_palettes[p].colors[c], lv);
@@ -168,14 +158,10 @@ static void apply_active_master_fade_vblank(void) {
 }
 
 static void update_palettes_vblank(void) {
-    if (g_master_fade != g_prev_master_fade || g_master_fade < 16u) {
-        apply_active_master_fade_vblank(); g_prev_master_fade = g_master_fade;
-    }
+    if (g_master_fade != g_prev_master_fade || g_master_fade < 16u) { apply_active_master_fade_vblank(); g_prev_master_fade = g_master_fade; }
     if (g_slot_fade_id != g_prev_slot_fade_id || g_slot_fade_lv != g_prev_slot_fade_lv) {
-        if (g_prev_slot_fade_id != 0u && g_prev_slot_fade_id != g_slot_fade_id)
-            write_crom_slot_scaled_vblank(g_prev_slot_fade_id, 0u, g_master_fade);
-        if (g_slot_fade_id != 0u)
-            write_crom_slot_scaled_vblank(g_slot_fade_id, 0u, (g_master_fade < g_slot_fade_lv) ? g_master_fade : g_slot_fade_lv);
+        if (g_prev_slot_fade_id != 0u && g_prev_slot_fade_id != g_slot_fade_id) write_crom_slot_scaled_vblank(g_prev_slot_fade_id, 0u, g_master_fade);
+        if (g_slot_fade_id != 0u) write_crom_slot_scaled_vblank(g_slot_fade_id, 0u, (g_master_fade < g_slot_fade_lv) ? g_master_fade : g_slot_fade_lv);
         g_prev_slot_fade_id = g_slot_fade_id; g_prev_slot_fade_lv = g_slot_fade_lv;
     }
     if (g_hi_slot != g_prev_hi_slot || g_hi_active != g_prev_hi_active) {
@@ -210,8 +196,7 @@ static void update_palettes_vblank(void) {
 void rom_callback_VBlank(void) {
     g_vblank_counter++; g_vbl_ticks++;
     if (g_vblank_init_pending != 0u) {
-        u16 s;
-        *REG_VRAMMOD = 1u;
+        u16 s; *REG_VRAMMOD = 1u;
         *REG_VRAMADDR = ADDR_SCB2; for (s = 0u; s <= 380u; s++) *REG_VRAMRW = 0x0FFFu;
         *REG_VRAMADDR = ADDR_SCB3; for (s = 0u; s <= 380u; s++) *REG_VRAMRW = 0x0000u;
         *REG_VRAMADDR = ADDR_SCB4; for (s = 0u; s <= 380u; s++) *REG_VRAMRW = 0x0000u;
@@ -219,16 +204,26 @@ void rom_callback_VBlank(void) {
     }
     if (g_vblank_commit_ready != 0u) {
         *REG_VRAMMOD = 1u;
-        commit_partition_vblank(NEO_WALL_FIRST_SLOT, g_world_high_slot, g_prev_world_high_slot);
-        commit_partition_vblank(NEO_HUD_FIRST_SLOT, (u16)(NEO_HUD_FIRST_SLOT + g_hud_used - 1u),
-                                (u16)(NEO_HUD_FIRST_SLOT + g_hud_prev_used - 1u));
+        if ((g_fixed_high | g_prev_fixed_high) != 0u) commit_partition_vblank(NEO_WALL_FIRST_SLOT, g_fixed_high, g_prev_fixed_high);
+        commit_partition_vblank(NEO_GROUND_FIRST_SLOT, (u16)(g_ground_cur - 1u), (u16)(g_prev_ground_cur - 1u));
+        commit_partition_vblank(NEO_LOOT_FIRST_SLOT,   (u16)(g_loot_cur - 1u),   (u16)(g_prev_loot_cur - 1u));
+        commit_partition_vblank(NEO_SHADOW_FIRST_SLOT, (u16)(g_shadow_cur - 1u), (u16)(g_prev_shadow_cur - 1u));
+        commit_partition_vblank(NEO_PROP_FIRST_SLOT,   (u16)(g_prop_cur - 1u),   (u16)(g_prev_prop_cur - 1u));
+        if ((g_enemy_high | g_prev_enemy_high) != 0u) commit_partition_vblank(NEO_ENEMY_FIRST_SLOT, g_enemy_high, g_prev_enemy_high);
+        commit_partition_vblank(g_fg_first, (u16)(g_fg_cur - 1u), (g_fg_first == g_prev_fg_first) ? (u16)(g_prev_fg_cur - 1u) : (u16)(g_fg_first - 1u));
+        if (g_fg_first != g_prev_fg_first) {
+            u16 s;
+            for (s = g_prev_fg_first; s < g_prev_fg_cur; s++)
+                if (g_slots[s].scb3 == 0u && g_slots[s].prev_scb3 != 0u) { g_slots[s].prev_scb3 = 0u; *REG_VRAMADDR = (u16)(ADDR_SCB3 + s); *REG_VRAMRW = 0u; }
+        }
+        commit_partition_vblank(NEO_HUD_FIRST_SLOT, (u16)(NEO_HUD_FIRST_SLOT + g_hud_used - 1u), (u16)(NEO_HUD_FIRST_SLOT + g_hud_prev_used - 1u));
         update_palettes_vblank(); fix_hud_flush_vblank(); g_vblank_commit_ready = 0u;
     }
 }
 
 void video_invalidate_bg_cache(void) {}
 void video_set_bg_enabled(u8 enabled) {
-    if (g_bg_enabled != enabled) { g_bg_enabled = enabled; g_fg_cur = (enabled != 0u) ? NEO_FG_FIRST_SLOT : NEO_WORLD_FIRST_SLOT; }
+    if (g_bg_enabled != enabled) { g_bg_enabled = enabled; g_fg_first = (enabled != 0u) ? NEO_FG_FIRST_SLOT : NEO_WORLD_FIRST_SLOT; g_fg_cur = g_fg_first; }
 }
 void video_scroll_bg(s16 cam_x, s16 cam_y) { (void)cam_x; g_north_soil = (u8)(cam_y < 768); }
 void video_set_pal_highlight(u8 slot, u8 active) { g_hi_slot = slot; g_hi_active = active; }
@@ -238,92 +233,89 @@ void video_set_thermal_flash(u8 mode) { g_thermal_flash = (mode == PAL_MODE_THER
 
 void video_init(void) {
     u16 s;
-    g_world_high_slot = 0u; g_prev_world_high_slot = 0u;
+    g_fixed_high = 0u; g_prev_fixed_high = 0u; g_enemy_high = 0u; g_prev_enemy_high = 0u;
     g_hud_used = 0u; g_hud_prev_used = 0u; g_fixed_count = 0u; g_entity_count = 0u;
+    g_ground_cur = NEO_GROUND_FIRST_SLOT; g_prev_ground_cur = NEO_GROUND_FIRST_SLOT;
+    g_loot_cur = NEO_LOOT_FIRST_SLOT; g_prev_loot_cur = NEO_LOOT_FIRST_SLOT;
+    g_shadow_cur = NEO_SHADOW_FIRST_SLOT; g_prev_shadow_cur = NEO_SHADOW_FIRST_SLOT;
+    g_prop_cur = NEO_PROP_FIRST_SLOT; g_prev_prop_cur = NEO_PROP_FIRST_SLOT;
+    g_fg_first = NEO_FG_FIRST_SLOT; g_fg_cur = NEO_FG_FIRST_SLOT; g_prev_fg_first = NEO_FG_FIRST_SLOT; g_prev_fg_cur = NEO_FG_FIRST_SLOT;
     g_thermal_flash = 0u; g_prev_thermal_flash = 0u; g_bg_enabled = 1u; g_prev_bg_enabled = 1u;
-    g_north_soil = 0u; g_prev_north_soil = 0u; g_vbl_ticks = 0u;
-    g_master_fade = 16u; g_prev_master_fade = 16u;
+    g_north_soil = 0u; g_prev_north_soil = 0u; g_vbl_ticks = 0u; g_master_fade = 16u; g_prev_master_fade = 16u;
     g_slot_fade_id = 0u; g_slot_fade_lv = 16u; g_prev_slot_fade_id = 0u; g_prev_slot_fade_lv = 16u;
     g_hi_slot = 0u; g_hi_active = 0u; g_prev_hi_slot = 0u; g_prev_hi_active = 0u;
     for (s = 0u; s < 32u; s++) g_faded_slots[s] = 0u;
     g_stats = (video_stats_t){ 0u, 0u, 0u, 0u, 0u, 0u, 0u };
     for (s = 0u; s < SHADOW_SLOT_ARRAY; s++) {
-        g_slots[s] = (hw_slot_cache_t){ 0u, 0u, 0u, 0u, 0xFFFFu, 0xFFFFu, 0u, 0u };
-        g_slot_tall[s] = 0u; g_prev_tall[s] = 0u; g_scb2_ok[s] = 1u;
+        g_slots[s] = (hw_slot_cache_t){ 0u, 0u, 0u, 0u, 0xFFFFu, 0xFFFFu, 0u, 0u }; g_slot_tall[s] = 0u; g_prev_tall[s] = 0u;
     }
     __asm__ volatile ("" ::: "memory");
-    g_vblank_init_pending = 1u;
-    while (g_vblank_init_pending != 0u) {}
+    g_vblank_init_pending = 1u; while (g_vblank_init_pending != 0u) {}
     *REG_WATCHDOGW = 0u;
 }
 
 void video_discard_hud_sprites(void) { g_hud_used = 0u; }
 
 void video_discard_world_and_hud(void) {
-    u32 *b32 = (u32 *)g_band16_counts;
-    u16 s;
-    for (s = NEO_WALL_FIRST_SLOT; s <= g_world_high_slot; s++) g_slots[s].scb3 = 0u;
-    g_world_high_slot = 0u; g_fixed_count = 0u; g_entity_count = 0u; g_hud_used = 0u;
+    u32 *b32 = (u32 *)g_band16_counts; u16 s;
+    for (s = NEO_WALL_FIRST_SLOT; s <= g_fixed_high; s++) g_slots[s].scb3 = 0u;
+    if (g_enemy_high != 0u) for (s = NEO_ENEMY_FIRST_SLOT; s <= g_enemy_high; s++) g_slots[s].scb3 = 0u;
+    g_fg_first = (g_bg_enabled != 0u) ? NEO_FG_FIRST_SLOT : NEO_WORLD_FIRST_SLOT;
+    if (g_fg_first != g_prev_fg_first) for (s = g_prev_fg_first; s < g_prev_fg_cur; s++) g_slots[s].scb3 = 0u;
+    g_fixed_high = 0u; g_enemy_high = 0u; g_fixed_count = 0u; g_entity_count = 0u; g_hud_used = 0u;
     g_ground_cur = NEO_GROUND_FIRST_SLOT; g_loot_cur = NEO_LOOT_FIRST_SLOT;
-    g_shadow_cur = NEO_SHADOW_FIRST_SLOT; g_prop_cur = NEO_PROP_FIRST_SLOT;
-    g_fg_cur = (g_bg_enabled != 0u) ? NEO_FG_FIRST_SLOT : NEO_WORLD_FIRST_SLOT;
+    g_shadow_cur = NEO_SHADOW_FIRST_SLOT; g_prop_cur = NEO_PROP_FIRST_SLOT; g_fg_cur = g_fg_first;
     b32[0] = 0u; b32[1] = 0u; b32[2] = 0u; b32[3] = 0u;
 }
 
-void video_begin_frame(void) {
-    video_discard_world_and_hud();
-    g_hi_active = 0u; g_stats.budget_clamped = 0u; g_stats.bg_dirty_strips = 0u;
-}
+void video_begin_frame(void) { video_discard_world_and_hud(); g_hi_active = 0u; g_stats.budget_clamped = 0u; g_stats.bg_dirty_strips = 0u; }
 
 static inline u8 reserve_scanline_bands(s16 sy, u8 logical_h, u8 strips) {
-    s16 hy_start = (sy < 0) ? 0 : sy, hy_end = (s16)(sy + (s16)logical_h);
-    u8 b, b0, b1;
+    s16 hy_start = (sy < 0) ? 0 : sy, hy_end = (s16)(sy + (s16)logical_h); u8 b, b0, b1;
     if (hy_end > SCREEN_H) hy_end = SCREEN_H;
     if (hy_end <= hy_start) return 1u;
     b0 = (u8)((u16)hy_start >> 4); b1 = (u8)((u16)(hy_end - 1) >> 4);
-    if (b0 == b1) {
-        if ((u16)(g_band16_counts[b0] + strips) > NEO_MAX_SCANLINE_SPRITES) { g_stats.budget_clamped = 1u; return 0u; }
-        g_band16_counts[b0] = (u8)(g_band16_counts[b0] + strips);
-        return 1u;
-    }
-    for (b = b0; b <= b1; b++)
-        if ((u16)(g_band16_counts[b] + strips) > NEO_MAX_SCANLINE_SPRITES) { g_stats.budget_clamped = 1u; return 0u; }
+    for (b = b0; b <= b1; b++) if ((u16)(g_band16_counts[b] + strips) > NEO_MAX_SCANLINE_SPRITES) { g_stats.budget_clamped = 1u; return 0u; }
     for (b = b0; b <= b1; b++) g_band16_counts[b] = (u8)(g_band16_counts[b] + strips);
     return 1u;
 }
 
+static u8 stage_1x1_fast(u16 slot, const crom_asset_t *asset, s16 sx, s16 sy, u8 pal_ov, u8 hflip, u8 is_hud) {
+    hw_slot_cache_t *sp; u8 b0, b1, pal;
+    if (sx + (s16)asset->logical_w <= 0 || sx >= SCREEN_W || sy + (s16)asset->logical_h <= 0 || sy >= SCREEN_H) return 0u;
+    if (is_hud == 0u && (u16)(g_fixed_count + g_entity_count + g_hud_used + 1u) > NEO_MAX_SPRITES) { g_stats.budget_clamped = 1u; return 0u; }
+    b0 = (sy <= 0) ? 0u : (u8)((u16)sy >> 4);
+    b1 = ((s16)(sy + (s16)asset->logical_h) >= SCREEN_H) ? 13u : (u8)((u16)(sy + (s16)asset->logical_h - 1) >> 4);
+    if (g_band16_counts[b0] >= NEO_MAX_SCANLINE_SPRITES || (b1 != b0 && g_band16_counts[b1] >= NEO_MAX_SCANLINE_SPRITES)) { g_stats.budget_clamped = 1u; return 0u; }
+    g_band16_counts[b0]++; if (b1 != b0) g_band16_counts[b1]++;
+    sp = &g_slots[slot]; pal = (pal_ov != 0u) ? pal_ov : asset->palette_slot;
+    sp->tile0 = asset->base_tile; sp->attr = (u16)(((u16)pal << 8) | (u16)(hflip != 0u));
+    sp->scb3 = LSPC_SCB3_VAL(sy, 0u, 1u); sp->scb4 = LSPC_SCB4_VAL(sx); g_slot_tall[slot] = 1u;
+    return 1u;
+}
+
 static u8 stage_at_exact_slot(u16 base_slot, u16 asset_id, s16 sx, s16 sy, u8 pal_ov, u8 hflip, u8 is_hud) {
-    const crom_asset_t *asset;
-    u8 strips, tall, s;
-    u16 flip_bit, col_off, last_s;
+    const crom_asset_t *asset; u8 strips, tall, s; u16 flip_bit, col_off;
     if (asset_id >= CROM_ASSET_COUNT) return 0u;
     asset = &g_crom_assets[asset_id]; strips = asset->hw_strips; tall = asset->hw_tiles_tall;
+    if (strips == 1u && tall == 1u && asset->has_tile_pals == 0u) return stage_1x1_fast(base_slot, asset, sx, sy, pal_ov, hflip, is_hud);
     if (strips == 0u || tall == 0u || tall > STAGED_MAX_TILES_TALL) return 0u;
     if (sx + (s16)asset->logical_w <= 0 || sx >= SCREEN_W || sy + (s16)asset->logical_h <= 0 || sy >= SCREEN_H) return 0u;
     if (is_hud == 0u && (u16)(g_fixed_count + g_entity_count + g_hud_used + strips) > NEO_MAX_SPRITES) { g_stats.budget_clamped = 1u; return 0u; }
     if (reserve_scanline_bands(sy, asset->logical_h, strips) == 0u) return 0u;
-
     flip_bit = (u16)((hflip != 0u) ? 1u : 0u);
     col_off = (hflip != 0u) ? (u16)mulu16((u16)(strips - 1u), (u16)tall) : 0u;
     for (s = 0u; s < strips; s++) {
-        u16 slot = (u16)(base_slot + s);
-        hw_slot_cache_t *sp = &g_slots[slot];
-        sp->tile0 = (u16)(asset->base_tile + col_off);
-        g_slot_tall[slot] = tall;
+        u16 slot = (u16)(base_slot + s); hw_slot_cache_t *sp = &g_slots[slot];
+        sp->tile0 = (u16)(asset->base_tile + col_off); g_slot_tall[slot] = tall;
         if (pal_ov != 0u || asset->has_tile_pals == 0u) {
-            u8 pal = (pal_ov != 0u) ? pal_ov : asset->palette_slot;
-            sp->attr = (u16)(((u16)pal << 8) | flip_bit);
+            u8 pal = (pal_ov != 0u) ? pal_ov : asset->palette_slot; sp->attr = (u16)(((u16)pal << 8) | flip_bit);
         } else {
-            u16 tp_off = (u16)(asset->tile_pal_offset + col_off);
-            sp->attr = (u16)(ATTR_MULTIPAL_BIT | ((tp_off & 0x3FFFu) << 1) | flip_bit);
+            u16 tp_off = (u16)(asset->tile_pal_offset + col_off); sp->attr = (u16)(ATTR_MULTIPAL_BIT | ((tp_off & 0x3FFFu) << 1) | flip_bit);
         }
         sp->scb3 = (s == 0u) ? LSPC_SCB3_VAL(sy, 0u, tall) : (u16)(1u << 6);
         sp->scb4 = (s == 0u) ? LSPC_SCB4_VAL(sx) : 0u;
         col_off = (hflip != 0u) ? (u16)(col_off - tall) : (u16)(col_off + tall);
-    }
-    if (is_hud == 0u) {
-        last_s = (u16)(base_slot + strips - 1u);
-        if (last_s > g_world_high_slot) g_world_high_slot = last_s;
     }
     return strips;
 }
@@ -341,14 +333,18 @@ static u8 stage_in_band(u16 asset_id, s16 sx, s16 sy, u8 pal_ov, u8 hflip, u16 *
     return strips;
 }
 
-void video_stage_fixed_wall(u16 base_slot_1_48, u16 asset_id, s16 sx, s16 sy) {
-    if (base_slot_1_48 >= NEO_WALL_FIRST_SLOT && (u16)(base_slot_1_48 + 3u) <= NEO_WALL_MAX_SLOT)
-        g_fixed_count = (u16)(g_fixed_count + stage_at_exact_slot(base_slot_1_48, asset_id, sx, sy, 0u, 0u, 0u));
+void video_stage_fixed_wall(u16 base_slot, u16 asset_id, s16 sx, s16 sy) {
+    if (base_slot >= NEO_WALL_FIRST_SLOT && (u16)(base_slot + 3u) <= NEO_WALL_MAX_SLOT) {
+        u8 st = stage_at_exact_slot(base_slot, asset_id, sx, sy, 0u, 0u, 0u);
+        if (st > 0u) { u16 e = (u16)(base_slot + st - 1u); g_fixed_count = (u16)(g_fixed_count + st); if (e > g_fixed_high) g_fixed_high = e; }
+    }
 }
 
-void video_stage_fixed_1x1(u16 slot_49_64, u16 asset_id, s16 sx, s16 sy) {
-    if (slot_49_64 >= NEO_PUDDLE_FIRST_SLOT && slot_49_64 <= NEO_PUDDLE_MAX_SLOT)
-        g_fixed_count = (u16)(g_fixed_count + stage_at_exact_slot(slot_49_64, asset_id, sx, sy, 0u, 0u, 0u));
+void video_stage_fixed_1x1(u16 slot, u16 asset_id, s16 sx, s16 sy) {
+    if (slot >= NEO_PUDDLE_FIRST_SLOT && slot <= NEO_PUDDLE_MAX_SLOT) {
+        u8 st = stage_at_exact_slot(slot, asset_id, sx, sy, 0u, 0u, 0u);
+        if (st > 0u) { g_fixed_count = (u16)(g_fixed_count + st); if (slot > g_fixed_high) g_fixed_high = slot; }
+    }
 }
 
 u8 video_draw_ground(u16 id, s16 sx, s16 sy) { return stage_in_band(id, sx, sy, 0u, 0u, &g_ground_cur, NEO_GROUND_MAX_SLOT); }
@@ -358,9 +354,10 @@ u8 video_draw_prop(u16 id, s16 sx, s16 sy, u8 pal, u8 hf) { return stage_in_band
 
 u8 video_stage_enemy_2x2(u8 enemy_idx, u16 asset_id, s16 sx, s16 sy, u8 pal_override, u8 hflip) {
     if (enemy_idx < NEO_ENEMY_DEDICATED) {
-        u8 strips = stage_at_exact_slot((u16)(NEO_ENEMY_FIRST_SLOT + ((u16)enemy_idx << 1)), asset_id, sx, sy, pal_override, hflip, 0u);
-        g_entity_count = (u16)(g_entity_count + strips);
-        return strips;
+        u16 base_s = (u16)(NEO_ENEMY_FIRST_SLOT + ((u16)enemy_idx << 1));
+        u8 st = stage_at_exact_slot(base_s, asset_id, sx, sy, pal_override, hflip, 0u);
+        if (st > 0u) { u16 e = (u16)(base_s + st - 1u); g_entity_count = (u16)(g_entity_count + st); if (e > g_enemy_high) g_enemy_high = e; }
+        return st;
     }
     return stage_in_band(asset_id, sx, sy, pal_override, hflip, &g_fg_cur, NEO_WORLD_MAX_SLOT);
 }
@@ -381,17 +378,16 @@ u8 video_draw_hud_asset(u16 id, s16 sx, s16 sy, u8 pal, u8 hf) {
 void video_present(void) {
     u16 b; u8 peak = 0u;
     for (b = 0u; b < SCAN_BAND_COUNT; b++) if (g_band16_counts[b] > peak) peak = g_band16_counts[b];
-    g_stats.bg_sprites = (u8)g_fixed_count;
-    g_stats.entity_sprites = (u16)(g_entity_count + g_hud_used);
-    g_stats.active_sprites = (u16)(g_fixed_count + g_stats.entity_sprites);
-    g_stats.peak_scanline_sprites = peak;
+    g_stats.bg_sprites = (u8)g_fixed_count; g_stats.entity_sprites = (u16)(g_entity_count + g_hud_used);
+    g_stats.active_sprites = (u16)(g_fixed_count + g_stats.entity_sprites); g_stats.peak_scanline_sprites = peak;
     __asm__ volatile ("" ::: "memory");
-    g_vblank_commit_ready = 1u;
-    while (g_vblank_commit_ready != 0u) {}
+    g_vblank_commit_ready = 1u; while (g_vblank_commit_ready != 0u) {}
     *REG_WATCHDOGW = 0u;
-    g_prev_world_high_slot = g_world_high_slot;
-    g_hud_prev_used = g_hud_used;
-    g_stats.vblank_frames = g_vblank_counter;
+    g_prev_fixed_high = g_fixed_high; g_prev_enemy_high = g_enemy_high;
+    g_prev_ground_cur = g_ground_cur; g_prev_loot_cur = g_loot_cur;
+    g_prev_shadow_cur = g_shadow_cur; g_prev_prop_cur = g_prop_cur;
+    g_prev_fg_first = g_fg_first;     g_prev_fg_cur = g_fg_cur;
+    g_hud_prev_used = g_hud_used;     g_stats.vblank_frames = g_vblank_counter;
 }
 
 const video_stats_t *video_get_stats(void) { return &g_stats; }
