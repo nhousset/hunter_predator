@@ -99,6 +99,7 @@ u8   video_draw_asset(u16 asset_id, s16 sx, s16 sy, u8 pal_override);
 u8   video_draw_hud_asset(u16 asset_id, s16 sx, s16 sy, u8 pal_override, u8 hflip);
 void video_discard_hud_sprites(void);
 void video_discard_world_and_hud(void);
+void video_purge_all_sprites_and_cache(void);
 
 #define PAL_BELLEVUE_URL    80u
 #define PAL_LOGO_HUNTER     81u

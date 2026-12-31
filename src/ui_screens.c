@@ -29,17 +29,11 @@ static u8 stick_edge_x(s8 dx) { u8 h = (u8)(dx != 0 && dx != g_prev_dx); g_prev_
 static u8 wrap3_move(u8 v, s8 d) { return (d < 0) ? ((v == 0u) ? 2u : (u8)(v - 1u)) : ((v >= 2u) ? 0u : (u8)(v + 1u)); }
 
 static void enter_screen(u8 next_scr) {
+    u8 is_play = (u8)(next_scr == SCR_GAMEPLAY || next_scr == SCR_ATTRACT_DEMO);
     g_scr = next_scr; g_scr_timer = 0u;
-    video_set_master_fade(16u);
-    video_set_slot_fade(0u, 16u);
-    if (next_scr != SCR_GAMEPLAY && next_scr != SCR_ATTRACT_DEMO) {
-        video_set_bg_enabled(0u);
-        video_set_thermal_flash(PAL_MODE_DAY);
-        fix_hud_clear();
-    } else {
-        video_set_bg_enabled(1u);
-        video_set_thermal_flash(PAL_MODE_DAY);
-    }
+    video_set_bg_enabled(is_play);
+    video_set_thermal_flash(PAL_MODE_DAY);
+    video_purge_all_sprites_and_cache();
     if (next_scr == SCR_SELECT_COMMANDO) {
         g_sel_confirm_timer = 0u;
         g_sel_idle_div = 0u; g_sel_idle_step = 0u;

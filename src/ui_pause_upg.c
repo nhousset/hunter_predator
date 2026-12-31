@@ -7,6 +7,7 @@
 #include "proc_map.h"
 #include "hostages.h"
 #include "hunt_xp.h"
+#include "director.h"
 #include "player.h"
 #include "squad.h"
 #include "video.h"
@@ -14,39 +15,25 @@
 #include "sound.h"
 #include "crom_assets.h"
 
-static u8  g_pause_open;
-static u8  g_pause_just_opened;
-static u8  g_view_mode;
-static u8  g_cursor_idx;
+static u8  g_pause_open, g_pause_just_opened, g_view_mode, g_cursor_idx, g_modal_was_drawn;
 static u16 g_pause_tick;
 static s8  g_p_dx, g_p_dy;
-static u8  g_modal_was_drawn;
 
 static const u8 k_map_y0[13] = { 0u, 11u, 21u, 32u, 43u, 53u, 64u, 75u, 85u, 96u, 107u, 117u, 128u };
 
 void ui_pause_init(void) {
-    g_pause_open = 0u;
-    g_pause_just_opened = 0u;
-    g_view_mode = 0u;
-    g_cursor_idx = 0u;
-    g_pause_tick = 0u;
-    g_p_dx = 0;
-    g_p_dy = 0;
-    g_modal_was_drawn = 0u;
+    g_pause_open = 0u; g_pause_just_opened = 0u; g_view_mode = 0u; g_cursor_idx = 0u;
+    g_pause_tick = 0u; g_p_dx = 0; g_p_dy = 0; g_modal_was_drawn = 0u;
 }
 
 u8 ui_pause_is_open(void) { return g_pause_open; }
 
 void ui_pause_open(void) {
-    g_pause_open = 1u;
-    g_pause_just_opened = 1u;
-    g_view_mode = 0u;
-    g_pause_tick = 0u;
-    g_p_dx = 0;
-    g_p_dy = 0;
+    g_pause_open = 1u; g_pause_just_opened = 1u; g_view_mode = 0u;
+    g_pause_tick = 0u; g_p_dx = 0; g_p_dy = 0;
     video_set_bg_enabled(0u);
-    video_discard_world_and_hud();
-    fix_hud_force_full_clear();
+    video_set_thermal_flash(PAL_MODE_DAY);
+    video_purge_all_sprites_and_cache();
     sound_push_overlay_bgm(BGM_PAUSE);
     sound_play_sfx(SND_SFX_UI_BLIP);
 }
@@ -243,12 +230,15 @@ u8 ui_pause_update_and_render(const arcade_input_t *in) {
         g_pause_open = 0u;
         sound_play_sfx(SND_SFX_UI_BLIP);
         sound_pop_overlay_bgm();
-        fix_hud_force_full_clear();
+        video_set_bg_enabled(1u);
+        video_scroll_bg(pl->cam_x, pl->cam_y);
+        video_set_thermal_flash(director_get_bg_pal_mode(0u));
+        video_purge_all_sprites_and_cache();
         fix_hud_init_gameplay();
         return 0u;
     } else if ((in->pressed & INPUT_BTN_B) != 0u) {
         g_view_mode ^= 1u;
-        fix_hud_force_full_clear();
+        video_purge_all_sprites_and_cache();
         sound_play_sfx(SND_SFX_UI_BLIP);
     }
 
@@ -268,8 +258,7 @@ u8 ui_pause_update_and_render(const arcade_input_t *in) {
         g_cursor_idx = nxt;
         sound_play_sfx(SND_SFX_UI_BLIP);
     }
-    g_p_dx = in->dx;
-    g_p_dy = in->dy;
+    g_p_dx = in->dx; g_p_dy = in->dy;
 
     if (g_view_mode == 0u) render_pause_map_and_upgrades(ht, def, pl);
     else                   render_pause_full_grid(ht, def, pl);
@@ -284,9 +273,17 @@ static u8 wrap_upg12(s16 idx) {
 
 static void wipe_and_center_row(u8 ty, u8 pal, const char *str) {
     fix_hud_puts(3u, ty, HUD_PAL_STEEL, "                                  ");
-    if (str != (const char *)0 && str[0] != '\0') {
-        fix_hud_puts_centered(ty, pal, str);
-    }
+    if (str != (const char *)0 && str[0] != '\0') fix_hud_puts_centered(ty, pal, str);
+}
+
+void ui_close_hunt_modal_to_gameplay(void) {
+    const player_t *pl = player_get();
+    g_modal_was_drawn = 0u;
+    video_set_bg_enabled(1u);
+    video_scroll_bg(pl->cam_x, pl->cam_y);
+    video_set_thermal_flash(director_get_bg_pal_mode(0u));
+    video_purge_all_sprites_and_cache();
+    fix_hud_init_gameplay();
 }
 
 void ui_render_hunt_modal(void) {
@@ -294,12 +291,7 @@ void ui_render_hunt_modal(void) {
     u8 i;
 
     if (ht->modal_mode == MODAL_NONE) {
-        if (g_modal_was_drawn != 0u) {
-            g_modal_was_drawn = 0u;
-            video_set_bg_enabled(1u);
-            fix_hud_force_full_clear();
-            fix_hud_init_gameplay();
-        }
+        if (g_modal_was_drawn != 0u) ui_close_hunt_modal_to_gameplay();
         return;
     }
 
@@ -307,7 +299,7 @@ void ui_render_hunt_modal(void) {
         g_modal_was_drawn = ht->modal_mode;
         video_set_bg_enabled(0u);
         video_set_thermal_flash(PAL_MODE_DAY);
-        fix_hud_force_full_clear();
+        video_purge_all_sprites_and_cache();
     }
     video_set_bg_enabled(0u);
     video_discard_world_and_hud();

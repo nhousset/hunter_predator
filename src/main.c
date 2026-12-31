@@ -67,6 +67,10 @@ static void start_fresh_deployment(void) {
     weapons_init();
     timed_bombs_init();
     enemies_init(di->spawn_x, di->spawn_y);
+    video_set_bg_enabled(1u);
+    video_scroll_bg(player_get()->cam_x, player_get()->cam_y);
+    video_set_thermal_flash(PAL_MODE_DAY);
+    video_purge_all_sprites_and_cache();
     fix_hud_init_gameplay();
 }
 
@@ -86,6 +90,10 @@ static void start_endless_next_loop(void) {
     weapons_init();
     timed_bombs_init();
     enemies_init(di->spawn_x, di->spawn_y);
+    video_set_bg_enabled(1u);
+    video_scroll_bg(player_get()->cam_x, player_get()->cam_y);
+    video_set_thermal_flash(PAL_MODE_DAY);
+    video_purge_all_sprites_and_cache();
     fix_hud_init_gameplay();
 }
 
@@ -153,6 +161,7 @@ int main(void) {
                     } else {
                         s16 rcam_x, rcam_y;
                         u8 modal = (scr == SCR_GAMEPLAY) ? hunt_xp_is_modal_active() : 0u;
+                        u8 just_closed_modal = 0u;
                         if (scr == SCR_GAMEPLAY && (in->sys_pressed & SYS_BTN_SELECT) != 0u) {
                             fix_hud_toggle_perf();
                         }
@@ -160,9 +169,13 @@ int main(void) {
                         if (modal != 0u) {
                             (void)hunt_xp_update_modal(in);
                             modal = hunt_xp_is_modal_active();
+                            if (modal == 0u) {
+                                ui_close_hunt_modal_to_gameplay();
+                                just_closed_modal = 1u;
+                            }
                         }
 
-                        if (modal == 0u && just_unpaused == 0u && traps_consume_hitstop() == 0u) {
+                        if (modal == 0u && just_unpaused == 0u && just_closed_modal == 0u && traps_consume_hitstop() == 0u) {
                             player_update(act_in);
                             destructibles_update();
                             hostages_update();

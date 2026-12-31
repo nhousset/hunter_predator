@@ -33,10 +33,9 @@ static void draw_bg_slices_shake(u16 base_id, s16 sx_off, s16 sy_off) {
 }
 
 static void jump_to_title_anim(u8 play_blip) {
+    video_set_bg_enabled(0u);
     video_set_thermal_flash(PAL_MODE_DAY);
-    video_set_master_fade(16u);
-    video_set_slot_fade(0u, 16u);
-    fix_hud_clear();
+    video_purge_all_sprites_and_cache();
     g_act = ACT_TITLE_ANIM;
     g_tick = 0u;
     if (play_blip != 0u) sound_play_sfx(SND_SFX_UI_BLIP);
@@ -88,7 +87,7 @@ u8 title_intro_update_and_render(const arcade_input_t *in, u8 is_splash_only) {
 
         g_tick++;
         if (g_tick > 220u) {
-            video_set_slot_fade(0u, 16u);
+            video_purge_all_sprites_and_cache();
             video_set_master_fade(0u);
             g_act = ACT_SPLASH_BUNKER;
             g_tick = 0u;

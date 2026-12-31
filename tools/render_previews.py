@@ -10,6 +10,7 @@ import numpy as np
 from PIL import Image
 
 from asset_utils import neogeo16_to_rgb24
+from sim_vram_transitions import run_multistate_transition_audit
 
 SCREEN_W, SCREEN_H = 320, 224
 MAX_HW_SPRITES, MAX_SCANLINE_SPRITES = 299, 79
@@ -346,8 +347,9 @@ def render_all_previews(hw: NeoCdHardwareBanks, out_dir: Path) -> Dict[str, Dict
     c.draw_asset("hth_gold_key", 226, 147); c.draw_asset("hth_gold_star", 253, 154); c.draw_asset("hth_bridge_open", 266, 147)
     stats["preview_howto_hostages_animated.png"] = c.save(out_dir / "preview_howto_hostages_animated.png", "HowToHostagesAnimated")
 
-    # 5. Clean 60 FPS Combat Arena + Tactical Pause Map
+    # 5. Clean 60 FPS Combat Arena + Post-Roulette Multi-State VRAM Audit + Tactical Pause Map
     stats.update(render_crimson_gore_arena(hw, out_dir))
+    stats["preview_post_roulette_clean.png"] = run_multistate_transition_audit(hw, FIX_PALETTES_NG, out_dir)
 
     c = Lspc2Canvas(hw, backdrop_ng=0x8000)
     c.draw_slices("ui_pause_map", 5, 0, 0); c.draw_asset("dutch_port", 22, 12)

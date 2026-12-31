@@ -14,6 +14,7 @@ u8   ui_pause_is_open(void);
 void ui_pause_open(void);
 u8   ui_pause_update_and_render(const arcade_input_t *in);
 
+void ui_close_hunt_modal_to_gameplay(void);
 void ui_render_hunt_modal(void);
 
 #endif /* HUNTER_UI_PAUSE_UPG_H */

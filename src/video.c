@@ -1,5 +1,5 @@
 /*
- * video.c — Pipeline LSPC2 @ 60 FPS : Bandes Non-Décalantes, Cache Différentiel SCB1/SCB2 & Zéro Flash
+ * video.c — Pipeline LSPC2 @ 60 FPS : Purge Atomique VBlank Inter-États & Cache Différentiel SCB1/SCB2
  * HUNTER PREDATOR — SNK Neo Geo CD / CDZ (4:3 Horizontal 320x224, 100% Français)
  */
 
@@ -27,7 +27,7 @@ static u8  g_bg_enabled = 1u, g_prev_bg_enabled = 1u, g_north_soil = 0u, g_prev_
 static u8  g_master_fade = 16u, g_prev_master_fade = 16u, g_slot_fade_id, g_slot_fade_lv = 16u, g_prev_slot_fade_id, g_prev_slot_fade_lv = 16u;
 static video_stats_t g_stats;
 volatile u16        g_vbl_ticks = 0u;
-static volatile u8  g_vblank_commit_ready = 0u, g_vblank_init_pending = 0u;
+static volatile u8  g_vblank_commit_ready = 0u, g_vblank_purge_pending = 0u;
 static volatile u32 g_vblank_counter = 0u;
 
 static const u16 g_fix_palettes[16][16] = {
@@ -67,7 +67,7 @@ static u16 scale_ng_color(u16 w, u8 lv) {
 static void write_crom_slot_scaled_vblank(u8 slot, u8 highlight, u8 fade_lv) {
     u16 p, c;
     if (slot == 0u) return;
-    for (p = 0u; p < CROM_PALETTE_COUNT; p++) {
+    for (p = 0u; p < CROM_PALETTE_COUNT; p++)
         if (g_crom_palettes[p].slot == (u16)slot) {
             u16 base = (u16)((u16)slot << 4); MMAP_PALBANK1[base] = 0x8000u;
             for (c = 1u; c < 16u; c++) {
@@ -78,7 +78,6 @@ static void write_crom_slot_scaled_vblank(u8 slot, u8 highlight, u8 fade_lv) {
             }
             return;
         }
-    }
 }
 
 static void load_all_palettes_vblank(void) {
@@ -123,6 +122,7 @@ static void commit_partition_vblank(u16 first_slot, u16 cur_max_slot, u16 prev_m
                 const u8 *tp = &g_crom_tile_pals[(attr >> 1) & 0x3FFFu]; u16 fb = (u16)(attr & 1u);
                 for (t = 0u; t < tall; t++) { *rw = tile++; *rw = (u16)(((u16)(*tp++) << 8) | fb); }
             }
+            *va = (u16)(ADDR_SCB2 + s); *rw = 0x0FFFu;
         }
         if (sp->prev_scb3 != scb3) { sp->prev_scb3 = scb3; *va = (u16)(ADDR_SCB3 + s); *rw = scb3; }
         if (sp->prev_scb4 != scb4) { sp->prev_scb4 = scb4; *va = (u16)(ADDR_SCB4 + s); *rw = scb4; }
@@ -195,12 +195,12 @@ static void update_palettes_vblank(void) {
 
 void rom_callback_VBlank(void) {
     g_vblank_counter++; g_vbl_ticks++;
-    if (g_vblank_init_pending != 0u) {
+    if (g_vblank_purge_pending != 0u) {
         u16 s; *REG_VRAMMOD = 1u;
-        *REG_VRAMADDR = ADDR_SCB2; for (s = 0u; s <= 380u; s++) *REG_VRAMRW = 0x0FFFu;
-        *REG_VRAMADDR = ADDR_SCB3; for (s = 0u; s <= 380u; s++) *REG_VRAMRW = 0x0000u;
-        *REG_VRAMADDR = ADDR_SCB4; for (s = 0u; s <= 380u; s++) *REG_VRAMRW = 0x0000u;
-        load_all_palettes_vblank(); g_vblank_init_pending = 0u;
+        *REG_VRAMADDR = ADDR_SCB2; for (s = 0u; s < SHADOW_SLOT_ARRAY; s++) *REG_VRAMRW = 0x0FFFu;
+        *REG_VRAMADDR = ADDR_SCB3; for (s = 0u; s < SHADOW_SLOT_ARRAY; s++) *REG_VRAMRW = 0x0000u;
+        *REG_VRAMADDR = ADDR_SCB4; for (s = 0u; s < SHADOW_SLOT_ARRAY; s++) *REG_VRAMRW = 0x0000u;
+        fix_hud_purge_vblank(); load_all_palettes_vblank(); g_vblank_purge_pending = 0u;
     }
     if (g_vblank_commit_ready != 0u) {
         *REG_VRAMMOD = 1u;
@@ -231,27 +231,37 @@ void video_set_master_fade(u8 level_0_16) { g_master_fade = (level_0_16 > 16u) ?
 void video_set_slot_fade(u8 slot, u8 level_0_16) { g_slot_fade_id = slot; g_slot_fade_lv = (level_0_16 > 16u) ? 16u : level_0_16; }
 void video_set_thermal_flash(u8 mode) { g_thermal_flash = (mode == PAL_MODE_THERMAL) ? PAL_MODE_DAY : mode; }
 
-void video_init(void) {
-    u16 s;
+/* Purge atomique VBlank sur tous les slots 0..383 : SCB2/SCB3/SCB4, FIX, palettes (#58523A) & caches 0xFFFF */
+void video_purge_all_sprites_and_cache(void) {
+    u32 *b32 = (u32 *)g_band16_counts; u16 s;
+    while (g_vblank_commit_ready != 0u) {}
     g_fixed_high = 0u; g_prev_fixed_high = 0u; g_enemy_high = 0u; g_prev_enemy_high = 0u;
     g_hud_used = 0u; g_hud_prev_used = 0u; g_fixed_count = 0u; g_entity_count = 0u;
     g_ground_cur = NEO_GROUND_FIRST_SLOT; g_prev_ground_cur = NEO_GROUND_FIRST_SLOT;
     g_loot_cur = NEO_LOOT_FIRST_SLOT; g_prev_loot_cur = NEO_LOOT_FIRST_SLOT;
     g_shadow_cur = NEO_SHADOW_FIRST_SLOT; g_prev_shadow_cur = NEO_SHADOW_FIRST_SLOT;
     g_prop_cur = NEO_PROP_FIRST_SLOT; g_prev_prop_cur = NEO_PROP_FIRST_SLOT;
-    g_fg_first = NEO_FG_FIRST_SLOT; g_fg_cur = NEO_FG_FIRST_SLOT; g_prev_fg_first = NEO_FG_FIRST_SLOT; g_prev_fg_cur = NEO_FG_FIRST_SLOT;
-    g_thermal_flash = 0u; g_prev_thermal_flash = 0u; g_bg_enabled = 1u; g_prev_bg_enabled = 1u;
-    g_north_soil = 0u; g_prev_north_soil = 0u; g_vbl_ticks = 0u; g_master_fade = 16u; g_prev_master_fade = 16u;
+    g_fg_first = (g_bg_enabled != 0u) ? NEO_FG_FIRST_SLOT : NEO_WORLD_FIRST_SLOT;
+    g_fg_cur = g_fg_first; g_prev_fg_first = g_fg_first; g_prev_fg_cur = g_fg_first;
+    g_master_fade = 16u; g_prev_master_fade = 16u;
     g_slot_fade_id = 0u; g_slot_fade_lv = 16u; g_prev_slot_fade_id = 0u; g_prev_slot_fade_lv = 16u;
     g_hi_slot = 0u; g_hi_active = 0u; g_prev_hi_slot = 0u; g_prev_hi_active = 0u;
+    g_prev_thermal_flash = PAL_MODE_DAY; g_prev_bg_enabled = g_bg_enabled; g_prev_north_soil = g_north_soil;
     for (s = 0u; s < 32u; s++) g_faded_slots[s] = 0u;
-    g_stats = (video_stats_t){ 0u, 0u, 0u, 0u, 0u, 0u, 0u };
+    b32[0] = 0u; b32[1] = 0u; b32[2] = 0u; b32[3] = 0u;
     for (s = 0u; s < SHADOW_SLOT_ARRAY; s++) {
-        g_slots[s] = (hw_slot_cache_t){ 0u, 0u, 0u, 0u, 0xFFFFu, 0xFFFFu, 0u, 0u }; g_slot_tall[s] = 0u; g_prev_tall[s] = 0u;
+        g_slots[s] = (hw_slot_cache_t){ 0u, 0u, 0u, 0u, 0xFFFFu, 0xFFFFu, 0u, 0u };
+        g_slot_tall[s] = 0u; g_prev_tall[s] = 0xFFu;
     }
     __asm__ volatile ("" ::: "memory");
-    g_vblank_init_pending = 1u; while (g_vblank_init_pending != 0u) {}
+    g_vblank_purge_pending = 1u; while (g_vblank_purge_pending != 0u) {}
     *REG_WATCHDOGW = 0u;
+}
+
+void video_init(void) {
+    g_thermal_flash = PAL_MODE_DAY; g_bg_enabled = 1u; g_north_soil = 0u; g_vbl_ticks = 0u;
+    g_stats = (video_stats_t){ 0u, 0u, 0u, 0u, 0u, 0u, 0u };
+    video_purge_all_sprites_and_cache();
 }
 
 void video_discard_hud_sprites(void) { g_hud_used = 0u; }
@@ -339,14 +349,12 @@ void video_stage_fixed_wall(u16 base_slot, u16 asset_id, s16 sx, s16 sy) {
         if (st > 0u) { u16 e = (u16)(base_slot + st - 1u); g_fixed_count = (u16)(g_fixed_count + st); if (e > g_fixed_high) g_fixed_high = e; }
     }
 }
-
 void video_stage_fixed_1x1(u16 slot, u16 asset_id, s16 sx, s16 sy) {
     if (slot >= NEO_PUDDLE_FIRST_SLOT && slot <= NEO_PUDDLE_MAX_SLOT) {
         u8 st = stage_at_exact_slot(slot, asset_id, sx, sy, 0u, 0u, 0u);
         if (st > 0u) { g_fixed_count = (u16)(g_fixed_count + st); if (slot > g_fixed_high) g_fixed_high = slot; }
     }
 }
-
 u8 video_draw_ground(u16 id, s16 sx, s16 sy) { return stage_in_band(id, sx, sy, 0u, 0u, &g_ground_cur, NEO_GROUND_MAX_SLOT); }
 u8 video_draw_loot(u16 id, s16 sx, s16 sy)   { return stage_in_band(id, sx, sy, 0u, 0u, &g_loot_cur, NEO_LOOT_MAX_SLOT); }
 u8 video_draw_shadow(s16 sx, s16 sy)         { return stage_in_band(CROM_ID_FX_SHADOW_OVAL, sx, sy, 0u, 0u, &g_shadow_cur, NEO_SHADOW_MAX_SLOT); }
@@ -361,18 +369,15 @@ u8 video_stage_enemy_2x2(u8 enemy_idx, u16 asset_id, s16 sx, s16 sy, u8 pal_over
     }
     return stage_in_band(asset_id, sx, sy, pal_override, hflip, &g_fg_cur, NEO_WORLD_MAX_SLOT);
 }
-
 u8 video_draw_asset_ex(u16 id, s16 sx, s16 sy, u8 pal, u8 hf) { return stage_in_band(id, sx, sy, pal, hf, &g_fg_cur, NEO_WORLD_MAX_SLOT); }
 u8 video_draw_asset(u16 id, s16 sx, s16 sy, u8 pal)           { return stage_in_band(id, sx, sy, pal, 0u, &g_fg_cur, NEO_WORLD_MAX_SLOT); }
-
 u8 video_draw_hud_asset(u16 id, s16 sx, s16 sy, u8 pal, u8 hf) {
     u8 strips;
     if (id >= CROM_ASSET_COUNT) return 0u;
     strips = g_crom_assets[id].hw_strips;
     if ((u16)(g_hud_used + strips) > NEO_HUD_CAPACITY) { g_stats.budget_clamped = 1u; return 0u; }
     strips = stage_at_exact_slot((u16)(NEO_HUD_FIRST_SLOT + g_hud_used), id, sx, sy, pal, hf, 1u);
-    g_hud_used = (u16)(g_hud_used + strips);
-    return strips;
+    g_hud_used = (u16)(g_hud_used + strips); return strips;
 }
 
 void video_present(void) {

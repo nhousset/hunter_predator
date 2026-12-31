@@ -90,6 +90,7 @@ void fix_hud_init_gameplay(void);
 void fix_hud_update_gameplay(const player_t *pl, const video_stats_t *st, u8 fps);
 void fix_hud_render_tactical_sprites(const player_t *pl);
 
+void fix_hud_purge_vblank(void);
 void fix_hud_flush_vblank(void);
 
 #endif /* HUNTER_FIX_HUD_H */

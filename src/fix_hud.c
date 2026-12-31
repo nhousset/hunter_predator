@@ -64,15 +64,28 @@ void fix_hud_clear(void) {
     u16 blank = FIX_ENTRY(0u, HUD_GLYPH_EMPTY);
     for (r = 0u; r < FIX_ROWS; r++)
         for (c = 0u; c < FIX_COLS; c++) g_fix_shadow[r][c] = blank;
-    g_dirty_count = 0u;
-    g_full_sync_pending = 1u;
+    g_dirty_count = 0u; g_full_sync_pending = 1u;
 }
 
-void fix_hud_force_full_clear(void) { g_full_clear_pending = 1u; fix_hud_clear(); }
+void fix_hud_force_full_clear(void) {
+    u8 r, c;
+    for (r = 0u; r < FIX_ROWS; r++)
+        for (c = 0u; c < FIX_COLS; c++) g_fix_shadow[r][c] = 0xFFFFu;
+    g_dirty_count = 0u; g_full_sync_pending = 0u; g_full_clear_pending = 1u;
+}
+
+void fix_hud_purge_vblank(void) {
+    u16 i, blank = FIX_ENTRY(0u, HUD_GLYPH_EMPTY);
+    u8 r, c;
+    *REG_VRAMADDR = ADDR_FIXMAP; *REG_VRAMMOD = 1u;
+    for (i = 0u; i < 1280u; i++) *REG_VRAMRW = blank;
+    for (r = 0u; r < FIX_ROWS; r++)
+        for (c = 0u; c < FIX_COLS; c++) g_fix_shadow[r][c] = 0xFFFFu;
+    g_dirty_count = 0u; g_full_clear_pending = 0u; g_full_sync_pending = 0u;
+}
 
 void fix_hud_init(void) {
     g_hud_blink = 0u; g_boss_row_drawn = 0u; g_show_perf = 0u;
-    g_dirty_count = 0u; g_full_sync_pending = 1u;
     fix_hud_force_full_clear();
 }
 
@@ -366,14 +379,16 @@ void fix_hud_flush_vblank(void) {
         g_full_clear_pending = 0u;
     }
     if (g_full_sync_pending != 0u) {
-        u8 ty, tx;
-        *REG_VRAMMOD = 0x0020u;
+        u8 ty, tx; *REG_VRAMMOD = 0x0020u;
         for (ty = 0u; ty < FIX_ROWS; ty++) {
             *REG_VRAMADDR = FIX_VRAM_ADDR(0u, ty);
-            for (tx = 0u; tx < FIX_COLS; tx++) *REG_VRAMRW = g_fix_shadow[ty][tx];
+            for (tx = 0u; tx < FIX_COLS; tx++) {
+                u16 w = g_fix_shadow[ty][tx];
+                if (w == 0xFFFFu) { w = FIX_ENTRY(0u, HUD_GLYPH_EMPTY); g_fix_shadow[ty][tx] = w; }
+                *REG_VRAMRW = w;
+            }
         }
-        g_full_sync_pending = 0u; g_dirty_count = 0u;
-        return;
+        g_full_sync_pending = 0u; g_dirty_count = 0u; return;
     }
     if (g_dirty_count > 0u) {
         *REG_VRAMMOD = 1u;
