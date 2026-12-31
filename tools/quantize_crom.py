@@ -43,7 +43,8 @@ FIXED_GROUP_SLOT: Dict[str, int] = {
     "port_dim_2": 94,   "port_dim_3": 95,  "hth_cage": 96,
     "hth_pow": 97,      "hth_medkit": 98,  "hth_bridge": 99,
     "pred_head_drop": 100, "deck_cursor": 101,
-    "deck_mini_wpn": 102,  "deck_mini_pas": 103,
+    "deck_mini_p0": 102,   "deck_mini_p1": 103, "deck_mini_p2": 104,
+    "deck_mini_p3": 105,   "deck_mini_p4": 106,
 }
 
 HERO_MUD_DERIVE: Tuple[Tuple[int, int, str, bool], ...] = (
@@ -54,7 +55,7 @@ HERO_MUD_DERIVE: Tuple[Tuple[int, int, str, bool], ...] = (
     (24, 25, "anna_mud",   True),
 )
 
-MPAL_FIRST_SLOT = 104
+MPAL_FIRST_SLOT = 107
 MPAL_CLUSTER_COUNT = 132
 
 

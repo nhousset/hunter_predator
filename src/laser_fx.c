@@ -55,7 +55,7 @@ void enemy_apply_damage_ex(u8 idx, u8 dmg, u8 is_reveal, u8 is_trap, u8 heavy_go
         /* 1. Geyser Rouge (ou Vert Fluo Predator) + Mare de Sang 16x16 instantanés ! */
         gore_fx_on_kill(ex, ey, is_pred, (u8)(heavy_gore != 0u || is_trap != 0u));
 
-        /* 2. Plaque Militaire + Trophée / C4 éventuel à la position exacte de mort */
+        /* 2. Plaque Militaire + Trophée Tête de Predator (quota max 2 en Diff 0..2, 0 en Extrême) */
         weapons_drop_dog_tag_ex(ex, ey, is_pred);
         if (is_pred != 0u) {
             hunt_xp_on_predator_killed(is_elite, 0u, (s16)(ex + 10), (s16)(ey - 4));

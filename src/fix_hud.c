@@ -5,6 +5,7 @@
 
 #include "fix_hud.h"
 #include "deck.h"
+#include "roulette.h"
 #include "save_carryover.h"
 #include "squad.h"
 #include "enemies.h"
@@ -54,43 +55,33 @@ static u8 decode_utf8_glyph(const char **io_str) {
         if (c1 == 0x8Au || c1 == 0xAAu) return HUD_GLYPH_E_CIRC;
         if (c1 == 0x8Eu || c1 == 0xAEu) return HUD_GLYPH_I_CIRC;
         if (c1 == 0x94u || c1 == 0xB4u) return HUD_GLYPH_O_CIRC;
-        if (c1 == 0x9Bu || c1 == 0xBBu) return HUD_GLYPH_U_CIRC;
-        return (u8)'E';
+        return (c1 == 0x9Bu || c1 == 0xBBu) ? HUD_GLYPH_U_CIRC : (u8)'E';
     }
     (*io_str)++;
     return (c0 == (u8)' ') ? HUD_GLYPH_EMPTY : c0;
 }
 
 void fix_hud_clear(void) {
-    u8 r, c;
-    u16 blank = FIX_ENTRY(0u, HUD_GLYPH_EMPTY);
-    for (r = 0u; r < FIX_ROWS; r++)
-        for (c = 0u; c < FIX_COLS; c++) g_fix_shadow[r][c] = blank;
+    u8 r, c; u16 blank = FIX_ENTRY(0u, HUD_GLYPH_EMPTY);
+    for (r = 0u; r < FIX_ROWS; r++) for (c = 0u; c < FIX_COLS; c++) g_fix_shadow[r][c] = blank;
     g_dirty_count = 0u; g_full_sync_pending = 1u;
 }
 
 void fix_hud_force_full_clear(void) {
     u8 r, c;
-    for (r = 0u; r < FIX_ROWS; r++)
-        for (c = 0u; c < FIX_COLS; c++) g_fix_shadow[r][c] = 0xFFFFu;
+    for (r = 0u; r < FIX_ROWS; r++) for (c = 0u; c < FIX_COLS; c++) g_fix_shadow[r][c] = 0xFFFFu;
     g_dirty_count = 0u; g_full_sync_pending = 0u; g_full_clear_pending = 1u;
 }
 
 void fix_hud_purge_vblank(void) {
-    u16 i, blank = FIX_ENTRY(0u, HUD_GLYPH_EMPTY);
-    u8 r, c;
+    u16 i, blank = FIX_ENTRY(0u, HUD_GLYPH_EMPTY); u8 r, c;
     *REG_VRAMADDR = ADDR_FIXMAP; *REG_VRAMMOD = 1u;
     for (i = 0u; i < 1280u; i++) *REG_VRAMRW = blank;
-    for (r = 0u; r < FIX_ROWS; r++)
-        for (c = 0u; c < FIX_COLS; c++) g_fix_shadow[r][c] = 0xFFFFu;
+    for (r = 0u; r < FIX_ROWS; r++) for (c = 0u; c < FIX_COLS; c++) g_fix_shadow[r][c] = 0xFFFFu;
     g_dirty_count = 0u; g_full_clear_pending = 0u; g_full_sync_pending = 0u;
 }
 
-void fix_hud_init(void) {
-    g_hud_blink = 0u; g_boss_row_drawn = 0u; g_show_perf = 0u;
-    fix_hud_force_full_clear();
-}
-
+void fix_hud_init(void) { g_hud_blink = 0u; g_boss_row_drawn = 0u; g_show_perf = 0u; fix_hud_force_full_clear(); }
 void fix_hud_toggle_perf(void) { g_show_perf ^= 1u; }
 
 void fix_hud_put_tile(u8 tx, u8 ty, u8 pal, u8 tile) {
@@ -102,8 +93,7 @@ void fix_hud_put_tile(u8 tx, u8 ty, u8 pal, u8 tile) {
         if (g_full_sync_pending == 0u) {
             if (g_dirty_count < FIX_DIRTY_MAX) {
                 g_dirty_addr[g_dirty_count] = FIX_VRAM_ADDR(tx, ty);
-                g_dirty_val[g_dirty_count]  = val;
-                g_dirty_count++;
+                g_dirty_val[g_dirty_count++] = val;
             } else g_full_sync_pending = 1u;
         }
     }
@@ -118,8 +108,7 @@ static void hud_puts_on_black(u8 tx, u8 ty, u8 pal, const char *str) {
     if (ty >= FIX_ROWS || str == (const char *)0) return;
     while (*str != '\0' && tx < FIX_COLS) {
         u8 gl = decode_utf8_glyph(&str);
-        fix_hud_put_tile(tx++, ty, (gl == HUD_PAL_WHITE && 0) ? 0u : ((gl == HUD_GLYPH_EMPTY) ? HUD_PAL_WHITE : pal),
-                         (gl == HUD_GLYPH_EMPTY) ? HUD_GLYPH_BLACK_BG : gl);
+        fix_hud_put_tile(tx++, ty, (gl == HUD_GLYPH_EMPTY) ? HUD_PAL_WHITE : pal, (gl == HUD_GLYPH_EMPTY) ? HUD_GLYPH_BLACK_BG : gl);
     }
 }
 
@@ -274,15 +263,16 @@ void fix_hud_update_gameplay(const player_t *pl, const video_stats_t *st, u8 fps
         fix_hud_put_tile(12u, 2u, HUD_PAL_CYAN, (u8)((u8)'0' + resc));
         fix_hud_put_tile(14u, 2u, HUD_PAL_GOLD, (u8)((u8)'0' + req));
     }
-    for (i = 0u; i < 8u; i++) {
-        u8 cid = (i < 4u) ? dk->wpn_id[i] : dk->pas_id[i - 4u], lv = (i < 4u) ? dk->wpn_lv[i] : dk->pas_lv[i - 4u];
-        u8 syn = (i < 4u && cid < DECK_WEAPON_KINDS) ? deck_has_synergy(cid) : 0u;
+    /* Chiffres de niveau 1..5 juste sous les 4 mini-icônes d'armes 16x16 (X=12,30,48,66, Y=42 -> ty=7, tx=2,4,6,8) */
+    for (i = 0u; i < 4u; i++) {
+        u8 cid = dk->wpn_id[i], lv = dk->wpn_lv[i];
+        u8 syn = (cid < DECK_WEAPON_KINDS) ? deck_has_synergy(cid) : 0u;
         u8 sig = (u8)((lv & 7u) | (syn << 3) | ((cid & 15u) << 4));
         if (sig != g_c_slot_sig[i]) {
-            u8 tx = (u8)(1u + (i << 1)); g_c_slot_sig[i] = sig;
-            if (cid < DECK_CARD_COUNT && lv > 0u)
-                fix_hud_put_tile(tx, 6u, (syn != 0u || lv >= 5u) ? HUD_PAL_GREEN : ((i < 4u) ? HUD_PAL_GOLD : HUD_PAL_CYAN), (u8)((u8)'0' + lv));
-            else fix_hud_put_tile(tx, 6u, HUD_PAL_DIM, (i < 4u) ? (u8)'-' : HUD_GLYPH_EMPTY);
+            u8 tx = (u8)(2u + (i << 1)); g_c_slot_sig[i] = sig;
+            if (cid < DECK_WEAPON_KINDS && lv > 0u)
+                fix_hud_put_tile(tx, 7u, (syn != 0u || lv >= 5u) ? HUD_PAL_GREEN : HUD_PAL_GOLD, (u8)((u8)'0' + lv));
+            else fix_hud_put_tile(tx, 7u, HUD_PAL_DIM, HUD_GLYPH_EMPTY);
         }
     }
     if (dir->rem_min != g_c_min || dir->rem_sec != g_c_sec || tpal != g_c_tpal) {
@@ -297,7 +287,21 @@ void fix_hud_update_gameplay(const player_t *pl, const video_stats_t *st, u8 fps
         g_c_fps = fps; hud_puts_on_black(32u, 0u, fpal, "FPS:"); fix_hud_put_u16(36u, 0u, fpal, (u16)fps, 2u);
     }
     if (pl->dog_tags != g_c_tags) { g_c_tags = pl->dog_tags; fix_hud_put_u16(33u, 1u, HUD_PAL_GOLD, pl->dog_tags, 4u); }
-    if (dk->phead_collected != g_c_phead) { g_c_phead = dk->phead_collected; fix_hud_put_u16(34u, 2u, HUD_PAL_CYAN, (u16)dk->phead_collected, 2u); }
+    {
+        u8 max_h = roulette_get_max_heads();
+        u8 ph = (dk->phead_collected > max_h) ? max_h : dk->phead_collected;
+        u8 ph_sig = (u8)((max_h << 4) | (ph & 15u));
+        if (ph_sig != g_c_phead) {
+            g_c_phead = ph_sig;
+            if (max_h == 0u) {
+                hud_puts_on_black(34u, 2u, HUD_PAL_DIM, "0/0");
+            } else {
+                fix_hud_put_tile(34u, 2u, (ph >= max_h) ? HUD_PAL_GREEN : HUD_PAL_CYAN, (u8)((u8)'0' + ph));
+                fix_hud_put_tile(35u, 2u, HUD_PAL_WHITE, (u8)'/');
+                fix_hud_put_tile(36u, 2u, HUD_PAL_GOLD, (u8)((u8)'0' + max_h));
+            }
+        }
+    }
 
     render_center_alert_cached(pl, sq, dir);
 
@@ -331,24 +335,26 @@ static void draw_objective_indicator_16(s16 cam_x, s16 cam_y, s16 tx, s16 ty, u8
     u16 spr; u8 hf;
     if (sx >= 12 && sx <= (SCREEN_W - 12) && sy >= 32 && sy <= (SCREEN_H - 24)) return;
     ax = (sx < 8) ? 6 : ((sx > (SCREEN_W - 24)) ? (SCREEN_W - 22) : (s16)(sx - 8));
-    ay = (sy < 56 && sx < 132) ? 56 : ((sy < 32) ? 30 : ((sy > (SCREEN_H - 36)) ? (SCREEN_H - 38) : (s16)(sy - 8)));
+    ay = (sy < 66 && sx < 92) ? 66 : ((sy < 32) ? 30 : ((sy > (SCREEN_H - 36)) ? (SCREEN_H - 38) : (s16)(sy - 8)));
     if (is_green == 0u) { spr = (sy > (SCREEN_H - 56)) ? CROM_ID_HUD_ARR_SE_CYAN : CROM_ID_HUD_ARR_E_CYAN; hf = (u8)(sx < 48); }
     else                { spr = (sx < 64 || sx > (SCREEN_W - 64)) ? CROM_ID_HUD_ARR_SW_GREEN : CROM_ID_HUD_ARR_S_GREEN; hf = (u8)(sx > (SCREEN_W - 64)); }
     (void)video_draw_hud_asset(spr, ax, ay, 0u, hf);
 }
 
 void fix_hud_render_tactical_sprites(const player_t *pl) {
+    static const s16 k_hud_wpn_x[4] = { 12, 30, 48, 66 };
     const deck_state_t *dk = deck_get();
     const dungeon_info_t *di = proc_map_get_info();
     const director_state_t *dir = director_get();
     u8 i;
 
-    for (i = 0u; i < 4u; i++)
-        if (dk->wpn_id[i] < DECK_WEAPON_KINDS && dk->wpn_lv[i] > 0u)
-            (void)video_draw_hud_asset((u16)(CROM_ID_DECK_MINI_0 + dk->wpn_id[i]), (s16)(4 + ((s16)i << 4)), 34, 0u, 0u);
-    for (i = 0u; i < 4u; i++)
-        if (dk->pas_id[i] >= CARD_PAS_MAGNET && dk->pas_id[i] < DECK_CARD_COUNT && dk->pas_lv[i] > 0u)
-            (void)video_draw_hud_asset((u16)(CROM_ID_DECK_MINI_0 + dk->pas_id[i]), (s16)(68 + ((s16)i << 4)), 34, 0u, 0u);
+    /* Rack d'Armes HUD : UNIQUEMENT 4 mini-icônes 16x16 (1x1 tuile, palettes vives 102..104) à X=12,30,48,66 Y=42 */
+    for (i = 0u; i < 4u; i++) {
+        u8 wid = dk->wpn_id[i];
+        if (wid < DECK_WEAPON_KINDS && dk->wpn_lv[i] > 0u) {
+            (void)video_draw_hud_asset(deck_get_mini_asset(wid), k_hud_wpn_x[i], 42, 0u, 0u);
+        }
+    }
     hostages_render_radar(252, 158);
 
     if ((g_hud_blink & 3u) == 0u) {

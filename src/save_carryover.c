@@ -313,19 +313,19 @@ u8 save_carryover_update_and_render(const arcade_input_t *in) {
     /* 1. Bandeau de transition de difficulté (canal acier ty=11) */
     fix_hud_puts_centered(11u, HUD_PAL_GOLD, k_trans_banners[g_active_diff & 3u]);
 
-    /* 2. Rangée supérieure des 8 encoches : tous les bonus gagnés lors de la run achevée */
+    /* 2. Rangée supérieure des 8 encoches 16x16 : UNIQUEMENT deck_get_mini_asset (1x1 tuile, zéro '--') */
     for (i = 0u; i < 8u; i++) {
         u8 tx = k_top_notch_tx[i];
         if (i < g_earn_count) {
             u8 cid = g_earn_ids[i], clv = g_earn_lvs[i];
-            (void)video_draw_asset((u16)(CROM_ID_DECK_MINI_0 + cid), (s16)(k_top_notch_cx[i] - 8), 64, 0u);
+            (void)video_draw_asset(deck_get_mini_asset(cid), (s16)(k_top_notch_cx[i] - 8), 64, 0u);
             if (g_earn_sel[i] != 0u) {
                 (void)video_draw_asset(CROM_ID_DECK_NOTCH_CHK, (s16)(k_top_notch_cx[i] - 6), 60, 0u);
             }
             fix_hud_put_tile(tx, 10u, (g_earn_sel[i] != 0u) ? HUD_PAL_GREEN : HUD_PAL_STEEL, (u8)'L');
             fix_hud_put_tile((u8)(tx + 1u), 10u, HUD_PAL_GOLD, (u8)((u8)'0' + clv));
         } else {
-            fix_hud_puts(tx, 10u, HUD_PAL_DIM, "--");
+            fix_hud_puts(tx, 10u, HUD_PAL_WHITE, "  ");
         }
     }
     if (g_earn_count > 0u) {
@@ -333,13 +333,13 @@ u8 save_carryover_update_and_render(const arcade_input_t *in) {
         (void)video_draw_asset(CROM_ID_DECK_NOTCH_CUR, (s16)(k_top_notch_cx[g_cur_notch] - 16), 56, 0u);
     }
 
-    /* 3. Les 3 grands emplacements blindés centraux (MAX 3 bonus conservés & sauvegardés) */
+    /* 3. Les 3 grands emplacements blindés centraux : UNIQUEMENT deck_get_big_asset (48x64 = 3x4 tuiles) */
     for (i = 0u; i < CARRY_MAX_KEPT; i++) {
         u8 tx = k_keep_slot_tx[i];
         if (i < g_kept_count && g_kept_ids[i] < DECK_CARD_COUNT) {
             u8 cid = g_kept_ids[i], clv = g_kept_lvs[i];
             u8 merges = (u8)(cid == next_sig);
-            (void)video_draw_asset((u16)(CROM_ID_DECK_CARD_0 + cid), (s16)(k_keep_slot_cx[i] - 24), 118, 0u);
+            (void)video_draw_asset(deck_get_big_asset(cid), (s16)(k_keep_slot_cx[i] - 24), 117, 0u);
             fix_hud_puts(tx, 22u, merges ? HUD_PAL_CYAN : HUD_PAL_GREEN, merges ? "FUS." : "LV. ");
             fix_hud_put_tile((u8)(tx + 3u), 22u, HUD_PAL_GOLD, (u8)((u8)'0' + clv));
         } else {

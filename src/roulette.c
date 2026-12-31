@@ -1,10 +1,11 @@
 /*
- * roulette.c — Têtes de Predator Luminescentes (12s) & Roulette Exclusive Trophée Xéno
+ * roulette.c — Quota Strict Têtes Predator (Max 2 en Diff 0..2, 0 en Extrême) & Roulette Trophée Xéno
  * HUNTER PREDATOR — SNK Neo Geo CD / CDZ (4:3 Horizontal 320x224, 100% Français)
  */
 
 #include "roulette.h"
 #include "deck.h"
+#include "save_carryover.h"
 #include "player.h"
 #include "squad.h"
 #include "director.h"
@@ -46,6 +47,25 @@ static const char *const k_prize_descs[ROUL_PRIZE_COUNT] = {
     "SOIGNE +50 PV & +2500 POINTS ! "
 };
 
+u8 roulette_get_max_heads(void) {
+    /* En EXTRÊME / difficulté maximale (diff >= 3, Dutch & EXTRÊME+) : 0 Tête de Predator ! */
+    return (save_carryover_get_active_diff() >= 3u) ? MAX_PREDATOR_HEADS_EXT : MAX_PREDATOR_HEADS_STD;
+}
+
+u8 roulette_count_heads_on_ground(void) {
+    u8 i, cnt = 0u;
+    for (i = 0u; i < MAX_PRED_HEAD_DROPS; i++) {
+        if (g_heads[i].active != 0u) cnt++;
+    }
+    return cnt;
+}
+
+u8 roulette_can_drop_predator_head(void) {
+    u8 max_h = roulette_get_max_heads();
+    if (max_h == 0u) return 0u;
+    return (u8)((deck_get()->phead_collected + roulette_count_heads_on_ground()) < max_h);
+}
+
 void roulette_reset_drops(void) {
     u8 i;
     for (i = 0u; i < MAX_PRED_HEAD_DROPS; i++) g_heads[i].active = 0u;
@@ -54,33 +74,29 @@ void roulette_reset_drops(void) {
 
 void roulette_init(void) {
     roulette_reset_drops();
-    g_roul_open = 0u;
-    g_roul_just_opened = 0u;
-    g_roul_cur = 0u;
-    g_roul_winner = 0u;
-    g_roul_steps = 0u;
-    g_roul_slide_px = 0u;
-    g_roul_timer = 0u;
-    g_awarded_card = CARD_NONE;
-    g_awarded_lv = 0u;
+    g_roul_open = 0u; g_roul_just_opened = 0u;
+    g_roul_cur = 0u; g_roul_winner = 0u; g_roul_steps = 0u; g_roul_slide_px = 0u;
+    g_roul_timer = 0u; g_awarded_card = CARD_NONE; g_awarded_lv = 0u;
 }
 
 void roulette_spawn_predator_head(s16 wx, s16 wy, u8 is_boss) {
-    u8 i, slot = 0u;
-    u16 oldest_ttl = 0xFFFFu;
+    u8 i;
+    /* Quota strict : max 2 par niveau en FACILE/NORMAL/DIFFICILE, et 0 absolu en EXTRÊME ! */
+    if (roulette_can_drop_predator_head() == 0u) return;
 
     if (wx < 48) wx = 48; else if (wx > (WORLD_WIDTH_PX - 48)) wx = (s16)(WORLD_WIDTH_PX - 48);
     if (wy < 48) wy = 48; else if (wy > (WORLD_HEIGHT_PX - 48)) wy = (s16)(WORLD_HEIGHT_PX - 48);
 
     for (i = 0u; i < MAX_PRED_HEAD_DROPS; i++) {
-        if (g_heads[i].active == 0u) { slot = i; oldest_ttl = 0u; break; }
-        if (g_heads[i].ttl < oldest_ttl) { oldest_ttl = g_heads[i].ttl; slot = i; }
+        if (g_heads[i].active == 0u) {
+            g_heads[i].wx = wx;
+            g_heads[i].wy = wy;
+            g_heads[i].ttl = PRED_HEAD_TTL_FRAMES;
+            g_heads[i].variant = (is_boss != 0u) ? 3u : (u8)(rng_u8() & 1u);
+            g_heads[i].active = 1u;
+            return;
+        }
     }
-    g_heads[slot].wx = wx;
-    g_heads[slot].wy = wy;
-    g_heads[slot].ttl = PRED_HEAD_TTL_FRAMES;
-    g_heads[slot].variant = (is_boss != 0u) ? 3u : (u8)(rng_u8() & 1u);
-    g_heads[slot].active = 1u;
 }
 
 static u8 pick_valid_random_prize(void) {
@@ -96,43 +112,35 @@ static u8 pick_valid_random_prize(void) {
 }
 
 static void apply_roulette_prize(u8 prize) {
-    g_awarded_card = CARD_NONE;
-    g_awarded_lv = 0u;
+    g_awarded_card = CARD_NONE; g_awarded_lv = 0u;
     if (prize == ROUL_PRIZE_UPG_LV) {
         if (deck_grant_random_level_up(&g_awarded_card, &g_awarded_lv) == 0u) {
-            deck_trigger_xeno_surge();
-            g_roul_winner = ROUL_PRIZE_XENO_SURGE;
+            deck_trigger_xeno_surge(); g_roul_winner = ROUL_PRIZE_XENO_SURGE;
         }
     } else if (prize == ROUL_PRIZE_SURPRISE) {
         if (deck_grant_random_surprise_card(&g_awarded_card, &g_awarded_lv) == 0u) {
-            deck_trigger_xeno_surge();
-            g_roul_winner = ROUL_PRIZE_XENO_SURGE;
+            deck_trigger_xeno_surge(); g_roul_winner = ROUL_PRIZE_XENO_SURGE;
         }
     } else if (prize == ROUL_PRIZE_XENO_SURGE) {
         deck_trigger_xeno_surge();
     } else if (prize == ROUL_PRIZE_C4_RAIN) {
         timed_bombs_spawn_c4_rain(3u);
     } else {
-        squad_heal_all_living(5u); /* +50 PV affichés */
+        squad_heal_all_living(5u);
         player_add_score(2500u);
     }
     sound_play_sfx(SND_SFX_LOG_EXPLODE);
 }
 
 void roulette_open_modal(void) {
-    u8 win = pick_valid_random_prize();
-    u8 offset = 2u; /* 12 pas = 2 tours complets + alignement exact sans modulo */
-    g_roul_open = 1u;
-    g_roul_just_opened = 1u;
-    g_roul_winner = win;
+    u8 win, offset = 2u;
+    if (roulette_get_max_heads() == 0u) return;
+    win = pick_valid_random_prize();
+    g_roul_open = 1u; g_roul_just_opened = 1u; g_roul_winner = win;
     g_roul_cur = (win >= offset) ? (u8)(win - offset) : (u8)(win + ROUL_PRIZE_COUNT - offset);
-    g_roul_steps = 12u;
-    g_roul_slide_px = 0u;
-    g_roul_timer = 0u;
-    g_awarded_card = CARD_NONE;
-    g_awarded_lv = 0u;
+    g_roul_steps = 12u; g_roul_slide_px = 0u; g_roul_timer = 0u;
+    g_awarded_card = CARD_NONE; g_awarded_lv = 0u;
 
-    /* Purge atomique VRAM complète à l'entrée de STATE_ROULETTE */
     video_set_bg_enabled(0u);
     video_set_thermal_flash(PAL_MODE_DAY);
     video_purge_all_sprites_and_cache();
@@ -143,8 +151,6 @@ static void close_roulette_to_gameplay(void) {
     const player_t *pl = player_get();
     g_roul_open = 0u;
     sound_pop_overlay_bgm();
-
-    /* Purge atomique VRAM complète + restauration stricte du sol clair #58523A (0x5553) et du HUD */
     video_set_bg_enabled(1u);
     video_scroll_bg(pl->cam_x, pl->cam_y);
     video_set_thermal_flash(director_get_bg_pal_mode(0u));
@@ -153,19 +159,23 @@ static void close_roulette_to_gameplay(void) {
 }
 
 void roulette_update_drops(s16 pl_x, s16 pl_y) {
-    u8 i, mag_lv = deck_get_passive_level(CARD_PAS_MAGNET);
-    s16 pull_r = (s16)(44 + ((s16)mag_lv << 4));
+    u8 i, max_h = roulette_get_max_heads();
+    s16 pull_r;
 
+    if (max_h == 0u) {
+        roulette_reset_drops();
+        return;
+    }
+    pull_r = (s16)(44 + ((s16)deck_get_passive_level(CARD_PAS_MAGNET) << 4));
     g_drop_anim_tick++;
     for (i = 0u; i < MAX_PRED_HEAD_DROPS; i++) {
         pred_head_drop_t *h = &g_heads[i];
         s16 dx, dy, dist;
         if (h->active == 0u) continue;
-        if (h->ttl <= 1u) { h->active = 0u; continue; }
+        if (deck_get()->phead_collected >= max_h || h->ttl <= 1u) { h->active = 0u; continue; }
         h->ttl--;
 
-        dx = (s16)(pl_x - h->wx);
-        dy = (s16)(pl_y - h->wy);
+        dx = (s16)(pl_x - h->wx); dy = (s16)(pl_y - h->wy);
         dist = manhattan16(dx, dy);
         if (dist <= pull_r) {
             h->wx = (s16)(h->wx + ((dx > 2) ? 3 : ((dx < -2) ? -3 : dx)));
@@ -185,31 +195,27 @@ void roulette_update_drops(s16 pl_x, s16 pl_y) {
 void roulette_render_drops(s16 cam_x, s16 cam_y) {
     u8 i;
     s16 bob = ((g_drop_anim_tick & 16u) != 0u) ? -2 : 0;
+    if (roulette_get_max_heads() == 0u) return;
     for (i = 0u; i < MAX_PRED_HEAD_DROPS; i++) {
         const pred_head_drop_t *h = &g_heads[i];
-        s16 sx, sy;
-        u16 spr;
+        s16 sx, sy; u16 spr;
         if (h->active == 0u) continue;
         if (h->ttl < 120u && ((h->ttl & 4u) != 0u)) continue;
         sx = (s16)(h->wx - cam_x - 16);
         sy = (s16)(h->wy - cam_y - 24 + bob);
         if (sx <= -32 || sx >= SCREEN_W || sy <= -32 || sy >= SCREEN_H) continue;
 
-        if (h->variant == 3u) {
-            spr = CROM_ID_PHEAD_3;
-        } else if (h->variant == 0u) {
-            spr = ((g_drop_anim_tick & 16u) != 0u) ? CROM_ID_PHEAD_0 : CROM_ID_PHEAD_2;
-        } else {
-            spr = ((g_drop_anim_tick & 8u) != 0u) ? CROM_ID_PHEAD_1 : CROM_ID_PHEAD_2;
-        }
+        if (h->variant == 3u)      spr = CROM_ID_PHEAD_3;
+        else if (h->variant == 0u) spr = ((g_drop_anim_tick & 16u) != 0u) ? CROM_ID_PHEAD_0 : CROM_ID_PHEAD_2;
+        else                       spr = ((g_drop_anim_tick & 8u) != 0u)  ? CROM_ID_PHEAD_1 : CROM_ID_PHEAD_2;
         (void)video_draw_asset(CROM_ID_FX_SHADOW_OVAL, (s16)(sx + 8), (s16)(h->wy - cam_y - 4), 0u);
         (void)video_draw_asset(spr, sx, sy, 0u);
     }
 }
 
 u8 roulette_find_nearest_head(s16 px, s16 py, s16 *out_wx, s16 *out_wy) {
-    u8 i, found = 0u;
-    s16 best = 30000;
+    u8 i, found = 0u; s16 best = 30000;
+    if (roulette_get_max_heads() == 0u) return 0u;
     for (i = 0u; i < MAX_PRED_HEAD_DROPS; i++) {
         if (g_heads[i].active != 0u) {
             s16 d = manhattan16((s16)(g_heads[i].wx - px), (s16)(g_heads[i].wy - py));
@@ -230,17 +236,16 @@ static u8 wrap_prize5(s16 v) {
 static void draw_prize_emblem(u8 prize, s16 cx, s16 cy) {
     if (prize == ROUL_PRIZE_UPG_LV) {
         u8 cid = (g_awarded_card < DECK_CARD_COUNT) ? g_awarded_card : deck_get()->wpn_id[0];
-        if (cid >= DECK_CARD_COUNT) cid = 0u;
-        (void)video_draw_asset((u16)(CROM_ID_DECK_CARD_0 + cid), (s16)(cx - 24), (s16)(cy - 32), 0u);
+        (void)video_draw_asset(deck_get_big_asset(cid), (s16)(cx - 24), (s16)(cy - 32), 0u);
     } else if (prize == ROUL_PRIZE_SURPRISE) {
         u8 cid = (g_awarded_card < DECK_CARD_COUNT) ? g_awarded_card : CARD_WPN_FIREBALL;
-        (void)video_draw_asset((u16)(CROM_ID_DECK_CARD_0 + cid), (s16)(cx - 24), (s16)(cy - 32), 0u);
+        (void)video_draw_asset(deck_get_big_asset(cid), (s16)(cx - 24), (s16)(cy - 32), 0u);
     } else if (prize == ROUL_PRIZE_XENO_SURGE) {
         (void)video_draw_asset(CROM_ID_PHEAD_1, (s16)(cx - 16), (s16)(cy - 16), 0u);
     } else if (prize == ROUL_PRIZE_C4_RAIN) {
-        (void)video_draw_asset(CROM_ID_DECK_CARD_5, (s16)(cx - 24), (s16)(cy - 32), 0u);
+        (void)video_draw_asset(deck_get_big_asset(CARD_WPN_MORTAR), (s16)(cx - 24), (s16)(cy - 32), 0u);
     } else {
-        (void)video_draw_asset(CROM_ID_DECK_CARD_8, (s16)(cx - 24), (s16)(cy - 32), 0u);
+        (void)video_draw_asset(deck_get_big_asset(CARD_PAS_KEVLAR), (s16)(cx - 24), (s16)(cy - 32), 0u);
     }
 }
 
@@ -259,22 +264,15 @@ u8 roulette_update_and_render(const arcade_input_t *in) {
         u8 spd = (g_roul_steps > 7u) ? 10u : ((g_roul_steps > 3u) ? 6u : 4u);
         g_roul_slide_px = (u8)(g_roul_slide_px + spd);
         if (g_roul_slide_px >= 58u) {
-            g_roul_slide_px = 0u;
-            g_roul_cur = wrap_prize5((s16)g_roul_cur + 1);
-            g_roul_steps--;
+            g_roul_slide_px = 0u; g_roul_cur = wrap_prize5((s16)g_roul_cur + 1); g_roul_steps--;
             sound_play_sfx(SND_SFX_UI_BLIP);
             if (g_roul_steps == 0u) {
-                g_roul_cur = g_roul_winner;
-                apply_roulette_prize(g_roul_winner);
-                g_roul_timer = 0u;
+                g_roul_cur = g_roul_winner; apply_roulette_prize(g_roul_winner); g_roul_timer = 0u;
             }
         } else if (g_roul_timer > 16u &&
                    (((in->pressed & (INPUT_BTN_A | INPUT_BTN_B)) != 0u) || ((in->sys_pressed & SYS_BTN_START) != 0u))) {
-            g_roul_steps = 0u;
-            g_roul_slide_px = 0u;
-            g_roul_cur = g_roul_winner;
-            apply_roulette_prize(g_roul_winner);
-            g_roul_timer = 0u;
+            g_roul_steps = 0u; g_roul_slide_px = 0u; g_roul_cur = g_roul_winner;
+            apply_roulette_prize(g_roul_winner); g_roul_timer = 0u;
         }
     } else if (g_roul_timer > 18u &&
                (((in->pressed & (INPUT_BTN_A | INPUT_BTN_B)) != 0u) ||
@@ -285,9 +283,7 @@ u8 roulette_update_and_render(const arcade_input_t *in) {
 
     video_set_bg_enabled(0u);
     video_discard_world_and_hud();
-    for (i = 0u; i < 5u; i++) {
-        (void)video_draw_asset((u16)(CROM_ID_UI_HQ_0 + i), (s16)((u16)i << 6), 0, 0u);
-    }
+    for (i = 0u; i < 5u; i++) (void)video_draw_asset((u16)(CROM_ID_UI_HQ_0 + i), (s16)((u16)i << 6), 0, 0u);
     (void)video_draw_asset(CROM_ID_PHEAD_1, 24, 15, 0u);
 
     landed = (u8)(g_roul_steps == 0u);
@@ -296,8 +292,9 @@ u8 roulette_update_and_render(const arcade_input_t *in) {
     focus = (g_roul_slide_px >= 29u) ? wrap_prize5((s16)g_roul_cur + 1) : g_roul_cur;
 
     fix_hud_puts(9u, 2u, HUD_PAL_GREEN, "ROULETTE TROPHEE XENO");
-    fix_hud_puts(10u, 4u, HUD_PAL_GOLD, "TETE PREDATOR #");
-    fix_hud_put_u16(25u, 4u, HUD_PAL_CYAN, (u16)deck_get()->phead_collected, 2u);
+    fix_hud_puts(10u, 4u, HUD_PAL_GOLD, "TETE PREDATOR ");
+    fix_hud_put_tile(24u, 4u, HUD_PAL_CYAN, (u8)((u8)'0' + deck_get()->phead_collected));
+    fix_hud_puts(25u, 4u, HUD_PAL_WHITE, "/2");
 
     for (i = 0u; i < 5u; i++) {
         u8 pid = wrap_prize5((s16)g_roul_cur + (s16)k_off[i]);
@@ -314,9 +311,9 @@ u8 roulette_update_and_render(const arcade_input_t *in) {
     fix_hud_puts_centered(20u, landed ? HUD_PAL_GOLD  : HUD_PAL_STEEL, k_prize_descs[focus]);
 
     if (landed != 0u && g_awarded_card < DECK_CARD_COUNT) {
-        fix_hud_puts(7u, 22u, HUD_PAL_CYAN, deck_get_card_name(g_awarded_card));
-        fix_hud_puts(26u, 22u, HUD_PAL_GOLD, "-> LV.");
-        fix_hud_put_tile(32u, 22u, HUD_PAL_GREEN, (u8)((u8)'0' + g_awarded_lv));
+        fix_hud_puts(6u, 22u, HUD_PAL_CYAN, deck_get_card_name(g_awarded_card));
+        fix_hud_puts(28u, 22u, HUD_PAL_GOLD, "-> LV.");
+        fix_hud_put_tile(34u, 22u, HUD_PAL_GREEN, (u8)((u8)'0' + g_awarded_lv));
     } else if (landed != 0u) {
         fix_hud_puts_centered(22u, HUD_PAL_CYAN, "BONUS XENO ACTIF IMMEDIATEMENT !");
     } else {

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""build_deck_assets.py — Slice & matte Deck-Builder, Predator Head Trophies & Carryover Save assets."""
+"""build_deck_assets.py — Strict Separation of CARD_BIG_TILE[10] (48x64) & CARD_MINI_TILE[10] (16x16)."""
 
 from __future__ import annotations
 
@@ -17,15 +17,16 @@ PHEAD_BOXES: Tuple[Tuple[int, int, int, int], ...] = (
     (1783, 104, 2206, 559),  # 3: Open Xeno Relic Case
 )
 
+# Exact visual order 0..9 in assets_raw/hd_predator_heads_deck_cards:
+# Row 2 (Weapons 0..5): 0=Minigun, 1=Machete, 2=Fireballs, 3=Plasma Laser, 4=Orbiting Knives, 5=Auto Mortar
+# Row 3 (Passives 6..9): 6=Magnet+Tags, 7=Winged Boots, 8=Kevlar Vest, 9=Heavy Ammo Crate
 CARD_BOXES: Tuple[Tuple[int, int, int, int], ...] = (
-    # Row 2: 6 Active Weapon Cards (0..5)
     (70, 652, 401, 1079),
     (437, 652, 768, 1079),
     (803, 652, 1134, 1079),
     (1170, 652, 1501, 1079),
     (1537, 652, 1868, 1079),
     (1903, 652, 2234, 1079),
-    # Row 3: 4 Passive Perk Cards (6..9)
     (70, 1186, 401, 1613),
     (437, 1186, 768, 1613),
     (804, 1186, 1135, 1613),
@@ -74,14 +75,19 @@ def _add_1px_outline(arr: np.ndarray) -> np.ndarray:
         x0, x1 = max(0, dx), min(w, w + dx)
         nbr = np.zeros_like(fg)
         nbr[y0:y1, x0:x1] = fg[y0 - dy:y1 - dy, x0 - dx:x1 - dx]
-        edge = (~fg) & nbr
-        out[edge] = (14, 18, 16, 255)
+        out[(~fg) & nbr] = (14, 18, 16, 255)
     out[0, :] = out[-1, :] = out[:, 0] = out[:, -1] = (255, 0, 255, 0)
     return out
 
 
-def _resize_rgba_clean(crop_rgba: Image.Image, target_w: int, target_h: int, alpha_thresh: float = 116.0) -> np.ndarray:
+def _resize_rgba_clean(crop_rgba: Image.Image, target_w: int, target_h: int,
+                       alpha_thresh: float = 116.0, boost_contrast: float = 1.0) -> np.ndarray:
     """Resize matted RGBA sprite without bleeding transparent #FF00FF into edge RGB pixels."""
+    if boost_contrast != 1.0:
+        r, g, b, a = crop_rgba.split()
+        rgb_b = ImageEnhance.Contrast(Image.merge("RGB", (r, g, b))).enhance(boost_contrast)
+        rb, gb, bb = rgb_b.split()
+        crop_rgba = Image.merge("RGBA", (rb, gb, bb, a))
     arr = np.array(crop_rgba, dtype=np.float32)
     alpha = arr[:, :, 3:4] / 255.0
     premul = np.concatenate([arr[:, :, :3] * alpha, arr[:, :, 3:4]], axis=2)
@@ -120,27 +126,33 @@ def build_deck_and_carryover_assets(assets_dir: str, norm_dir: str) -> List[Dict
     rgba_np[fg_mask, 3] = 255
     sheet_rgba = Image.fromarray(rgba_np, mode="RGBA")
 
-    # Row 1: 4 Luminescent Predator Head / Xeno Trophy sprites (32x32, 26x26 centered)
+    # Row 1: 4 Luminescent Predator Head / Xeno Trophy sprites (32x32 = 2x2 tiles)
     for idx, box in enumerate(PHEAD_BOXES):
         canvas = _new_magenta_arr(32, 32)
         canvas[3:29, 3:29] = _resize_rgba_clean(sheet_rgba.crop(box), 26, 26, alpha_thresh=168.0)
         canvas = _add_1px_outline(canvas)
         out.append(_save_entry(Image.fromarray(canvas, "RGBA"), norm_dir, f"phead_{idx}", "pred_head_drop"))
 
-    # Rows 2 & 3: 10 Illustrated Deck Cards (48x64 multi-pal, 44x54 at (2, 5)) + 16x16 Mini Notch Icons
+    # SET A (CONTIGUOUS 0..9): CARD_BIG_TILE[10] — 48x64 px (3x4 LSPC2 tiles), ONLY for large card frames!
     for idx, box in enumerate(CARD_BOXES):
         card_arr = _new_magenta_arr(48, 64)
-        card_arr[5:59, 2:46] = _resize_rgba_clean(sheet_rgba.crop(box), 44, 54)
+        card_arr[3:61, 1:47] = _resize_rgba_clean(sheet_rgba.crop(box), 46, 58)
         out.append(_save_entry(Image.fromarray(card_arr, "RGBA"), norm_dir, f"deck_card_{idx}", f"deck_card_{idx}", multi_pal=True))
 
+    # SET B (CONTIGUOUS 0..9): CARD_MINI_TILE[10] — 16x16 px (1x1 LSPC2 tile), vivid fixed palettes 102..106!
+    for idx, box in enumerate(CARD_BOXES):
         x0, y0, x1, y1 = box
-        ms = _resize_rgba_clean(sheet_rgba.crop((x0 + 44, y0 + 64, x1 - 44, y1 - 64)), 14, 14)
+        ms = _resize_rgba_clean(sheet_rgba.crop((x0 + 48, y0 + 70, x1 - 48, y1 - 70)), 14, 14, boost_contrast=1.12)
         mini_arr = _new_magenta_arr(16, 16)
-        mini_arr[1:15, 1:15] = (18, 22, 24, 255)
+        mini_arr[1:15, 1:15] = (20, 24, 22, 255)
         fg_m = ms[:, :, 3] >= 128
+        mini_arr[2:14, 2:14] = (34, 40, 36, 255)
         mini_arr[1:15, 1:15][fg_m] = ms[fg_m]
+        # Clean 1px dark border around active 14x14 icon + 1px transparent perimeter
+        mini_arr[1, 2:14] = mini_arr[14, 2:14] = (14, 18, 16, 255)
+        mini_arr[2:14, 1] = mini_arr[2:14, 14] = (14, 18, 16, 255)
         mini_arr[1, 1] = mini_arr[1, 14] = mini_arr[14, 1] = mini_arr[14, 14] = (255, 0, 255, 0)
-        grp = "deck_mini_wpn" if idx < 6 else "deck_mini_pas"
+        grp = f"deck_mini_p{idx // 2}"
         out.append(_save_entry(Image.fromarray(mini_arr, "RGBA"), norm_dir, f"deck_mini_{idx}", grp))
 
     # Row 3 Right: Hollow Golden Cursor Frame (64x80 for large cards + 32x32 square cursor for 8 notches)

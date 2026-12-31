@@ -167,11 +167,11 @@ static void render_pause_map_and_deck(const deck_state_t *dk, const hero_def_t *
         get_slot_card(dk, i, &cid, &clv);
         if (cid < DECK_CARD_COUNT && clv > 0u) {
             u8 syn = (i < 4u) ? deck_has_synergy(cid) : 0u;
-            (void)video_draw_asset((u16)(CROM_ID_DECK_MINI_0 + cid), k_icon_x[i], 164, 0u);
+            (void)video_draw_asset(deck_get_mini_asset(cid), k_icon_x[i], 164, 0u);
             fix_hud_put_tile(tx, 23u, syn ? HUD_PAL_GREEN : HUD_PAL_STEEL, syn ? HUD_GLYPH_STAR : (u8)'L');
             fix_hud_put_tile((u8)(tx + 1u), 23u, (clv >= 5u) ? HUD_PAL_GREEN : HUD_PAL_GOLD, (u8)((u8)'0' + clv));
         } else {
-            fix_hud_puts(tx, 23u, HUD_PAL_DIM, "--");
+            fix_hud_puts(tx, 23u, HUD_PAL_WHITE, "  ");
         }
     }
     video_set_pal_highlight(101u, (u8)((g_pause_tick & 8u) != 0u));
@@ -197,7 +197,7 @@ static void render_pause_deck_cards(const deck_state_t *dk, const player_t *pl) 
         u8 ty = (r == 0u) ? 14u : 23u;
         get_slot_card(dk, i, &cid, &clv);
         if (cid < DECK_CARD_COUNT && clv > 0u) {
-            (void)video_draw_asset((u16)(CROM_ID_DECK_CARD_0 + cid), (s16)(cx - 24), cy, 0u);
+            (void)video_draw_asset(deck_get_big_asset(cid), (s16)(cx - 24), cy, 0u);
             fix_hud_puts(k_col_tx[c], ty, (i == g_cursor_slot) ? HUD_PAL_GREEN : HUD_PAL_GOLD, "LV.");
             fix_hud_put_tile((u8)(k_col_tx[c] + 3u), ty, HUD_PAL_WHITE, (u8)((u8)'0' + clv));
         } else {
