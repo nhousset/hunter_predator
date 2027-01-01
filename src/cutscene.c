@@ -80,21 +80,21 @@ u8 cutscene_village_update_and_render(const arcade_input_t *in) {
         sound_play_sfx(SND_SFX_PREDATOR_CLICK);
     }
 
-    /* Plan 1 (0..115) : Le commando émerge sur la route pavée vers l'arche bambou + Predator camouflé */
+    /* Plan 1 (0..115) : Le commando émerge sur la route pavée vers la rivière + Predator camouflé */
     if (g_cut_tick < 115u) {
-        cam_x   = 704;
-        cam_y   = (s16)(1500 - (s16)(g_cut_tick >> 1));
-        hero_wx = 864;
-        hero_wy = (s16)(1692 - (s16)g_cut_tick);
+        cam_x   = 184;
+        cam_y   = (s16)(776 - (s16)(g_cut_tick >> 1));
+        hero_wx = 368;
+        hero_wy = (s16)(956 - (s16)g_cut_tick);
     } else {
-        /* Plan 2 (115..270) : Travelling vers les cabanes sur pilotis, la rivière, le pont & une cage SOS */
+        /* Plan 2 (115..270) : Travelling sur le pont de la rivière turquoise, les cabanes & une cage SOS */
         u16 dt = (u16)(g_cut_tick - 115u);
-        cam_x   = (s16)(704 - (s16)(dt << 1));
-        if (cam_x < 352) cam_x = 352;
-        cam_y   = (s16)(1442 - (s16)(dt * 4u));
-        if (cam_y < 824) cam_y = 824;
-        hero_wx = 864;
-        hero_wy = 1576;
+        cam_x   = (s16)(184 - (s16)dt);
+        if (cam_x < 32) cam_x = 32;
+        cam_y   = (s16)(718 - (s16)((dt << 1) + dt));
+        if (cam_y < 304) cam_y = 304;
+        hero_wx = 368;
+        hero_wy = 840;
     }
 
     tilemap_bg_render(cam_x, cam_y);
@@ -105,19 +105,19 @@ u8 cutscene_village_update_and_render(const arcade_input_t *in) {
     anim_calc_foot_xy(h_spr, (s16)(hero_wx - cam_x), (s16)(hero_wy - cam_y), &sx, &sy);
     (void)video_draw_asset_ex(h_spr, sx, sy, 0u, 0u);
 
-    /* Predator en camouflage optique traversant les palmiers au-dessus de l'arche */
+    /* Predator en camouflage optique traversant la berge de la rivière turquoise */
     if (g_cut_tick >= 24u && g_cut_tick <= 112u) {
-        s16 px_w = (s16)(744 + (s16)((g_cut_tick - 24u) * 3u));
-        s16 py_w = 1546;
+        s16 px_w = (s16)(244 + (s16)((g_cut_tick - 24u) << 1));
+        s16 py_w = 816;
         u8  clk  = (u8)((g_cut_tick >> 3) & 3u);
         u16 pspr = anim_get_predator_frame(0u, PRED_ANIM_CLOAK, clk);
         anim_calc_foot_xy(pspr, (s16)(px_w - cam_x), (s16)(py_w - cam_y), &sx, &sy);
         (void)video_draw_asset_ex(pspr, sx, sy, 0u, 0u);
     }
 
-    /* Cage d'otage SOS + Officier béret rouge montrés pendant le travelling sur le village & la rivière */
+    /* Cage d'otage SOS + Officier béret rouge sur l'esplanade gauche entourée de cabanes & palissades */
     {
-        s16 csx = (s16)(480 - cam_x), csy = (s16)(988 - cam_y);
+        s16 csx = (s16)(176 - cam_x), csy = (s16)(432 - cam_y);
         if (csx > -32 && csx < (SCREEN_W + 32) && csy > -32 && csy < (SCREEN_H + 32)) {
             u16 tied = ((g_cut_tick & 16u) != 0u) ? CROM_ID_HOSTAGE_TIED_1 : CROM_ID_HOSTAGE_TIED_0;
             u16 sos  = ((g_cut_tick & 8u) != 0u)  ? CROM_ID_SOS_BEACON_1   : CROM_ID_SOS_BEACON_0;

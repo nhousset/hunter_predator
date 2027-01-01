@@ -41,8 +41,7 @@ FR_GLYPH_MAP = {"À": 0x80, "Ç": 0x81, "È": 0x82, "É": 0x83, "Ê": 0x84, "Î"
 
 class NeoCdHardwareBanks:
     def __init__(self, disc_dir: Path, crom_header: Path, crom_source: Path) -> None:
-        self.spr_bytes = (disc_dir / "HUNTER.SPR").read_bytes()
-        self.fix_bytes = (disc_dir / "HUNTER.FIX").read_bytes()
+        self.crom_source, self.spr_bytes, self.fix_bytes = crom_source, (disc_dir / "HUNTER.SPR").read_bytes(), (disc_dir / "HUNTER.FIX").read_bytes()
         self.pal_rgb: Dict[int, np.ndarray] = {
             idx: np.array([neogeo16_to_rgb24(w) for w in words], dtype=np.uint8)
             for idx, words in enumerate(FIX_PALETTES_NG)

@@ -89,8 +89,8 @@ void destructibles_init(void) {
             u8 kind = (k == 0u) ? PROP_CRATE : ((k == 1u) ? PROP_CHEST : ((zone == BIOME_ZONE2_VILLAGE && (a & 1u) != 0u) ? PROP_JEEP : PROP_CRATE));
             s16 px = (s16)(di->arena_cx[a] + ar_offs[k][0] + pre_dx);
             s16 py = (s16)(di->arena_cy[a] + ar_offs[k][1]);
-            if (px < 144) px = 144; else if (px > (WORLD_WIDTH_PX - 144))  px = (s16)(WORLD_WIDTH_PX - 144);
-            if (py < 192) py = 192; else if (py > (WORLD_HEIGHT_PX - 144)) py = (s16)(WORLD_HEIGHT_PX - 144);
+            if (px < 76) px = 76; else if (px > (WORLD_WIDTH_PX - 76))   px = (s16)(WORLD_WIDTH_PX - 76);
+            if (py < 152) py = 152; else if (py > (WORLD_HEIGHT_PX - 88)) py = (s16)(WORLD_HEIGHT_PX - 88);
             if (map_aabb_hits_solid((s16)(px - 20), (s16)(py - 20), (s16)(px + 20), (s16)(py + 20)) != 0u) {
                 px = di->arena_cx[a]; py = (s16)(di->arena_cy[a] + ((k == 0u) ? -32 : 32));
                 if (map_aabb_hits_solid((s16)(px - 16), (s16)(py - 16), (s16)(px + 16), (s16)(py + 16)) != 0u) continue;
@@ -109,10 +109,10 @@ void destructibles_init(void) {
         s16 bx = (k < 4u) ? di->arena_cx[4] : ((k < 8u) ? di->arena_cx[1] : di->arena_cx[2]);
         s16 by = (k < 4u) ? di->arena_cy[4] : ((k < 8u) ? di->arena_cy[1] : di->arena_cy[2]);
         u8 sub = (u8)(k & 3u);
-        s16 tx = (s16)(bx + ((sub == 0u || sub == 2u) ? -88 : 88));
-        s16 ty = (s16)(by + ((sub < 2u) ? -48 : 52));
-        if (tx < 144) tx = 144; else if (tx > (WORLD_WIDTH_PX - 144))  tx = (s16)(WORLD_WIDTH_PX - 144);
-        if (ty < 192) ty = 192; else if (ty > (WORLD_HEIGHT_PX - 144)) ty = (s16)(WORLD_HEIGHT_PX - 144);
+        s16 tx = (s16)(bx + ((sub == 0u || sub == 2u) ? -72 : 72));
+        s16 ty = (s16)(by + ((sub < 2u) ? -40 : 44));
+        if (tx < 76) tx = 76; else if (tx > (WORLD_WIDTH_PX - 76))   tx = (s16)(WORLD_WIDTH_PX - 76);
+        if (ty < 152) ty = 152; else if (ty > (WORLD_HEIGHT_PX - 88)) ty = (s16)(WORLD_HEIGHT_PX - 88);
         if (map_blocks_move_px(tx, ty) != 0u) { tx = bx; ty = by; }
         tr->kind = (zone == BIOME_ZONE1_CANYON) ? TRAP_BARREL : ((sub == 0u) ? TRAP_DEADFALL_LOG : ((sub == 1u) ? TRAP_PUNJI_PIT : TRAP_BARREL));
         tr->zone_x = tx; tr->zone_y = ty;

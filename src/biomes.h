@@ -1,5 +1,5 @@
 /*
- * biomes.h — Campagne Structurée en 3 Zones Fixes (Canyon -> Village -> Sanctuaire Predator)
+ * biomes.h — Campagne en 3 Biomes 100% Continus + Props Sprites [slots 22..75] (Style Shock Troopers)
  * HUNTER PREDATOR — SNK Neo Geo CD / CDZ (4:3 Horizontal 320x224, 100% Français)
  */
 
@@ -9,12 +9,13 @@
 #include "neogeo_hw.h"
 #include "proc_map.h"
 
-#define BIOME_ZONE1_CANYON      0u  /* 1024x1792 : Canyon, 2 ponts suspendus, Arche Tunnel Nord */
-#define BIOME_ZONE2_VILLAGE     1u  /* 1792x1792 : Village pavé, rivière + 2 ponts, cabanes, SOS*/
-#define BIOME_ZONE3_SANCTUARY   2u  /* 1280x1536 : Sanctuaire 100% Predators + Tête Monumentale */
+#define BIOME_ZONE1_CANYON      0u  /* 640x960  (40x60) : Canyon continu, 2 ponts obliques, Tunnel Nord */
+#define BIOME_ZONE2_VILLAGE     1u  /* 768x1024 (48x64) : Rivière + 2 ponts, 3 esplanades, cabanes, SOS */
+#define BIOME_ZONE3_SANCTUARY   2u  /* 640x960  (40x60) : Escalier, arène circulaire, Tête Monumentale  */
 #define BIOME_COUNT             3u
 
 void biomes_build_zone(u8 zone_0_2, u8 preset_seed, dungeon_info_t *out_info);
+void biomes_render_decor_props(s16 cam_x, s16 cam_y);
 
 u8   biomes_get_current_zone(void);
 u8   biomes_get_preset(void);

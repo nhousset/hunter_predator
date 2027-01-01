@@ -248,10 +248,10 @@ void director_update(u8 chopper_extracted) {
         g_dir.phase = DIR_PHASE_MAX_HUNT;
     }
 
-    /* Zone 3 Sanctuaire : Boss Elder Predator au pied de la Tête Monumentale sculptée ! */
+    /* Biome 3 Sanctuaire : Boss Elder Predator au centre de l'Arène Circulaire devant la Tête Monumentale ! */
     if (zone == BIOME_ZONE3_SANCTUARY && g_dir.phase < DIR_PHASE_BOSS_CRATER &&
-        (pl->py <= 580 || g_dir.loop_frames <= 5400u ||
-         manhattan16((s16)(pl->px - di->boss_x), (s16)(pl->py - di->boss_y)) <= 380)) {
+        (pl->py <= 416 || g_dir.loop_frames <= 5400u ||
+         manhattan16((s16)(pl->px - di->boss_x), (s16)(pl->py - di->boss_y)) <= 220)) {
         spawn_elder_predator();
     }
 

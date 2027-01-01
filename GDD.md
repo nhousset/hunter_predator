@@ -7,49 +7,42 @@
 2. **Écran-Titre Sobre (`hd_title_bg_clean` + `hd_title_logo_v2`)** :
    - Orage nocturne sans aucun viseur laser rouge. Impact du lettrage rouge à dents blanches **`PREDATOR`**, suivi du sous-titre acier **`HUNTER`**, puis de **`APPUYEZ SUR START`**. `TITLE_J/U/E.SYS` reprennent ce même logo.
 3. **Choix du Commando = Échelle de Difficulté & Reprise `CONTINUER SAUVEGARDE` (`hd_select_commando_clean` + `hd_select_photo_portraits` + `hd_squad_animations`)** :
-   - Châssis neutre à 4 alcôves avec curseur doré mobile en sprites LSPC2, **Portrait Photo `48x48`** en haut et **nouveau sprite détaillé `32x48` animé** en bas :
-     - **Diff 0 — BLAIN (`FACILE`)** : Arme signature `0` (`RAFALE COMMANDO`), `150 PV`, **`3` Otages** (Zone 2), Max **`2` Têtes Predator**, Score `x1`.
-     - **Diff 1 — BILLY (`NORMAL`, défaut)** : Arme signature `1` (`TAILLADE MACHETTE`), `100 PV`, **`5` Otages** (Zone 2), Max **`2` Têtes Predator**, Score `x2`.
-     - **Diff 2 — DILLON (`DIFFICILE`)** : Arme signature `3` (`LASER PLASMA RICOCHET`), `080 PV`, **`7` Otages** (Zone 2), Max **`2` Têtes Predator**, Score `x3`.
-     - **Diff 3 — DUTCH (`EXTRÊME` / `EXTRÊME+`)** : Arme signature `5` (`MORTIER AUTOMATIQUE`), `060 PV`, **`9` Otages** (Zone 2), **`0` Tête Predator (`TETE:---`)**, Score `x4` (`x5+` en `EXTRÊME+`).
+   - Châssis neutre à 4 alcôves avec curseur doré mobile en sprites LSPC2, **Portrait Photo `48x48`** en haut et **sprite détaillé `32x48` animé** en bas :
+     - **Diff 0 — BLAIN (`FACILE`)** : Arme signature `0` (`RAFALE COMMANDO`), `150 PV`, **`3` Otages** (Biome 2), Max **`2` Têtes Predator**, Score `x1`.
+     - **Diff 1 — BILLY (`NORMAL`, défaut)** : Arme signature `1` (`TAILLADE MACHETTE`), `100 PV`, **`5` Otages** (Biome 2), Max **`2` Têtes Predator**, Score `x2`.
+     - **Diff 2 — DILLON (`DIFFICILE`)** : Arme signature `3` (`LASER PLASMA RICOCHET`), `080 PV`, **`7` Otages** (Biome 2), Max **`2` Têtes Predator**, Score `x3`.
+     - **Diff 3 — DUTCH (`EXTRÊME` / `EXTRÊME+`)** : Arme signature `5` (`MORTIER AUTOMATIQUE`), `060 PV`, **`9` Otages** (Biome 2), **`0` Tête Predator (`TETE:---`)**, Score `x4` (`x5+` en `EXTRÊME+`).
    - **Reprise Sauvegarde (`CONTINUER SAUVEGARDE`)** : Structure `16 octets` `'HUNTER_P'` en Backup RAM BIOS Neo Geo CD + Code Tactique 6 lettres (`C:CHARGER`).
 4. **Double Tutoriel 100 % Animé en Temps Réel** :
    - **Écran 1 — `COMMENT JOUER` (`hd_controls_screen`)** : *1. `STICK : TIR AUTO`* -> *2. `A / B : ROULADE`* -> *3. `BOMBES : AUTO 2S`*.
    - **Écran 2 — `OBJECTIF : SAUVER LES OTAGES` (`hd_hostage_howto_screen`)** : *1. `REPÉRER LES CAGES` (`SOS` + radar)* -> *2. `BRISER LA CAGE`* -> *3. `OTAGE LIBÉRÉ !` (`+20 PV` + Barricade Nord)*.
 
-## 2. Moteur de Décors Fixes Tuilés LSPC2 Haute Performance (`src/tilemap_bg.c`, `src/video.c`)
-- **Fenêtre Matérielle Glissante (`Scrolling Tilemap Window`, `slots 1..80`)** :
-  - `slots 1..72` : 18 buckets persistants de 4 colonnes chaînées (`Sticky Bit` dans `SCB3`, blocs `64x64` / `32x32` / `32x64`) posés directement sur la couleur Backdrop du biome (`PALETTE_RAM[0x0FFF]` = `#C48E54` ocre canyon en Zone 1, `#4B4326` terre brune en Zone 2, `#2D3620` humus sombre en Zone 3), sans jamais superposer deux couches opaques de décor (`< 80` sprites/scanline, `< 300` actifs).
-  - `slots 73..80` : Mares de sang persistantes `16x16` (`1` colonne LSPC2 fixe par mare).
-  - **Cache Différentiel `SCB1` 60 FPS** : Tant que le scroll caméra ne change pas la cellule propriétaire d'un bucket, **zéro réécriture `SCB1`** ; seule l'écriture `SCB3` (Y) et `SCB4` (X) sur la colonne de tête déplace tout le bloc chaîné par `Sticky Bit` !
-- **Collisions Solides en `O(1)` (`tile_collision_map[y][x]`)** :
-  - Table 2-bits statique par biome : `0 = Sol praticable / Route / Pont`, `1 = Vide / Gouffre / Rivière profonde (infranchissable hors Pont)`, `2 = Mur solide (Falaise, Cabane, Sacs de sable, Muraille d'arbres, Statue)`.
+## 2. Architecture de Décor 100 % Continu Style *Shock Troopers* (`tools/build_continuous_maps.py`, `src/bg_scroll.c`, `src/video.c`)
+- **3 Grandes Cartes Peintes 100 % Continues (Zéro Couture, Zéro Trou, Zéro Bloc Flottant)** :
+  - Chaque biome repose sur une grande illustration pixel-art continue découpée en tuiles LSPC2 `16x16` 100 % opaques :
+    1. **Biome 1 — Canyon Rocheux (`hd_map_base_biome1`)** : **`640 x 960` px (`40 x 60` tuiles `16x16`)**.
+    2. **Biome 2 — Village Jungle (`hd_map_base_biome2`)** : **`768 x 1024` px (`48 x 64` tuiles `16x16`)**.
+    3. **Biome 3 — Sanctuaire Predator (`hd_map_base_biome3`)** : **`640 x 960` px (`40 x 60` tuiles `16x16`)**.
+  - **Multi-Palettes Riches (`4` sous-palettes de `15` couleurs opaques + index `0` par Biome) & Déduplication** : Sélection par tuile `16x16` de la meilleure des 4 palettes dédiées du biome (erreur perceptuelle minimale + tramage Bayer `2x2` continu) et déduplication des tuiles identiques ou symétriques (`H-Flip`), exportant `g_biome_tilemap[H][W]`, `g_biome_palmap[H][W]` et `g_biome_colmap[H][W]`.
+- **Moteur de Scrolling Matériel LSPC2 en `21 x 16` Tuiles (`slots 1..21`, 50-60 FPS)** :
+  - **Slots `1..21` réservés exclusivement** à la fenêtre glissante toroïdale du fond continu (`21` colonnes indépendantes de `height = 16` tuiles = `336 x 256` px, `SCB2 = 0x0FFF`, couvrant tout l'écran `320 x 224`).
+  - **Coût scanline minimal** : exactement **`21` sprites/scanline** sur les `96` du LSPC2 (`75` sprites/scanline disponibles pour les cabanes, palissades, ennemis, tirs et HUD !).
+  - **Cache Différentiel `SCB1` Strict** : Tant que `(cam_x >> 4)` et `(cam_y >> 4)` n'ont pas changé, **`0` mot écrit dans `SCB1`** au VBlank (seuls `SCB3` et `SCB4` sont mis à jour). Lors d'un pas horizontal de `16 px`, seule la colonne entrante est réécrite dans `SCB1`. Caméra verrouillée dans `[0 .. map_px_w - 320]` x `[0 .. map_px_h - 224]`.
+- **Props & Éléments de Décor en Sprites par-dessus le Fond Continu (`slots 22..75`)** :
+  - Cabanes `64x64` sur pilotis/tôle/véranda, palissades en bambou, clôtures, sacs de sable, bidons, palmiers, rochers et totems tirés de `hd_village_huts_biomes`, posés avec leur empreinte solide dans `tile_collision_map[y][x]`.
 
-## 3. Animations Complètes Style *Shock Troopers* (`tools/`, `src/anim.c`, `src/player.c`, `src/enemies.c`)
-- **Détourage Magenta Strict Préservant 100 % des Rouges** : Flood-fill bordures + seuil strict `R >= 180 && G <= 70 && B >= 170 && (B - G) >= 100` vers l'index `0` transparent, protégeant intégralement les rouges `B < 90` (bandana de Dutch, bérets rouges des officiers, murets de briques).
-- **Commandos (`32x48` = `2x3` tuiles LSPC2, pieds verrouillés à `Y=46`)** (`hd_squad_animations`) :
-  - `ANIM_IDLE` (2f), `ANIM_RUN` (5-6f fluides à `4 VBlanks/frame`), `ANIM_FIRE` / course-tir avec flash (4f), `ANIM_ROLL` (4f de vraie roulade/plongeon sur `A/B`), `ANIM_MELEE` (taillade machette/couteau 3f) et `ANIM_HIT` (2f).
-- **Troupes Ennemies Humaines (`32x48` = `2x3` tuiles)** (`hd_enemy_animations`) :
-  - Guérilleros chapeau conique, Chargeurs machette (`ANIM_MELEE_CHARGE` 4f), Soldats casqués, Officiers béret rouge et Unités lourdes (`ANIM_PATROL`, `ANIM_RUN` 6f, `ANIM_HIT` recul 2f) -> disparition immédiate à `PV <= 0` derrière geyser + mare de sang rouge (`hd_blood_gore_fx`), **zéro boulette rouge ennemie**.
-- **Predators (`32x48`) & Boss Elder (`48x48` = `3x3` tuiles)** (`hd_predator_animations`) :
-  - Chasseur Bio-Mask : sprint de traque (6f), double taillade aux lames de poignet (4f), bond d'assaut (3f), transition de camouflage optique translucide (4f).
-  - Berserker sans masque : course mandibules ouvertes (5f) + taillade féroce (4f).
-  - **Boss Elder Predator** (cape + lance Combi-Staff) : marche lourde (5f), grand balayage d'estoc au Combi-Staff (3f), **onde de choc Slam au sol** (4f) et défaite.
-
-## 4. Campagne Construite en 3 Zones Fixes + Cut-Scene (`src/biomes.c`, `src/cutscene.c`)
-1. **ZONE 1 — LE CANYON ROCHEUX (`hd_bg_biome1_canyon`, `1024x1792`, Sud -> Nord)** :
-   - Sentier désertique ocre craquelé (`#C48E54`) encadré par les falaises abruptes sculptées, crevasses franchies par **2 ponts suspendus en bois**, `12..16` palmiers épars et **Grande Arche / Tunnel Nord** taillé dans la falaise.
-   - `8 à 12` éclaireurs max simultanés (~60 FPS), premières Médailles et C4 auto 2s, `0` otage (`OBJECTIF : FRANCHIR LE CANYON`). Entrer dans l'Arche Nord lance la Cut-Scene.
+## 3. Campagne en 3 Biomes Continus + Cut-Scene (`src/biomes.c`, `src/cutscene.c`)
+1. **BIOME 1 — LE CANYON ROCHEUX (`hd_map_base_biome1`, `640x960`)** :
+   - Piste sablonneuse continue Sud -> Nord encadrée par les falaises stratifiées et leurs ombres portées, grand gouffre sombre central (`Y ≈ 44%..64%`) infranchissable hors des **2 couloirs obliques des ponts suspendus en bois**, escalier rocheux et **tunnel arqué en pierre** tout au Nord (`X ≈ 52%..72%, Y ≈ 10%..22%`).
+   - Props sprites (`slots 22..75`) : `10` palmiers sur les replats rocheux, rochers/caisses destructibles aux abords des 2 ponts, barricades de sacs de sable gardant l'escalier et le tunnel. `8 à 12` éclaireurs max. Franchir l'arche sombre du Tunnel Nord lance la **Cut-Scene (`ZONE 2 : VILLAGE FORTIFIE`)**.
 2. **CUT-SCENE IN-ENGINE — ENTRÉE DU VILLAGE (`STATE_CUTSCENE_VILLAGE`, `~4,5 s`, skippable `START`/`A`)** :
-   - Purge VRAM atomique (`video_purge_all_sprites_and_cache()`), bandes cinéma noires `FIX` haut/bas : le commando émerge sur la route pavée vers l'arche en bambou pendant qu'un Predator camouflé traverse les palmiers (cliquetis ADPCM), travelling sur les cabanes sur pilotis, la rivière et une cage `SOS`, briefing `ZONE 2 : VILLAGE FORTIFIE` / `LIBEREZ TOUS LES OTAGES !` (conservation intégrale des PV, Médailles, Score et Deck).
-3. **ZONE 2 — LE VILLAGE DE LA JUNGLE (`hd_bg_biome2_village` + `hd_village_huts_biomes`, `1792x1792`)** :
-   - Sol terre brune (`#4B4326`) & mousse, réseau de routes en vieux pavés, rivière turquoise franchie par **2 ponts en bois**, haies denses de palmiers, **10 à 12 Cabanes (`64x64`)**, puits central en pierre, murets de briques en ruine, barricades en sacs de sable et chicanes de bambou abritant les **`3 / 5 / 7 / 9` Cages d'Otages (`SOS`)**.
-   - `10 à 15` soldats/officiers max simultanés. À `100 %` des otages libérés, la **Barricade Nord du Village** explose et ouvre l'accès à la Zone 3.
-4. **ZONE 3 — LE SANCTUAIRE PREDATOR (`hd_bg_biome3_sanctuary`, `1280x1536`)** :
-   - Sol sombre d'humus (`#2D3620`), racines entrelacées et dalles moussues bordé par la muraille d'arbres géants, totems de crânes, marches anciennes menant au **Grand Parvis Nord dominé par la Tête Monumentale en pierre** et les **médaillons circulaires au sol**.
-   - **100 % Predators d'élite (`PV x2.5`, Chasseurs camouflés + Berserkers, sang vert fluo), ZÉRO soldat humain**, limités à `8 à 12` Predators simultanés (50-60 FPS) -> combat final contre le **Boss Elder Predator** au Combi-Staff -> Extraction **Huey UH-1** -> **`DIFFICULTE SUIVANTE` (`MAX 3` cartes sauvegardées)**.
+   - Purge VRAM atomique (`video_purge_all_sprites_and_cache()`), bandes cinéma noires `FIX` : travelling sur la carte continue du Biome 2 (rivière turquoise, ponts en bois, cabanes sur pilotis, cage `SOS` et Predator camouflé).
+3. **BIOME 2 — LE VILLAGE DE LA JUNGLE (`hd_map_base_biome2` + `hd_village_huts_biomes`, `768x1024`)** :
+   - Sol terre/herbe continu bordé d'arbres géants, **rivière turquoise continue** (`Y ≈ 61%..75%`) infranchissable hors des **2 ponts en bois** (pont gauche `X ≈ 20%..34%`, pont droit `X ≈ 66%..82%`), routes en vieux pavés menant aux **3 grandes esplanades de terre dégagées** et à la **porte fortifiée Nord** (`X ≈ 42%..58%, Y ≈ 8%..15%`).
+   - Props sprites (`slots 22..75` & `167..186`) : **`9` Cabanes détaillées `64x64`** posées sur les 3 esplanades (sans jamais bloquer les 2 ponts ni l'avenue principale), cours semi-labyrinthiques de **palissades en bambou, clôtures, sacs de sable, bidons et caisses** abritant les **`3 / 5 / 7 / 9` Cages d'Otages (`SOS`)**, et **Grande Barricade Cadenassée Rouge** verrouillant la porte Nord jusqu'au dernier otage sauvé (`10 à 15` soldats/officiers max).
+4. **BIOME 3 — LE SANCTUAIRE PREDATOR (`hd_map_base_biome3`, `640x960`)** :
+   - Sentier continu de dalles brisées et racines, cour à murets en ruine, grand escalier en pierre menant à l'**arène circulaire gravée** (`Y ≈ 18%..44%`) dominée au Nord par la **Tête Monumentale sculptée dans la falaise**.
+   - Props sprites : totems tribaux, braseros/rochers et caisses abandonnées. **100 % Predators d'élite (`PV x2.5`, `8..12` max, ZÉRO soldat humain)** -> duel final contre le **Boss Elder Predator** au centre du médaillon circulaire devant la Tête Monumentale -> extraction **Huey UH-1** -> **`DIFFICULTE SUIVANTE` (`MAX 3` cartes sauvegardées)**.
 
-## 5. Deck-Builder, Quota Têtes Predator & HUD Temps Réel
-- **Séparation Stricte `CARD_BIG_TILE[10]` (`48x64`) vs `CARD_MINI_TILE[10]` (`16x16`)** dans `ARSENAL TACTIQUE`, `DIFFICULTE SUIVANTE` et le Rack HUD (`X = 12, 30, 48, 66`, `Y = 42`).
-- **Quota Têtes de Predator** : Max `2` par run (`TETE:0/2..2/2`) en `FACILE / NORMAL / DIFFICILE`, et **`0` en `EXTRÊME` (`TETE:---`)**.
-- **HUD & Radar Multi-Zones (`src/fix_hud.c`)** : Portrait photo `32x32`, badge `Z1/Z2/Z3` + `FAC/NOR/DIF/EXT`, `PV`, `MED`, `OTAGES` (ou `TUNNEL` / `TEMPLE`), `TETE:X/2` (`---` en Extrême), `PLQ:XXXX`, `FPS:XX` et Mini-Carte Radar `56x36` calibrée sur les dimensions exactes de la Zone `1 / 2 / 3`.
+## 4. Animations Détaillées `32x48`, Deck-Builder, Quota Têtes & Règles Non-Régression
+- Conservation intégrale des animations `32x48` (`hd_squad_animations`, `hd_enemy_animations`, `hd_predator_animations`), séparation stricte `CARD_BIG_TILE[10]` (`48x64`) / `CARD_MINI_TILE[10]` (`16x16`), quota **max `2` Têtes de Predator par run (`0` en Extrême)**, zéro boulette/viseur rouge, disparition immédiate des morts derrière leur geyser de sang, `video_purge_all_sprites_and_cache()` aux transitions et compteur `FPS` + `PLQ` au HUD.

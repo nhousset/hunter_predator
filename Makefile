@@ -80,6 +80,7 @@ OBJS            := $(CRT0_OBJ) \
                    $(OBJ_DIR)/howto_anim.o \
                    $(OBJ_DIR)/howto_hostages.o \
                    $(OBJ_DIR)/ui_pause_upg.o \
+                   $(OBJ_DIR)/bg_scroll.o \
                    $(OBJ_DIR)/tilemap_bg.o \
                    $(OBJ_DIR)/anim.o \
                    $(OBJ_DIR)/biomes.o \
@@ -103,7 +104,8 @@ OBJS            := $(CRT0_OBJ) \
                    $(OBJ_DIR)/spawner.o \
                    $(OBJ_DIR)/enemies.o \
                    $(OBJ_DIR)/laser_fx.o \
-                   $(OBJ_DIR)/crom_assets.o
+                   $(OBJ_DIR)/crom_assets.o \
+                   $(OBJ_DIR)/continuous_maps.o
 
 ELF             := $(BUILD_DIR)/$(GAME_NAME).elf
 NEOCD_BIN       := $(NEOCD_DIR)/hunter_predator.bin
@@ -159,19 +161,22 @@ $(SCREENS_STAMP): tools/build_screens_audio.py \
 $(NORM_DIR)/manifest_all.json $(GEN_DIR)/vrom_sfx.inc $(PCM_BANK_BIN): $(SCREENS_STAMP)
 	@test -f $@ || (rm -f $(SCREENS_STAMP) && $(MAKE) $(SCREENS_STAMP))
 
-$(QUANT_STAMP): tools/quantize_crom.py tools/asset_utils.py $(NORM_DIR)/manifest_all.json
+$(QUANT_STAMP): tools/quantize_crom.py tools/build_continuous_maps.py tools/asset_utils.py $(NORM_DIR)/manifest_all.json $(ASSETS_RAW_ALL)
 	@mkdir -p $(GEN_DIR) $(NEOCD_DIR)
 	$(PYTHON) tools/quantize_crom.py \
 		--manifest $(NORM_DIR)/manifest_all.json \
+		--assets-dir assets_raw \
 		--c1 $(SPR_PLANE_A) \
 		--c2 $(SPR_PLANE_B) \
 		--out-header $(GEN_DIR)/crom_assets.h \
 		--out-source $(GEN_DIR)/crom_assets.c \
+		--out-map-header $(GEN_DIR)/continuous_maps.h \
+		--out-map-source $(GEN_DIR)/continuous_maps.c \
 		--preview $(GEN_DIR)/crom_preview.png \
 		--crom-size $(SPR_PLANE_SIZE)
 	@touch $@
 
-$(GEN_DIR)/crom_assets.h $(GEN_DIR)/crom_assets.c $(SPR_PLANE_A) $(SPR_PLANE_B): $(QUANT_STAMP)
+$(GEN_DIR)/crom_assets.h $(GEN_DIR)/crom_assets.c $(GEN_DIR)/continuous_maps.h $(GEN_DIR)/continuous_maps.c $(SPR_PLANE_A) $(SPR_PLANE_B): $(QUANT_STAMP)
 	@test -f $@ || (rm -f $(QUANT_STAMP) && $(MAKE) $(QUANT_STAMP))
 
 $(CDDA_STAMP): tools/build_cdda_tracks.py $(MUSIC_RAW_FILES)
@@ -196,11 +201,15 @@ $(CRT0_OBJ): src/neocd_crt0.s
 	@mkdir -p $(OBJ_DIR)
 	$(M68K_GCC) -m68000 -c $< -o $@
 
-$(OBJ_DIR)/%.o: src/%.c $(wildcard src/*.h) $(GEN_DIR)/crom_assets.h $(GEN_DIR)/cdda_tracks.h
+$(OBJ_DIR)/%.o: src/%.c $(wildcard src/*.h) $(GEN_DIR)/crom_assets.h $(GEN_DIR)/continuous_maps.h $(GEN_DIR)/cdda_tracks.h
 	@mkdir -p $(OBJ_DIR)
 	$(M68K_GCC) $(CFLAGS) -c $< -o $@
 
 $(OBJ_DIR)/crom_assets.o: $(GEN_DIR)/crom_assets.c $(GEN_DIR)/crom_assets.h
+	@mkdir -p $(OBJ_DIR)
+	$(M68K_GCC) $(CFLAGS) -c $< -o $@
+
+$(OBJ_DIR)/continuous_maps.o: $(GEN_DIR)/continuous_maps.c $(GEN_DIR)/continuous_maps.h
 	@mkdir -p $(OBJ_DIR)
 	$(M68K_GCC) $(CFLAGS) -c $< -o $@
 

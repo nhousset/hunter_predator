@@ -1,5 +1,5 @@
 /*
- * video.h — Pipeline LSPC2 @ 60 FPS : Fenêtre Tuilée [1..80], Sticky Bit & Cache Différentiel SCB1/SCB2
+ * video.h — Pipeline LSPC2 @ 60 FPS : Fond Continu [1..21], Props Décor [22..75] & Cache SCB1/SCB2
  * HUNTER PREDATOR — SNK Neo Geo CD / CDZ (4:3 Horizontal 320x224, 100% Français)
  */
 
@@ -12,29 +12,28 @@
 #define SCREEN_H                    224
 
 /*
- * Partitionnement matériel LSPC2 sans thrashing SCB1 ni dépassement de scanline (< 80 / 96) :
- *   Slots 1..80    : Fenêtre Matérielle Glissante de Décors Fixes (20 buckets 64x64 chaînés Sticky Bit !)
- *   Slots 81..96   : 16 Mares de Sang 16x16 persistantes (1 colonne LSPC2 fixe par mare)
- *   Slots 97..110  : Décors plats secondaires / Épaves / Pièges au sol
+ * Partitionnement matériel LSPC2 style Shock Troopers (< 80 / 96 sprites/scanline, < 300 actifs) :
+ *   Slots 1..21    : Fond Continu LSPC2 (21 colonnes x 16 tuiles = 21 sprites/scanline, 0 écriture SCB1 intra-tuile)
+ *   Slots 22..75   : Props de Décor en Sprites (cabanes 64x64, palissades bambou, sacs de sable, palmiers, totems)
+ *   Slots 76..91   : 16 Mares de Sang 16x16 persistantes (1 colonne LSPC2 fixe par mare)
+ *   Slots 92..110  : Décors plats secondaires / Épaves / Pièges au sol
  *   Slots 111..134 : Plaques Militaires / Médailles / Trophées / Sacoches C4 (1x1 stable)
  *   Slots 135..166 : Ombres ovales 16x16 (tuile constante = 0 réécriture SCB1 !)
- *   Slots 167..186 : Caisses, Pièges, Cages d'Otages SOS & Villageois
+ *   Slots 167..186 : Caisses destructibles, Barricade Nord, Cages d'Otages SOS & Villageois
  *   Slots 187..246 : 20 Triplets 3x3 dédiés aux Ennemis 32x48 / 48x48 idx 0..19 (0 décalage inter-slots !)
- *   Slots 247..299 : Boss Elder 48x48, Joueur 32x48/48x48, Projectiles, Geysers & Explosions (81..299 en UI)
+ *   Slots 247..299 : Boss Elder 48x48, Joueur 32x48, Projectiles, Geysers & Explosions (76..299 en UI)
  *   Slots 300..360 : Widgets exclusifs du HUD (portrait photo, 4 mini-icônes 16x16, radar, flèche 16x16)
  */
 #define NEO_BG_FIRST_SLOT           1u
-#define NEO_BG_MAX_SLOT             80u
-#define NEO_BG_BUCKETS              20u
+#define NEO_BG_MAX_SLOT             21u
 
-#define NEO_WALL_FIRST_SLOT         NEO_BG_FIRST_SLOT
-#define NEO_WALL_MAX_SLOT           NEO_BG_MAX_SLOT
-#define NEO_WALL_BUCKETS            NEO_BG_BUCKETS
+#define NEO_DECOR_FIRST_SLOT        22u
+#define NEO_DECOR_MAX_SLOT          75u
 
-#define NEO_PUDDLE_FIRST_SLOT       81u
-#define NEO_PUDDLE_MAX_SLOT         96u
+#define NEO_PUDDLE_FIRST_SLOT       76u
+#define NEO_PUDDLE_MAX_SLOT         91u
 
-#define NEO_GROUND_FIRST_SLOT       97u
+#define NEO_GROUND_FIRST_SLOT       92u
 #define NEO_GROUND_MAX_SLOT         110u
 
 #define NEO_LOOT_FIRST_SLOT         111u
@@ -51,9 +50,9 @@
 #define NEO_ENEMY_MAX_SLOT          246u
 
 #define NEO_FG_FIRST_SLOT           247u
-#define NEO_WORLD_FIRST_SLOT        81u
+#define NEO_WORLD_FIRST_SLOT        76u
 #define NEO_WORLD_MAX_SLOT          299u
-#define NEO_WORLD_CAPACITY          219u
+#define NEO_WORLD_CAPACITY          224u
 
 #define NEO_HUD_FIRST_SLOT          300u
 #define NEO_HUD_MAX_SLOT            360u
@@ -62,10 +61,10 @@
 #define NEO_MAX_SPRITES             299u
 #define NEO_MAX_SCANLINE_SPRITES    79u
 
-/* Couleurs Backdrop RGB555 + Dark Bit (PALETTE_RAM[0x0FFF]) dédiées aux 3 Zones / Biomes */
-#define PAL_BACKDROP_ZONE1_CANYON   0x2C85u /* #C48E54 ocre canyon désertique */
-#define PAL_BACKDROP_ZONE2_VILLAGE  0x4442u /* #4B4326 terre brune village    */
-#define PAL_BACKDROP_ZONE3_TEMPLE   0x4232u /* #2D3620 humus sombre sanctuaire*/
+/* Couleurs Backdrop RGB555 de secours (100 % couvertes par la carte continue en jeu) */
+#define PAL_BACKDROP_ZONE1_CANYON   0x2C85u
+#define PAL_BACKDROP_ZONE2_VILLAGE  0x4442u
+#define PAL_BACKDROP_ZONE3_TEMPLE   0x4232u
 
 #define PAL_INVULN_TINT             34u
 
@@ -96,10 +95,10 @@ void video_set_biome_backdrop(u16 ng_color);
 u16  video_get_biome_backdrop(void);
 void video_invalidate_bg_cache(void);
 void video_scroll_bg(s16 cam_x, s16 cam_y);
+void video_reserve_bg_columns(u8 active_cols);
 
-void video_stage_bg_bucket(u8 bucket_0_19, u16 asset_id, s16 sx, s16 sy, u8 hflip);
-void video_stage_fixed_wall(u16 base_slot_1_80, u16 asset_id, s16 sx, s16 sy);
-void video_stage_fixed_1x1(u16 slot_81_96, u16 asset_id, s16 sx, s16 sy);
+u8   video_draw_decor(u16 asset_id, s16 sx, s16 sy, u8 hflip);
+void video_stage_fixed_1x1(u16 slot_76_91, u16 asset_id, s16 sx, s16 sy);
 u8   video_draw_ground(u16 asset_id, s16 sx, s16 sy);
 u8   video_draw_loot(u16 asset_id, s16 sx, s16 sy);
 u8   video_draw_shadow(s16 sx, s16 sy);

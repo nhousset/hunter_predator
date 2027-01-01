@@ -327,8 +327,8 @@ def audit_codebase_and_budgets(repo_root: Path, files: dict[str, bytes], n_audio
         raise AssertionError(f"Expected 7 CD-DA tracks (TRACK 02..08 AUDIO), got {n_audio}")
 
     spr_tiles = len(files["HUNTER.SPR"]) // 128
-    if not (3000 <= spr_tiles <= 10000):
-        raise AssertionError(f"HUNTER.SPR tile count {spr_tiles} outside target [3000..10000]")
+    if not (3000 <= spr_tiles <= 16384):
+        raise AssertionError(f"HUNTER.SPR tile count {spr_tiles} outside target [3000..16384]")
 
     sh_files = [p for p in repo_root.rglob("*.sh") if ".git" not in p.parts]
     if sh_files:

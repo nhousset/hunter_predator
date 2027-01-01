@@ -57,8 +57,10 @@ HERO_MUD_DERIVE: Tuple[Tuple[int, int, str, bool], ...] = (
     (24, 25, "anna_mud",   True),
 )
 
+from build_continuous_maps import build_all_continuous_maps, emit_continuous_maps_c
+
 MPAL_FIRST_SLOT = 111
-MPAL_CLUSTER_COUNT = 128
+MPAL_CLUSTER_COUNT = 114
 
 
 def extract_15_ng_colors(pixels_rgb: np.ndarray) -> Tuple[np.ndarray, List[int]]:
@@ -264,6 +266,9 @@ def main() -> None:
     parser.add_argument("--out-header", required=True)
     parser.add_argument("--out-source", required=True)
     parser.add_argument("--preview", default="")
+    parser.add_argument("--assets-dir", default="assets_raw")
+    parser.add_argument("--out-map-header", default="build/generated/continuous_maps.h")
+    parser.add_argument("--out-map-source", default="build/generated/continuous_maps.c")
     parser.add_argument("--base-tile", type=int, default=256)
     parser.add_argument("--crom-size", type=lambda x: int(x, 0), default=0x100000)
     args = parser.parse_args()
@@ -307,7 +312,6 @@ def main() -> None:
         for it, (dith, fg) in zip(items, dith_list):
             indexed_single[str(it["name"])] = (slot, map_pixels_to_pal(dith, fg, pal15))
 
-    # Derive index-compatible Mud Palettes (slots 17, 19, 21, 23, 25) directly from normal hero palettes
     for norm_slot, mud_slot, mud_name, keep_red in HERO_MUD_DERIVE:
         if norm_slot in used_slots:
             used_slots[mud_slot] = (mud_name, derive_mud_palette_ng(used_slots[norm_slot][1], keep_red_bandana=keep_red))
@@ -336,6 +340,15 @@ def main() -> None:
             "name": name, "base_tile": base_tile, "tile_pal_offset": tp_off, "palette_slot": pal_slot,
             "logical_w": lw, "logical_h": lh, "hw_strips": hw_strips, "hw_tiles_tall": hw_tiles_tall, "has_tile_pals": has_tp,
         })
+
+    cmap_bundle = build_all_continuous_maps(args.assets_dir)
+    for gname, slot, words in cmap_bundle["palettes"]:  # type: ignore[union-attr]
+        used_slots[int(slot)] = (str(gname), list(words))
+    cmap_base_tile = cur_tile
+    for blk in cmap_bundle["uniq_tiles"]:  # type: ignore[union-attr]
+        b1, b2 = encode_crom_tile(blk)
+        c1_buf.extend(b1); c2_buf.extend(b2); cur_tile += 1
+    emit_continuous_maps_c(args.out_map_header, args.out_map_source, cmap_base_tile, cmap_bundle)
 
     if len(c1_buf) > args.crom_size:
         raise RuntimeError(f"C-ROM overflow: {len(c1_buf)} > {args.crom_size}")
