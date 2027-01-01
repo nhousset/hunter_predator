@@ -94,7 +94,7 @@ def _draw_deck_hud(
     c.put_fix(24, 2, 4, ord("8"))
     c.puts(29, 2, 1, "TETE:", on_black=True)
     if phead_max == 0:
-        c.puts(34, 2, 5, "0/0", on_black=True)
+        c.puts(34, 2, 5, "---", on_black=True)
     else:
         c.put_fix(34, 2, 1 if phead_cur >= phead_max else 6, ord(str(phead_cur)))
         c.put_fix(35, 2, 0, ord("/"))

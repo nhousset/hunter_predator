@@ -58,6 +58,7 @@ typedef struct {
     u8  anim_tick;
     u8  prof_frame;
     u8  shoot_anim_timer;
+    u8  melee_anim_timer;
     s8  shoot_dir_x;
     u8  shoot_alt;
     u8  recoil_timer;
@@ -85,6 +86,7 @@ void player_redeploy_next_loop(s16 spawn_px, s16 spawn_py);
 void player_update(const arcade_input_t *in);
 void player_notify_aim_vec(s16 aim_dx, s16 aim_dy);
 void player_notify_shot(s8 target_dir_x);
+void player_notify_melee(s8 dir_x);
 void player_add_soft_push(s16 away_dx, s16 away_dy, s16 impulse_fp);
 void player_add_heat(u8 amount);
 void player_add_score(u16 pts);

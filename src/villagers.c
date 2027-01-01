@@ -4,6 +4,7 @@
  */
 
 #include "villagers.h"
+#include "biomes.h"
 #include "gore_fx.h"
 #include "player.h"
 #include "physics.h"
@@ -76,6 +77,7 @@ static void try_spawn_villager(void) {
 void villagers_update(void) {
     const player_t *pl = player_get();
     u8 k;
+    if (biomes_get_current_zone() != BIOME_ZONE2_VILLAGE) return;
     if (g_spawn_cd > 0u) g_spawn_cd--;
     else {
         g_spawn_cd = 75u;

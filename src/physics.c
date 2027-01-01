@@ -1,11 +1,12 @@
 /*
- * physics.c — Physique 24.8 @ 60 FPS : Fast-Path Clairières O(1) & Math 16-bit muls.w
+ * physics.c — Physique 24.8 @ 60 FPS : Collisions 2-Bits O(1) tile_collision_map & Corner-Slide
  * HUNTER PREDATOR — SNK Neo Geo CD / CDZ (4:3 Horizontal 320x224, 100% Français)
  */
 
 #include "physics.h"
 #include "player.h"
 #include "proc_map.h"
+#include "biomes.h"
 #include "destructibles.h"
 #include "hostages.h"
 #include "math_rng.h"
@@ -25,7 +26,8 @@ u8 physics_foot_hits_world(s16 px, s16 py, u8 check_props) {
     s16 t = (s16)(fy - FOOT_CIRCLE_RAD_PX), b = (s16)(fy + FOOT_CIRCLE_RAD_PX - 1);
 
     if (map_aabb_hits_solid(l, t, r, b) != 0u) return 1u;
-    if (hostages_is_bridge_locked() != 0u && r >= (s16)(proc_map_get_info()->bridge_x - 56)) {
+    if (biomes_zone_has_hostages() != 0u && hostages_is_bridge_locked() != 0u &&
+        t <= (s16)(proc_map_get_info()->bridge_y + 24)) {
         return 1u;
     }
     if (check_props != 0u) {
@@ -73,10 +75,8 @@ void physics_calc_roll_vel_24_8(u8 rem_frames, s8 dash_dx, s8 dash_dy,
 }
 
 static inline u8 tile_blocks_foot(s16 tx, s16 ty) {
-    u8 mt;
-    if ((u16)tx >= WORLD_MAP_COLS || (u16)ty >= WORLD_MAP_ROWS) return 1u;
-    mt = g_world_map[(u16)ty][(u16)tx];
-    return (u8)((u8)(mt - MT_CLIFF_TOP) <= (u8)(MT_RAV_ABYSS - MT_CLIFF_TOP));
+    if (tx < 0 || ty < 0 || (u16)tx >= (u16)g_zone_coll_cols || (u16)ty >= (u16)g_zone_coll_rows) return 1u;
+    return (u8)((tile_collision_map[(u16)ty][(u16)tx] & COLL_SOLID_MASK) != COLL_GROUND);
 }
 
 static u8 resolve_map_circle_24_8(s32 prev_fx_fp, s32 prev_fy_fp,
@@ -146,9 +146,9 @@ void physics_move_with_corner_slide(s32 *io_x_fp, s32 *io_y_fp,
     destructibles_push_circle(&fx_fp, &fy_fp, FOOT_CIRCLE_RAD_PX);
     hostages_push_circle(&fx_fp, &fy_fp, FOOT_CIRCLE_RAD_PX);
 
-    if (hostages_is_bridge_locked() != 0u) {
-        s32 br_lim = PX_TO_FP(proc_map_get_info()->bridge_x - 56 - FOOT_CIRCLE_RAD_PX);
-        if (fx_fp > br_lim && prev_fx <= br_lim) fx_fp = br_lim;
+    if (biomes_zone_has_hostages() != 0u && hostages_is_bridge_locked() != 0u) {
+        s32 br_lim = PX_TO_FP(proc_map_get_info()->bridge_y + 28 + FOOT_CIRCLE_RAD_PX);
+        if (fy_fp < br_lim && prev_fy >= br_lim) fy_fp = br_lim;
     }
     (void)resolve_map_circle_24_8(prev_fx, prev_fy, &fx_fp, &fy_fp, FOOT_CIRCLE_RAD_PX);
 
@@ -198,15 +198,13 @@ void physics_move_enemy_24_8(s32 *io_x_fp, s32 *io_y_fp,
     s16 fx = FP_TO_PX(fx_fp), fy = FP_TO_PX(fy_fp);
     u8 blk;
 
-    /* Fast-path O(1) dans les grandes clairières dégagées (95% des pas ennemis !) */
-    if ((u16)(fx - 24) < (u16)(WORLD_WIDTH_PX - 48) &&
-        (u16)(fy - 24) < (u16)(WORLD_HEIGHT_PX - 48)) {
+    /* Fast-path O(1) en 4 lectures 8-bit directes dans tile_collision_map[y][x] */
+    if (fx >= 24 && fx < (s16)(WORLD_WIDTH_PX - 24) &&
+        fy >= 24 && fy < (s16)(WORLD_HEIGHT_PX - 24)) {
         u16 tx0 = (u16)(fx - 5) >> 4, tx1 = (u16)(fx + 5) >> 4;
         u16 ty0 = (u16)(fy - 5) >> 4, ty1 = (u16)(fy + 5) >> 4;
-        if ((u8)(g_world_map[ty0][tx0] - MT_CLIFF_TOP) > 6u &&
-            (u8)(g_world_map[ty0][tx1] - MT_CLIFF_TOP) > 6u &&
-            (u8)(g_world_map[ty1][tx0] - MT_CLIFF_TOP) > 6u &&
-            (u8)(g_world_map[ty1][tx1] - MT_CLIFF_TOP) > 6u) {
+        if (((tile_collision_map[ty0][tx0] | tile_collision_map[ty0][tx1] |
+              tile_collision_map[ty1][tx0] | tile_collision_map[ty1][tx1]) & COLL_SOLID_MASK) == 0u) {
             *io_x_fp = fx_fp;
             *io_y_fp = fy_fp + PX_TO_FP(FOOT_CENTER_Y_OFF);
             if (out_blocked != (u8 *)0) *out_blocked = 0u;

@@ -9,6 +9,8 @@
 #include "squad.h"
 #include "enemies.h"
 #include "proc_map.h"
+#include "biomes.h"
+#include "anim.h"
 #include "destructibles.h"
 #include "hostages.h"
 #include "hunt_xp.h"
@@ -24,7 +26,7 @@ typedef struct {
     s32 x_fp, y_fp, leap_vx, leap_vy;
     u16 decloak_timer;
     s8  facing_x;
-    u8  attack_cd, leap_timer, stun_timer, log_pinned_timer, hit_flash, tick;
+    u8  attack_cd, leap_timer, slam_timer, walk_f, stun_timer, log_pinned_timer, hit_flash, tick;
 } elder_boss_t;
 
 static director_state_t g_dir;
@@ -64,9 +66,10 @@ static void spawn_elder_predator(void) {
     g_boss.y_fp = PX_TO_FP(di->boss_y);
     g_boss.leap_vx = 0; g_boss.leap_vy = 0;
     g_boss.facing_x = -1;
-    g_boss.decloak_timer = 120u;
-    g_boss.attack_cd = 45u;
-    g_boss.leap_timer = 0u; g_boss.stun_timer = 0u;
+    g_boss.decloak_timer = 150u;
+    g_boss.attack_cd = 40u;
+    g_boss.leap_timer = 0u; g_boss.slam_timer = 0u;
+    g_boss.walk_f = 0u;     g_boss.stun_timer = 0u;
     g_boss.log_pinned_timer = 0u;
     g_boss.hit_flash = 0u;  g_boss.tick = 0u;
 
@@ -94,7 +97,7 @@ static void apply_boss_damage(u8 dmg, u16 decloak_f, u8 stun_f) {
         player_add_score32(rpg_calc_score(40u, 1u, 0u));
         if (g_dir.boss_unmasked == 0u && g_dir.boss_hp <= (ELDER_BOSS_MAX_HP >> 1)) {
             g_dir.boss_unmasked = 1u;
-            g_boss.attack_cd = 20u;
+            g_boss.attack_cd = 18u;
             gore_fx_on_kill(bx, by, 1u, 1u);
             traps_trigger_impact(TRAP_HITSTOP_FRAMES, 12u);
             sound_play_sfx(SND_SFX_PREDATOR_CLICK);
@@ -134,6 +137,10 @@ static void update_elder_boss(const player_t *pl) {
     s32 vx = 0, vy = 0, ux, uy;
 
     g_boss.tick++;
+    if ((g_boss.tick & 3u) == 0u) {
+        g_boss.walk_f++;
+        if (g_boss.walk_f >= 5u) g_boss.walk_f = 0u;
+    }
     if (g_boss.hit_flash > 0u)        g_boss.hit_flash--;
     if (g_boss.decloak_timer > 0u)    g_boss.decloak_timer--;
     if (g_boss.log_pinned_timer > 0u) g_boss.log_pinned_timer--;
@@ -146,37 +153,50 @@ static void update_elder_boss(const player_t *pl) {
     dist_m = manhattan16(dx, dy);
     math_unit_vec_fp(dx, dy, &ux, &uy);
 
+    /* Onde de choc Slam au sol (4f) au Combi-Staff ! */
+    if (g_boss.slam_timer > 0u) {
+        g_boss.slam_timer--;
+        if (g_boss.slam_timer == 8u) {
+            traps_trigger_impact(0u, 11u);
+            destructibles_spawn_explosion(bx, (s16)(by + 4));
+            if (dist_m <= 64) {
+                player_add_soft_push(dx, dy, 220);
+                player_try_damage(2u);
+            }
+        }
+        return;
+    }
+
     if (g_boss.leap_timer > 0u) {
         g_boss.leap_timer--;
         vx = g_boss.leap_vx;
         vy = g_boss.leap_vy;
-    } else if (g_dir.boss_unmasked == 0u) {
-        vx = muls16((s16)ux, 480) >> 8;
-        vy = muls16((s16)uy, 480) >> 8;
-        if (pl->in_cover == 0u && g_boss.attack_cd == 0u && dist_m <= 180) {
-            g_boss.leap_vx = muls16((s16)ux, 960) >> 8;
-            g_boss.leap_vy = muls16((s16)uy, 960) >> 8;
-            g_boss.leap_timer = 12u;
-            g_boss.decloak_timer = 60u;
-            g_boss.attack_cd = 52u;
-            sound_play_sfx(SND_SFX_PREDATOR_CLICK);
-        }
     } else {
-        vx = muls16((s16)ux, 640) >> 8;
-        vy = muls16((s16)uy, 640) >> 8;
-        if (g_boss.attack_cd == 0u && dist_m <= 220) {
-            g_boss.leap_vx = muls16((s16)ux, 1240) >> 8;
-            g_boss.leap_vy = muls16((s16)uy, 1240) >> 8;
-            g_boss.leap_timer = 15u;
-            g_boss.attack_cd = 44u;
-            sound_play_sfx(SND_SFX_PREDATOR_CLICK);
+        s16 walk_spd = (g_dir.boss_unmasked != 0u) ? 620 : 480;
+        vx = muls16((s16)ux, walk_spd) >> 8;
+        vy = muls16((s16)uy, walk_spd) >> 8;
+        if (g_boss.attack_cd == 0u) {
+            if (dist_m <= 76) {
+                g_boss.slam_timer = 16u;
+                g_boss.decloak_timer = 90u;
+                g_boss.attack_cd = (g_dir.boss_unmasked != 0u) ? 38u : 48u;
+                sound_play_sfx(SND_SFX_PREDATOR_CLICK);
+            } else if (pl->in_cover == 0u && dist_m <= 210) {
+                s16 lspd = (g_dir.boss_unmasked != 0u) ? 1200 : 960;
+                g_boss.leap_vx = muls16((s16)ux, lspd) >> 8;
+                g_boss.leap_vy = muls16((s16)uy, lspd) >> 8;
+                g_boss.leap_timer = 14u;
+                g_boss.decloak_timer = 75u;
+                g_boss.attack_cd = (g_dir.boss_unmasked != 0u) ? 42u : 52u;
+                sound_play_sfx(SND_SFX_PREDATOR_CLICK);
+            }
         }
     }
 
     if (vx != 0 && map_blocks_move_px(FP_TO_PX(g_boss.x_fp + vx), by) == 0u) g_boss.x_fp += vx;
     if (vy != 0 && map_blocks_move_px(FP_TO_PX(g_boss.x_fp), FP_TO_PX(g_boss.y_fp + vy)) == 0u) g_boss.y_fp += vy;
-    if (dist_m <= 24) {
-        player_add_soft_push(dx, dy, 160);
+    if (dist_m <= 28) {
+        player_add_soft_push(dx, dy, 170);
         player_try_damage(2u);
     }
 }
@@ -184,6 +204,7 @@ static void update_elder_boss(const player_t *pl) {
 void director_update(u8 chopper_extracted) {
     const player_t *pl = player_get();
     const dungeon_info_t *di = proc_map_get_info();
+    u8 zone = biomes_get_current_zone();
 
     if (g_dir.phase >= DIR_PHASE_VICTORY) return;
 
@@ -218,26 +239,23 @@ void director_update(u8 chopper_extracted) {
     }
 
     if (g_dir.phase == DIR_PHASE_CAMP &&
-        (g_dir.loop_frames <= 27000u || hunt_xp_get_threat_skulls() >= 2u)) {
+        (g_dir.loop_frames <= 27000u || zone >= BIOME_ZONE2_VILLAGE)) {
         g_dir.phase = DIR_PHASE_CONTACT;
-        sound_play_sfx(SND_SFX_PREDATOR_CLICK);
     } else if (g_dir.phase == DIR_PHASE_CONTACT &&
-               (g_dir.loop_frames <= 18000u || hunt_xp_get_threat_skulls() >= 3u)) {
+               (g_dir.loop_frames <= 18000u || zone == BIOME_ZONE3_SANCTUARY)) {
         g_dir.phase = DIR_PHASE_NIGHTFALL;
-        sound_play_bgm(BGM_HUNT);
-    } else if (g_dir.phase == DIR_PHASE_NIGHTFALL &&
-               (g_dir.loop_frames <= 9000u || hunt_xp_get_threat_skulls() >= 4u)) {
+    } else if (g_dir.phase == DIR_PHASE_NIGHTFALL && g_dir.loop_frames <= 9000u) {
         g_dir.phase = DIR_PHASE_MAX_HUNT;
     }
 
-    /* Spawn 48x48 Elder Predator Boss in North Glade ONLY once Hostage Bridge is unlocked! */
-    if (hostages_is_bridge_locked() == 0u && g_dir.phase < DIR_PHASE_BOSS_CRATER &&
-        (g_dir.loop_frames <= 5400u ||
-         manhattan16((s16)(pl->px - di->boss_x), (s16)(pl->py - di->boss_y)) <= 360)) {
+    /* Zone 3 Sanctuaire : Boss Elder Predator au pied de la Tête Monumentale sculptée ! */
+    if (zone == BIOME_ZONE3_SANCTUARY && g_dir.phase < DIR_PHASE_BOSS_CRATER &&
+        (pl->py <= 580 || g_dir.loop_frames <= 5400u ||
+         manhattan16((s16)(pl->px - di->boss_x), (s16)(pl->py - di->boss_y)) <= 380)) {
         spawn_elder_predator();
     }
 
-    if (hostages_is_bridge_locked() == 0u && g_dir.phase < DIR_PHASE_CHOPPER && g_dir.loop_frames <= 1200u) {
+    if (zone == BIOME_ZONE3_SANCTUARY && g_dir.phase < DIR_PHASE_CHOPPER && g_dir.loop_frames <= 1200u) {
         start_chopper_self_destruct();
     }
 
@@ -248,26 +266,25 @@ void director_update(u8 chopper_extracted) {
 
 void director_render(s16 cam_x, s16 cam_y) {
     if (g_dir.boss_active != 0u) {
-        s16 y_feet = (s16)(FP_TO_PX(g_boss.y_fp) - cam_y);
-        s16 sx = (s16)(FP_TO_PX(g_boss.x_fp) - cam_x - 24);
-        s16 sy = (s16)(y_feet - 46);
+        s16 foot_sx = (s16)(FP_TO_PX(g_boss.x_fp) - cam_x);
+        s16 foot_sy = (s16)(FP_TO_PX(g_boss.y_fp) - cam_y), sx, sy;
         u8 pal = (g_boss.hit_flash >= 3u) ? PAL_HIT_FLASH_WHITE : 0u;
-        u8 alt = (u8)((g_boss.tick >> 3) & 1u);
         u16 sprite;
 
-        if (g_boss.log_pinned_timer > 0u) {
-            sprite = CROM_ID_ELDER_CRUSHED;
-            sy = (s16)(y_feet - 30);
-        } else if (g_dir.boss_unmasked != 0u) {
-            sprite = (alt != 0u || g_boss.leap_timer > 0u) ? CROM_ID_ELDER_P2_1 : CROM_ID_ELDER_P2_0;
+        if (g_boss.log_pinned_timer > 0u || g_boss.stun_timer > 6u) {
+            sprite = anim_get_elder_boss_frame(ELDER_ANIM_DEFEAT, (u8)((g_boss.tick >> 3) & 1u));
+        } else if (g_boss.slam_timer > 0u) {
+            u8 sf = (u8)((16u - g_boss.slam_timer) >> 2);
+            sprite = anim_get_elder_boss_frame(ELDER_ANIM_SLAM, sf);
+        } else if (g_boss.leap_timer > 0u) {
+            u8 swf = (u8)((14u - g_boss.leap_timer) >> 2);
+            sprite = anim_get_elder_boss_frame(ELDER_ANIM_SWEEP, swf);
         } else {
-            sprite = (alt != 0u) ? CROM_ID_ELDER_P1_1 : CROM_ID_ELDER_P1_0;
+            sprite = anim_get_elder_boss_frame(ELDER_ANIM_WALK, g_boss.walk_f);
         }
 
-        if (g_dir.boss_unmasked == 0u && g_boss.decloak_timer == 0u &&
-            g_boss.hit_flash == 0u && g_boss.log_pinned_timer == 0u) {
-            pal = 36u;
-        }
+        (void)video_draw_shadow((s16)(foot_sx - 8), (s16)(foot_sy - 8));
+        anim_calc_foot_xy(sprite, foot_sx, foot_sy, &sx, &sy);
         (void)video_draw_asset_ex(sprite, sx, sy, pal, (u8)(g_boss.facing_x < 0));
     }
 }

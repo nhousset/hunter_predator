@@ -245,12 +245,16 @@ void arsenal_fx_update(s8 primary_target) {
             g_slash_timer = 8u;
             if (lv_mach >= 3u) {
                 g_slash_mask = 3u;
+                player_notify_melee(pl->shoot_dir_x);
                 cleave_machete_side(pl->px, pl->py,  1, dmg);
                 cleave_machete_side(pl->px, pl->py, -1, dmg);
             } else {
+                s8 sdir;
                 g_slash_side ^= 1u;
+                sdir = (g_slash_side != 0u) ? (s8)1 : (s8)-1;
                 g_slash_mask = (g_slash_side != 0u) ? 1u : 2u;
-                cleave_machete_side(pl->px, pl->py, (g_slash_side != 0u) ? (s8)1 : (s8)-1, dmg);
+                player_notify_melee(sdir);
+                cleave_machete_side(pl->px, pl->py, sdir, dmg);
             }
             sound_play_sfx(SND_SFX_MUD_SWITCH);
         }

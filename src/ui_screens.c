@@ -13,6 +13,7 @@
 #include "save_carryover.h"
 #include "deck.h"
 #include "player.h"
+#include "anim.h"
 #include "squad.h"
 #include "director.h"
 #include "hunt_xp.h"
@@ -232,14 +233,14 @@ u8 ui_screens_update_and_render(const arcade_input_t *in) {
 
         for (col = 0u; col < 4u; col++) {
             u8 hero = k_hero_map[col], hf = 0u, pal_ov = 0u;
-            s16 cx = k_col_cx[col];
+            s16 cx = k_col_cx[col], sx, sy;
             u16 photo = (col == g_diff_sel) ? (u16)(CROM_ID_SEL_PHOTO_LIT_0 + col)
                                             : (u16)(CROM_ID_SEL_PHOTO_DIM_0 + col);
             u16 spr;
             (void)video_draw_asset(photo, (s16)(cx - 24), 85, 0u);
             if (col == g_diff_sel) {
                 if (g_sel_confirm_timer > 0u) {
-                    spr = ((g_sel_confirm_timer & 4u) != 0u) ? g_hero_defs[hero].spr_shoot_0 : g_hero_defs[hero].spr_shoot_1;
+                    spr = anim_get_hero_frame(hero, HERO_ANIM_FIRE, (u8)((g_sel_confirm_timer >> 1) & 3u));
                     pal_ov = ((g_sel_confirm_timer & 4u) != 0u) ? 14u : 0u;
                 } else {
                     u8 aoct = k_act_oct[(g_scr_timer >> 5) & 3u];
@@ -247,13 +248,15 @@ u8 ui_screens_update_and_render(const arcade_input_t *in) {
                 }
             } else {
                 u8 ph = (u8)((g_sel_idle_step + col) & 3u);
-                spr = player_get_hero_run_asset(hero, k_idle_oct[ph], (u8)((ph & 1u) << 1), 0u, &hf);
+                (void)k_idle_oct;
+                spr = anim_get_hero_frame(hero, HERO_ANIM_IDLE, (u8)(ph & 1u));
             }
-            (void)video_draw_asset(CROM_ID_FX_SHADOW_OVAL, (s16)(cx - 8), 163, 0u);
-            (void)video_draw_asset_ex(spr, (s16)(cx - 16), 141, pal_ov, hf);
+            (void)video_draw_asset(CROM_ID_FX_SHADOW_OVAL, (s16)(cx - 8), 170, 0u);
+            anim_calc_foot_xy(spr, cx, 178, &sx, &sy);
+            (void)video_draw_asset_ex(spr, sx, sy, pal_ov, hf);
             if (col == g_diff_sel && g_sel_confirm_timer == 0u && (g_scr_timer & 7u) < 3u) {
                 s16 spk_dx = (hf != 0u) ? -17 : 5;
-                (void)video_draw_asset(CROM_ID_SPARK_0, (s16)(cx + spk_dx), 147, 0u);
+                (void)video_draw_asset(CROM_ID_SPARK_0, (s16)(cx + spk_dx), 152, 0u);
             }
         }
 

@@ -6,14 +6,12 @@ HUNTER PREDATOR — SNK Neo Geo CD / CDZ (4:3 Horizontal 320x224, Masterpiece Ed
 
 from __future__ import annotations
 
-from collections import deque
 from pathlib import Path
 from typing import List, Optional, Sequence, Tuple
 import numpy as np
+from scipy import ndimage
 
 SUPPORTED_IMG_EXTS = (".png", ".jpg", ".jpeg", ".PNG", ".JPG", ".JPEG")
-
-# Ordered 2x2 Bayer matrix centered around 0
 BAYER_2X2 = np.array([[-3, 1], [3, -1]], dtype=np.int16)
 
 
@@ -21,8 +19,7 @@ def resolve_raw_asset(assets_dir: str | Path, stem_or_name: str,
                       fallbacks: Sequence[str] = ()) -> Path:
     """Resolve an asset in assets_dir regardless of whether it is .png, .jpg, or .jpeg."""
     base_dir = Path(assets_dir)
-    candidates = [stem_or_name, *fallbacks]
-    for cand in candidates:
+    for cand in (stem_or_name, *fallbacks):
         p_direct = base_dir / cand
         if p_direct.is_file():
             return p_direct
@@ -62,30 +59,21 @@ def neogeo16_to_rgb24(w: int) -> Tuple[int, int, int]:
 
 
 def derive_mud_palette_ng(normal_words: Sequence[int], keep_red_bandana: bool = False) -> List[int]:
-    """Build an index-compatible 16-color Mud Palette from a hero's normal RGB555 palette.
-
-    Index 0 stays 0x8000 (100% transparent), 1px black outlines stay dark, Dutch's red headband
-    stays crimson, and skin/camo colors become rich wet-earth mud tones.
-    """
+    """Build an index-compatible 16-color Mud Palette from a hero's normal RGB555 palette."""
     out = [0x8000]
     for w in list(normal_words)[1:16]:
         r, g, b = neogeo16_to_rgb24(int(w))
         luma = (299 * r + 587 * g + 114 * b) // 1000
         if luma <= 36:
-            # Preserve crisp 1px dark outline
             out.append(rgb24_to_neogeo16(14, 11, 8))
         elif keep_red_bandana and r >= 115 and (r - g) >= 44 and (r - b) >= 44:
-            # Preserve Dutch's signature red headband
-            mr = min(224, max(128, (r * 7) // 8))
-            mg = max(18, g // 2)
-            mb = max(16, b // 2)
-            out.append(rgb24_to_neogeo16(mr, mg, mb))
+            out.append(rgb24_to_neogeo16(min(224, max(128, (r * 7) // 8)), max(18, g // 2), max(16, b // 2)))
         else:
-            # Remap skin, uniform & rifle tones to wet jungle mud gradient
-            mr = min(148, 30 + (luma * 112) // 255)
-            mg = min(112, 22 + (luma * 84) // 255)
-            mb = min(72, 14 + (luma * 50) // 255)
-            out.append(rgb24_to_neogeo16(mr, mg, mb))
+            out.append(rgb24_to_neogeo16(
+                min(148, 30 + (luma * 112) // 255),
+                min(112, 22 + (luma * 84) // 255),
+                min(72, 14 + (luma * 50) // 255),
+            ))
     while len(out) < 16:
         out.append(0x8000)
     return out
@@ -98,14 +86,13 @@ def matte_magenta_clean(
     strip_mag_shadow: bool = True,
     strict_blood_magenta: bool = False,
 ) -> Tuple[np.ndarray, np.ndarray]:
-    """Strip #FF00FF background -> index 0 (strict_blood_magenta protects crimson blood R high, B < 90)."""
-    h, w, _ = rgb.shape
+    """Strip #FF00FF background -> index 0 (strict_blood_magenta preserves 100% of reds with B < 90)."""
     arr = rgb.astype(np.int16).copy()
     r, g, b = arr[:, :, 0], arr[:, :, 1], arr[:, :, 2]
-
     mag_excess = np.minimum(r, b) - g
+
     if strict_blood_magenta:
-        # Strict blood-safe rule: flood-fill from borders + R>=180 && G<=70 && B>=170 && (B-G)>=100
+        # Strict blood/bandana/beret/brick-safe rule: R>=180 && G<=70 && B>=170 && (B-G)>=100
         pure_mag = (r >= 180) & (g <= 70) & (b >= 170) & ((b - g) >= 100)
         soft_mag = pure_mag | ((r >= 165) & (g <= 76) & (b >= 158) & ((b - g) >= 92))
     else:
@@ -116,27 +103,19 @@ def matte_magenta_clean(
         if strip_mag_shadow:
             soft_mag |= (mag_excess >= 44) & (np.abs(r - b) <= 44) & (g < 86)
 
-    bg = np.zeros((h, w), dtype=bool)
-    q: deque[Tuple[int, int]] = deque()
-    for x in range(w):
-        for by in (0, h - 1):
-            if soft_mag[by, x] and not bg[by, x]:
-                bg[by, x] = True; q.append((by, x))
-    for y in range(h):
-        for bx in (0, w - 1):
-            if soft_mag[y, bx] and not bg[y, bx]:
-                bg[y, bx] = True; q.append((y, bx))
-    while q:
-        cy, cx = q.popleft()
-        for ny, nx in ((cy - 1, cx), (cy + 1, cx), (cy, cx - 1), (cy, cx + 1)):
-            if 0 <= ny < h and 0 <= nx < w and not bg[ny, nx] and soft_mag[ny, nx]:
-                bg[ny, nx] = True; q.append((ny, nx))
+    lbl_bg, n_bg = ndimage.label(soft_mag)
+    if n_bg > 0:
+        b_ids = np.unique(np.concatenate([lbl_bg[0, :], lbl_bg[-1, :], lbl_bg[:, 0], lbl_bg[:, -1]]))
+        lut = np.zeros(n_bg + 1, dtype=bool)
+        lut[b_ids[b_ids > 0]] = True
+        bg = lut[lbl_bg]
+    else:
+        bg = np.zeros(rgb.shape[:2], dtype=bool)
 
     if preserve_dither_holes:
         bg |= pure_mag
     fg = ~bg
 
-    # Strip 1px outer pink fringe without touching crimson blood (where B < 90)
     adj_bg = ~fg
     adj_bg = (
         np.pad(adj_bg[1:, :], ((0, 1), (0, 0)), constant_values=True)
@@ -147,7 +126,9 @@ def matte_magenta_clean(
     if strict_blood_magenta:
         pink_fringe = fg & adj_bg & (r >= 160) & (b >= 145) & (g <= 80) & ((b - g) >= 85)
     else:
-        pink_fringe = fg & adj_bg & (((mag_excess > 48) & (np.abs(r - b) < 46)) | ((r >= 175) & (b >= 120) & (g <= 78) & ((b - g) >= 72)))
+        pink_fringe = fg & adj_bg & (
+            ((mag_excess > 48) & (np.abs(r - b) < 46)) | ((r >= 175) & (b >= 120) & (g <= 78) & ((b - g) >= 72))
+        )
     if (~pink_fringe & fg).sum() >= 16:
         fg[pink_fringe] = False
 
@@ -168,30 +149,17 @@ def matte_magenta_clean(
             arr[hot_pink, 1] = np.maximum(g[hot_pink], r[hot_pink] // 3)
             arr[hot_pink, 2] = np.minimum(arr[hot_pink, 1], 48)
     else:
-        # On blood sprites, neutralize any residual magenta anti-aliasing (B >= 125) into pure crimson!
         bleed_edge = fg & (r >= 140) & (b >= 125) & ((b - g) >= 65)
         if bleed_edge.any():
             arr[bleed_edge, 2] = np.minimum(g[bleed_edge] + 18, 52)
 
-    if min_comp_px > 1:
-        vis = np.zeros((h, w), dtype=bool)
-        for sy in range(h):
-            for sx in range(w):
-                if fg[sy, sx] and not vis[sy, sx]:
-                    comp = [(sy, sx)]
-                    vis[sy, sx] = True
-                    cq: deque[Tuple[int, int]] = deque([(sy, sx)])
-                    while cq:
-                        cy, cx = cq.popleft()
-                        for ny in range(max(0, cy - 2), min(h, cy + 3)):
-                            for nx in range(max(0, cx - 2), min(w, cx + 3)):
-                                if fg[ny, nx] and not vis[ny, nx]:
-                                    vis[ny, nx] = True
-                                    comp.append((ny, nx))
-                                    cq.append((ny, nx))
-                    if len(comp) < min_comp_px:
-                        for py, px in comp:
-                            fg[py, px] = False
+    if min_comp_px > 1 and fg.any():
+        dil = ndimage.binary_dilation(fg, structure=np.ones((3, 3), dtype=bool), iterations=1)
+        lbl_fg, n_fg = ndimage.label(dil, structure=np.ones((3, 3), dtype=bool))
+        if n_fg > 0:
+            cnts = np.bincount((lbl_fg * fg).ravel(), minlength=n_fg + 1)
+            cnts[0] = 0
+            fg &= (cnts[lbl_fg] >= min_comp_px)
 
     clean = np.clip(arr, 0, 255).astype(np.uint8)
     exact_mag_fg = fg & (clean[:, :, 0] == 255) & (clean[:, :, 1] == 0) & (clean[:, :, 2] == 255)

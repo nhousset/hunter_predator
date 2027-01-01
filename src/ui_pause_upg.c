@@ -7,6 +7,8 @@
 #include "deck.h"
 #include "save_carryover.h"
 #include "proc_map.h"
+#include "tilemap_bg.h"
+#include "biomes.h"
 #include "hostages.h"
 #include "director.h"
 #include "player.h"
@@ -19,8 +21,6 @@
 static u8  g_pause_open, g_pause_just_opened, g_view_mode, g_cursor_slot;
 static u16 g_pause_tick;
 static s8  g_p_dx, g_p_dy;
-
-static const u8 k_map_y0[13] = { 0u, 11u, 21u, 32u, 43u, 53u, 64u, 75u, 85u, 96u, 107u, 117u, 128u };
 
 void ui_pause_init(void) {
     g_pause_open = 0u; g_pause_just_opened = 0u; g_view_mode = 0u; g_cursor_slot = 0u;
@@ -40,78 +40,82 @@ void ui_pause_open(void) {
 }
 
 static u8 wy_to_map_row(s16 wy) {
-    s16 r;
-    if (wy < 0) return 0u;
-    r = (s16)(((s32)wy * 3) >> 9);
-    return (r > 11) ? 11u : (u8)r;
+    s16 dx = 0, dy = 0;
+    u8 r;
+    biomes_project_radar_xy(0, wy, &dx, &dy);
+    r = (u8)((mulu16((u16)dy, 102u)) >> 8);
+    return (r > 11u) ? 11u : r;
 }
 
 static u8 wx_to_map_col(s16 wx) {
-    s16 c;
-    if (wx < 0) return 0u;
-    c = (s16)(((s32)wx * 683) >> 16);
-    return (c > 31) ? 31u : (u8)c;
+    s16 dx = 0, dy = 0;
+    u8 c;
+    biomes_project_radar_xy(wx, 0, &dx, &dy);
+    c = (u8)((mulu16((u16)dx, 170u)) >> 8);
+    return (c > 31u) ? 31u : c;
 }
 
-static u8 sample_quad_walkable(u16 tx0, u16 tx1, u16 ty0, u16 ty1, u8 *io_has_pool) {
+static u8 sample_quad_walkable(u16 tx0, u16 tx1, u16 ty0, u16 ty1, u8 *io_has_void) {
     u16 ty, tx;
-    u8 walk = 0u;
-    for (ty = ty0; ty < ty1 && ty < WORLD_MAP_ROWS; ty++) {
-        for (tx = tx0; tx < tx1 && tx < WORLD_MAP_COLS; tx++) {
-            u8 a = g_metatile_attr[g_world_map[ty][tx]];
-            if (a != TILE_SOLID && a != TILE_RAVINE) walk++;
-            if (a == TILE_MUD || a == TILE_WATER) *io_has_pool = 1u;
+    u8 walk = 0u, tot = 0u;
+    for (ty = ty0; ty < ty1 && ty < g_zone_coll_rows; ty++) {
+        for (tx = tx0; tx < tx1 && tx < g_zone_coll_cols; tx++) {
+            u8 a = (u8)(tile_collision_map[ty][tx] & COLL_SOLID_MASK);
+            tot++;
+            if (a == COLL_GROUND) walk++;
+            else if (a == COLL_VOID) *io_has_void = 1u;
         }
     }
-    return (u8)(walk >= 4u);
+    return (u8)(tot > 0u && (walk << 1) >= tot);
 }
 
 static void render_tactical_dungeon_map(const player_t *pl) {
     const dungeon_info_t *di = proc_map_get_info();
+    u8 zone = biomes_get_current_zone();
     u8 map_tiles[12][32];
     u8 mr, mc, i;
-    u8 br_row = wy_to_map_row(di->bridge_y);
+    u8 br_col = wx_to_map_col(di->bridge_x), br_row = wy_to_map_row(di->bridge_y);
     u8 locked = hostages_is_bridge_locked();
 
     for (mr = 0u; mr < 12u; mr++) {
-        u16 y0 = k_map_y0[mr], y2 = k_map_y0[mr + 1u];
-        u16 ym = (u16)((y0 + y2) >> 1);
+        u16 y0 = (u16)((mulu16(mr, g_zone_coll_rows) * 21u) >> 8);
+        u16 y2 = (u16)((mulu16((u16)(mr + 1u), g_zone_coll_rows) * 21u) >> 8);
+        u16 ym;
+        if (y2 <= y0) y2 = (u16)(y0 + 2u);
+        ym = (u16)((y0 + y2) >> 1);
         for (mc = 0u; mc < 32u; mc++) {
-            if (mc == 19u) {
-                map_tiles[mr][mc] = (mr == br_row) ? (locked ? HUD_MAP_BR_LOCK : HUD_MAP_BR_OPEN) : HUD_MAP_ABYSS;
-            } else {
-                u16 x0 = (u16)((u16)mc * 6u), xm = (u16)(x0 + 3u), x2 = (u16)(x0 + 6u);
-                u8 pool = 0u, q = 0u;
-                if (sample_quad_walkable(x0, xm, y0, ym, &pool) != 0u) q |= 1u;
-                if (sample_quad_walkable(xm, x2, y0, ym, &pool) != 0u) q |= 2u;
-                if (sample_quad_walkable(x0, xm, ym, y2, &pool) != 0u) q |= 4u;
-                if (sample_quad_walkable(xm, x2, ym, y2, &pool) != 0u) q |= 8u;
-                map_tiles[mr][mc] = (q == 15u && pool != 0u) ? HUD_MAP_POOL : (u8)(HUD_MAP_QUAD_BASE + q);
-            }
+            u16 x0 = (u16)((mulu16(mc, g_zone_coll_cols)) >> 5);
+            u16 x2 = (u16)((mulu16((u16)(mc + 1u), g_zone_coll_cols)) >> 5);
+            u16 xm;
+            u8 has_void = 0u, q = 0u;
+            if (x2 <= x0) x2 = (u16)(x0 + 2u);
+            xm = (u16)((x0 + x2) >> 1);
+            if (sample_quad_walkable(x0, xm, y0, ym, &has_void) != 0u) q |= 1u;
+            if (sample_quad_walkable(xm, x2, y0, ym, &has_void) != 0u) q |= 2u;
+            if (sample_quad_walkable(x0, xm, ym, y2, &has_void) != 0u) q |= 4u;
+            if (sample_quad_walkable(xm, x2, ym, y2, &has_void) != 0u) q |= 8u;
+            map_tiles[mr][mc] = (q == 0u && has_void != 0u) ? HUD_MAP_ABYSS : (u8)(HUD_MAP_QUAD_BASE + q);
         }
     }
 
-    map_tiles[wy_to_map_row(di->boss_y)][wx_to_map_col(di->boss_x)] = HUD_MAP_BOSS;
-    map_tiles[wy_to_map_row(di->heli_lz_y)][wx_to_map_col(di->heli_lz_x)] = HUD_MAP_LZ;
+    if (zone == BIOME_ZONE3_SANCTUARY) {
+        map_tiles[wy_to_map_row(di->boss_y)][wx_to_map_col(di->boss_x)] = HUD_MAP_BOSS;
+        map_tiles[wy_to_map_row(di->heli_lz_y)][wx_to_map_col(di->heli_lz_x)] = HUD_MAP_LZ;
+    } else {
+        map_tiles[br_row][br_col] = locked ? HUD_MAP_BR_LOCK : HUD_MAP_BR_OPEN;
+    }
 
-    if ((g_pause_tick & 16u) < 13u) {
+    if (zone == BIOME_ZONE2_VILLAGE && (g_pause_tick & 16u) < 13u) {
         for (i = 0u; i < MAX_HOSTAGES; i++) {
             s16 hx = 0, hy = 0;
             if (hostages_get_caged_pos(i, &hx, &hy) != 0u) {
-                u8 hc = wx_to_map_col(hx), hr = wy_to_map_row(hy);
-                if (hc == 19u) hc = 18u;
-                if (map_tiles[hr][hc] == HUD_MAP_HOSTAGE) {
-                    if (hc > 1u && hc != 20u && map_tiles[hr][hc - 1u] != HUD_MAP_HOSTAGE) hc--;
-                    else if (hc < 30u && hc != 18u) hc++;
-                }
-                map_tiles[hr][hc] = HUD_MAP_HOSTAGE;
+                map_tiles[wy_to_map_row(hy)][wx_to_map_col(hx)] = HUD_MAP_HOSTAGE;
             }
         }
     }
 
     if ((g_pause_tick & 8u) < 6u) {
-        u8 pc = wx_to_map_col(pl->px), pr = wy_to_map_row(pl->py);
-        if (pc != 19u || pr != br_row) map_tiles[pr][pc] = HUD_MAP_PLAYER;
+        map_tiles[wy_to_map_row(pl->py)][wx_to_map_col(pl->px)] = HUD_MAP_PLAYER;
     }
 
     for (mr = 0u; mr < 12u; mr++) {

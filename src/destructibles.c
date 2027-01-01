@@ -5,6 +5,7 @@
 
 #include "destructibles.h"
 #include "proc_map.h"
+#include "biomes.h"
 #include "hunt_xp.h"
 #include "weapons.h"
 #include "timed_bombs.h"
@@ -73,8 +74,9 @@ void traps_trigger_impact(u8 hitstop_f, u8 shake_f) {
 
 void destructibles_init(void) {
     const dungeon_info_t *di = proc_map_get_info();
-    static const s16 ar_offs[3][2] = { { -292, -236 }, { 292, -236 }, { 284, 232 } };
-    u8 a, k, idx = 0u, gold_cnt = 0u;
+    static const s16 ar_offs[3][2] = { { -92, -52 }, { 92, -52 }, { 76, 56 } };
+    s16 pre_dx = (biomes_get_preset() != 0u) ? 24 : -16;
+    u8 zone = biomes_get_current_zone(), a, k, idx = 0u, gold_cnt = 0u;
 
     g_hitstop_frames = 0u; g_shake_frames = 0u;
     for (k = 0u; k < 32u; k++) { g_prop_bits[k][0] = 0u; g_prop_bits[k][1] = 0u; g_prop_bits[k][2] = 0u; }
@@ -84,11 +86,18 @@ void destructibles_init(void) {
     for (a = 0u; a < ARENA_COUNT; a++) {
         for (k = 0u; k < 3u && idx < MAX_DESTRUCT_PROPS; k++) {
             destruct_prop_t *p = &g_props[idx];
-            u8 kind = (k == 0u) ? PROP_CRATE : ((k == 1u) ? PROP_CHEST : ((a & 1u) != 0u ? PROP_JEEP : PROP_BAMBOO_HUT));
-            p->wx = (s16)(di->arena_cx[a] + ar_offs[k][0]);
-            p->wy = (s16)(di->arena_cy[a] + ar_offs[k][1]);
+            u8 kind = (k == 0u) ? PROP_CRATE : ((k == 1u) ? PROP_CHEST : ((zone == BIOME_ZONE2_VILLAGE && (a & 1u) != 0u) ? PROP_JEEP : PROP_CRATE));
+            s16 px = (s16)(di->arena_cx[a] + ar_offs[k][0] + pre_dx);
+            s16 py = (s16)(di->arena_cy[a] + ar_offs[k][1]);
+            if (px < 144) px = 144; else if (px > (WORLD_WIDTH_PX - 144))  px = (s16)(WORLD_WIDTH_PX - 144);
+            if (py < 192) py = 192; else if (py > (WORLD_HEIGHT_PX - 144)) py = (s16)(WORLD_HEIGHT_PX - 144);
+            if (map_aabb_hits_solid((s16)(px - 20), (s16)(py - 20), (s16)(px + 20), (s16)(py + 20)) != 0u) {
+                px = di->arena_cx[a]; py = (s16)(di->arena_cy[a] + ((k == 0u) ? -32 : 32));
+                if (map_aabb_hits_solid((s16)(px - 16), (s16)(py - 16), (s16)(px + 16), (s16)(py + 16)) != 0u) continue;
+            }
+            p->wx = px; p->wy = py;
             p->kind = kind; p->hp = k_prop_hp[kind]; p->flash = 0u; p->destroyed = 0u;
-            p->has_gold = (u8)(gold_cnt < 6u && (k == 2u || (a == 4u && k == 1u)));
+            p->has_gold = (u8)(gold_cnt < 4u && (k == 2u || (a == 4u && k == 1u)));
             if (p->has_gold != 0u) gold_cnt++;
             mark_prop_cells(p->wx, p->wy, 32);
             idx++;
@@ -97,13 +106,17 @@ void destructibles_init(void) {
 
     for (k = 0u; k < MAX_TRAPS; k++) {
         trap_slot_t *tr = &g_traps[k];
-        s16 bx = (k < 4u) ? di->boss_x : ((k < 8u) ? di->arena_cx[1] : di->arena_cx[2]);
-        s16 by = (k < 4u) ? di->boss_y : ((k < 8u) ? di->arena_cy[1] : di->arena_cy[2]);
+        s16 bx = (k < 4u) ? di->arena_cx[4] : ((k < 8u) ? di->arena_cx[1] : di->arena_cx[2]);
+        s16 by = (k < 4u) ? di->arena_cy[4] : ((k < 8u) ? di->arena_cy[1] : di->arena_cy[2]);
         u8 sub = (u8)(k & 3u);
-        tr->kind = (sub == 0u) ? TRAP_DEADFALL_LOG : ((sub == 1u) ? TRAP_PUNJI_PIT : TRAP_BARREL);
-        tr->zone_x = (s16)(bx + ((sub == 0u) ? -108 : ((sub == 1u) ? 108 : ((sub == 2u) ? -108 : 108))));
-        tr->zone_y = (s16)(by + ((sub < 2u) ? -64 : 68));
-        tr->trig_x = (tr->kind == TRAP_BARREL) ? tr->zone_x : (s16)(tr->zone_x - 32);
+        s16 tx = (s16)(bx + ((sub == 0u || sub == 2u) ? -88 : 88));
+        s16 ty = (s16)(by + ((sub < 2u) ? -48 : 52));
+        if (tx < 144) tx = 144; else if (tx > (WORLD_WIDTH_PX - 144))  tx = (s16)(WORLD_WIDTH_PX - 144);
+        if (ty < 192) ty = 192; else if (ty > (WORLD_HEIGHT_PX - 144)) ty = (s16)(WORLD_HEIGHT_PX - 144);
+        if (map_blocks_move_px(tx, ty) != 0u) { tx = bx; ty = by; }
+        tr->kind = (zone == BIOME_ZONE1_CANYON) ? TRAP_BARREL : ((sub == 0u) ? TRAP_DEADFALL_LOG : ((sub == 1u) ? TRAP_PUNJI_PIT : TRAP_BARREL));
+        tr->zone_x = tx; tr->zone_y = ty;
+        tr->trig_x = (tr->kind == TRAP_BARREL) ? tr->zone_x : (s16)(tr->zone_x - 24);
         tr->trig_y = (s16)(tr->zone_y + 12);
         tr->cooldown = 0u; tr->anim_timer = 0u;
         if (tr->kind == TRAP_BARREL) mark_prop_cells(tr->zone_x, tr->zone_y, 16);

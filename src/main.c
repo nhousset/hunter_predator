@@ -17,6 +17,9 @@
 #include "ui_screens.h"
 #include "ui_pause_upg.h"
 #include "proc_map.h"
+#include "tilemap_bg.h"
+#include "biomes.h"
+#include "cutscene.h"
 #include "destructibles.h"
 #include "hunt_xp.h"
 #include "heli_extract.h"
@@ -55,31 +58,43 @@ const hunter_soft_dip_t __attribute__((section(".text.softdip"), used)) dip_jp_r
 const hunter_soft_dip_t __attribute__((section(".text.softdip"), used)) dip_us_rom = HUNTER_DIP_INIT;
 const hunter_soft_dip_t __attribute__((section(".text.softdip"), used)) dip_eu_rom = HUNTER_DIP_INIT;
 
-static void start_fresh_deployment(void) {
+static void enter_campaign_zone(u8 zone_0_2, u8 fresh_run) {
     const dungeon_info_t *di;
-    hunt_xp_init_run();
-    ui_pause_init();
-    deck_ui_init();
-    roulette_init();
-    proc_map_generate((u16)(video_get_stats()->vblank_frames ^ 0xA53Cu));
+    proc_map_load_zone(zone_0_2, (u16)(video_get_stats()->vblank_frames ^ 0xA53Cu));
     di = proc_map_get_info();
     destructibles_init();
     gore_fx_init();
-    squad_init();
-    /* Initialise le Deck du commando + injecte dès 00:00 les <= 3 cartes sauvegardées le cas échéant ! */
-    save_carryover_apply_to_new_deployment();
+    if (fresh_run != 0u) {
+        squad_init();
+        /* Initialise le Deck du commando + injecte dès 00:00 les <= 3 cartes sauvegardées le cas échéant ! */
+        save_carryover_apply_to_new_deployment();
+        player_init(di->spawn_x, di->spawn_y);
+        director_init();
+    } else {
+        /* Conserve PV, Score, Plaques/Médailles, Têtes Predator et Deck acquis lors du changement de Zone ! */
+        player_redeploy_next_loop(di->spawn_x, di->spawn_y);
+    }
     hostages_init(squad_get()->active_idx);
     villagers_init();
-    player_init(di->spawn_x, di->spawn_y);
-    director_init();
     weapons_init();
     timed_bombs_init();
     enemies_init(di->spawn_x, di->spawn_y);
     video_set_bg_enabled(1u);
     video_scroll_bg(player_get()->cam_x, player_get()->cam_y);
-    video_set_thermal_flash(PAL_MODE_DAY);
+    video_set_thermal_flash((zone_0_2 == BIOME_ZONE3_SANCTUARY) ? PAL_MODE_NIGHTFALL : PAL_MODE_DAY);
     video_purge_all_sprites_and_cache();
     fix_hud_init_gameplay();
+    squad_set_banner((zone_0_2 == BIOME_ZONE1_CANYON) ? 0u : ((zone_0_2 == BIOME_ZONE3_SANCTUARY) ? 5u : 7u), 95u);
+    if (zone_0_2 == BIOME_ZONE2_VILLAGE)        sound_play_bgm(BGM_JUNGLE);
+    else if (zone_0_2 == BIOME_ZONE3_SANCTUARY) sound_play_bgm(BGM_HUNT);
+}
+
+static void start_fresh_deployment(void) {
+    hunt_xp_init_run();
+    ui_pause_init();
+    deck_ui_init();
+    roulette_init();
+    enter_campaign_zone(BIOME_ZONE1_CANYON, 1u);
 }
 
 int main(void) {
@@ -115,6 +130,11 @@ int main(void) {
         if (scr != SCR_GAMEPLAY && scr != SCR_ATTRACT_DEMO) {
             u8 req = ui_screens_update_and_render(in);
             if (req == UI_REQ_NEW_RUN || req == UI_REQ_NEXT_LOOP) start_fresh_deployment();
+        } else if (scr == SCR_GAMEPLAY && cutscene_village_is_active() != 0u) {
+            /* STATE_CUTSCENE_VILLAGE (~4.5 s, skippable START/A) : Sortie du Tunnel vers Zone 2 Village */
+            if (cutscene_village_update_and_render(in) != 0u) {
+                enter_campaign_zone(BIOME_ZONE2_VILLAGE, 0u);
+            }
         } else {
             u8 modal_drawn = 0u;
             u8 just_resumed = 0u;
@@ -146,6 +166,7 @@ int main(void) {
                     const player_t *pl;
                     const squad_state_t *sq = squad_get();
                     u8 phase = director_get_phase();
+                    u8 z_exit = 0u;
 
                     if (scr == SCR_GAMEPLAY && phase == DIR_PHASE_VICTORY) {
                         ui_screens_on_loop_victory();
@@ -174,24 +195,29 @@ int main(void) {
                             gore_fx_update();
                         }
 
-                        /* Si une Médaille a déclenché ARSENAL TACTIQUE ou une Tête Predator la ROULETTE à cette frame : */
-                        if (scr == SCR_GAMEPLAY && roulette_is_open() != 0u) {
+                        pl = player_get();
+                        if (scr == SCR_GAMEPLAY) z_exit = biomes_check_zone_exit(pl->px, pl->py);
+
+                        if (z_exit == 1u) {
+                            cutscene_village_start();
+                        } else if (z_exit == 2u) {
+                            enter_campaign_zone(BIOME_ZONE3_SANCTUARY, 0u);
+                        } else if (scr == SCR_GAMEPLAY && roulette_is_open() != 0u) {
                             (void)roulette_update_and_render(in);
                         } else if (scr == SCR_GAMEPLAY && deck_has_pending_draft() != 0u) {
                             deck_ui_open();
                             (void)deck_ui_update_and_render(in);
                         } else {
-                            pl = player_get();
                             camera_get_render_px(&rcam_x, &rcam_y);
 
                             video_set_thermal_flash(director_get_bg_pal_mode(0u));
                             video_scroll_bg(rcam_x, rcam_y);
 
-                            /* Slots Fixes [1..64] : Murs de Palmiers | Slots Fixes [65..80] : 16 Mares 16x16 */
+                            /* Slots Fixes [1..80] : Fenêtre Décor Tuilé LSPC2 | [81..96] : 16 Mares 16x16 */
                             proc_map_render_walls(rcam_x, rcam_y);
                             gore_fx_render_puddles(rcam_x, rcam_y);
 
-                            /* Slots Dynamiques [81..299] : Sol, Plaques, Têtes Predator, Ombres, Horde, Joueur & FX */
+                            /* Slots Dynamiques [97..299] : Sol, Plaques, Ombres, Troupes/Predators, Joueur & FX */
                             proc_map_render_ground(rcam_x, rcam_y);
                             destructibles_render_ground(rcam_x, rcam_y);
                             heli_extract_render_ground(rcam_x, rcam_y);

@@ -5,6 +5,7 @@
 
 #include "hostages.h"
 #include "proc_map.h"
+#include "biomes.h"
 #include "squad.h"
 #include "player.h"
 #include "destructibles.h"
@@ -34,10 +35,8 @@ static void mark_cage_cells(s16 wx, s16 wy) {
 
 void hostages_init(u8 hero_idx) {
     static const u8 k_quota[HERO_COUNT] = { 3u, 5u, 7u, 9u, 5u };
-    const dungeon_info_t *di = proc_map_get_info();
-    u8 i, tries;
+    u8 i;
 
-    g_required = (hero_idx < HERO_COUNT) ? k_quota[hero_idx] : 5u;
     g_rescued = 0u;
     g_bridge_open_banner = 0u;
     g_blink_tick = 0u;
@@ -48,22 +47,15 @@ void hostages_init(u8 hero_idx) {
         g_hostages[i].hp = 0u;
     }
 
+    if (biomes_zone_has_hostages() == 0u) {
+        g_required = 0u;
+        return;
+    }
+
+    g_required = (hero_idx < HERO_COUNT) ? k_quota[hero_idx] : 5u;
     for (i = 0u; i < g_required; i++) {
-        u8 gl = (u8)((i + 1u) & 3u);
-        s16 hx = (s16)(di->arena_cx[gl] + ((i & 1u) != 0u ? 148 : -148));
-        s16 hy = (s16)(di->arena_cy[gl] + ((i & 2u) != 0u ? 112 : -112));
-        for (tries = 0u; tries < 40u; tries++) {
-            s16 ox = (s16)((s16)(rng_u16() & 511u) - 256);
-            s16 oy = (s16)((s16)(rng_u16() & 383u) - 192);
-            s16 cx = (s16)(di->arena_cx[gl] + ox);
-            s16 cy = (s16)(di->arena_cy[gl] + oy);
-            if (manhattan16((s16)(cx - di->spawn_x), (s16)(cy - di->spawn_y)) > 160 &&
-                cx < (s16)(di->bridge_x - 128) &&
-                map_aabb_hits_solid((s16)(cx - 32), (s16)(cy - 32), (s16)(cx + 32), (s16)(cy + 32)) == 0u) {
-                hx = cx; hy = cy;
-                break;
-            }
-        }
+        s16 hx = 352, hy = 1248;
+        biomes_get_hostage_pos(i, g_required, &hx, &hy);
         g_hostages[i].wx = hx;
         g_hostages[i].wy = hy;
         g_hostages[i].hp = HOSTAGE_CAGE_HP;
@@ -180,10 +172,12 @@ void hostages_push_circle(s32 *io_fx_fp, s32 *io_fy_fp, s16 rad_px) {
 void hostages_render(s16 cam_x, s16 cam_y) {
     const dungeon_info_t *di = proc_map_get_info();
     u8 i;
-    s16 bsx = (s16)(di->bridge_x - cam_x - 56);
-    s16 bsy = (s16)(di->bridge_y - cam_y - 32);
 
-    (void)video_draw_prop((g_rescued < g_required) ? CROM_ID_BARRICADE_LOCKED : CROM_ID_BARRICADE_OPEN, bsx, bsy, 0u, 0u);
+    if (biomes_zone_has_hostages() != 0u) {
+        s16 bsx = (s16)(di->bridge_x - cam_x - 32);
+        s16 bsy = (s16)(di->bridge_y - cam_y - 28);
+        (void)video_draw_prop((g_rescued < g_required) ? CROM_ID_BARRICADE_LOCKED : CROM_ID_BARRICADE_OPEN, bsx, bsy, 0u, 0u);
+    }
 
     for (i = 0u; i < g_required; i++) {
         const hostage_t *h = &g_hostages[i];
@@ -243,34 +237,31 @@ u8 hostages_find_nearest(s16 px, s16 py, s16 *out_x, s16 *out_y) {
 void hostages_render_radar(s16 rx, s16 ry) {
     const player_t *pl = player_get();
     const dungeon_info_t *di = proc_map_get_info();
-    u8 i;
+    u8 i, zone = biomes_get_current_zone();
+    s16 dx = 0, dy = 0;
+
     (void)video_draw_hud_asset(CROM_ID_RADAR_FRAME, rx, ry, 0u, 0u);
 
-    (void)video_draw_hud_asset(
-        (g_rescued < g_required) ? CROM_ID_RADAR_PIP_BR_RED : CROM_ID_RADAR_PIP_BR_GRN,
-        (s16)(rx + 4 + (di->bridge_x >> 6)),
-        (s16)(ry + 7 + (s16)(muls16(di->bridge_y, 30) >> 11)), 0u, 0u);
-
-    if (g_rescued >= g_required) {
-        (void)video_draw_hud_asset(CROM_ID_RADAR_PIP_BOSS,
-            (s16)(rx + 4 + (di->boss_x >> 6)),
-            (s16)(ry + 7 + (s16)(muls16(di->boss_y, 30) >> 11)), 0u, 0u);
-        (void)video_draw_hud_asset(CROM_ID_RADAR_PIP_LZ,
-            (s16)(rx + 4 + (di->heli_lz_x >> 6)),
-            (s16)(ry + 7 + (s16)(muls16(di->heli_lz_y, 30) >> 11)), 0u, 0u);
+    if (zone == BIOME_ZONE3_SANCTUARY) {
+        biomes_project_radar_xy(di->boss_x, di->boss_y, &dx, &dy);
+        (void)video_draw_hud_asset(CROM_ID_RADAR_PIP_BOSS, (s16)(rx + 4 + dx), (s16)(ry + 7 + dy), 0u, 0u);
+        biomes_project_radar_xy(di->heli_lz_x, di->heli_lz_y, &dx, &dy);
+        (void)video_draw_hud_asset(CROM_ID_RADAR_PIP_LZ, (s16)(rx + 4 + dx), (s16)(ry + 7 + dy), 0u, 0u);
+    } else {
+        biomes_project_radar_xy(di->bridge_x, di->bridge_y, &dx, &dy);
+        (void)video_draw_hud_asset(
+            (g_rescued < g_required) ? CROM_ID_RADAR_PIP_BR_RED : CROM_ID_RADAR_PIP_BR_GRN,
+            (s16)(rx + 4 + dx), (s16)(ry + 7 + dy), 0u, 0u);
     }
 
-    /* Ping joueur dessiné AVANT les pings otages clignotants pour zéro décalage de slot HUD */
-    (void)video_draw_hud_asset(CROM_ID_RADAR_PING_0,
-        (s16)(rx + 5 + (pl->px >> 6)),
-        (s16)(ry + 7 + (s16)(muls16(pl->py, 30) >> 11)), 0u, 0u);
+    biomes_project_radar_xy(pl->px, pl->py, &dx, &dy);
+    (void)video_draw_hud_asset(CROM_ID_RADAR_PING_0, (s16)(rx + 4 + dx), (s16)(ry + 7 + dy), 0u, 0u);
 
     if ((g_blink_tick & 16u) < 13u) {
         for (i = 0u; i < g_required; i++) {
             if (g_hostages[i].state == HOST_STATE_CAGED) {
-                s16 hx = (s16)(rx + 5 + (g_hostages[i].wx >> 6));
-                s16 hy = (s16)(ry + 7 + (s16)(muls16(g_hostages[i].wy, 30) >> 11));
-                (void)video_draw_hud_asset(CROM_ID_RADAR_PING_1, hx, hy, 0u, 0u);
+                biomes_project_radar_xy(g_hostages[i].wx, g_hostages[i].wy, &dx, &dy);
+                (void)video_draw_hud_asset(CROM_ID_RADAR_PING_1, (s16)(rx + 4 + dx), (s16)(ry + 7 + dy), 0u, 0u);
             }
         }
     }

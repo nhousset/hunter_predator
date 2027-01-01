@@ -5,6 +5,7 @@
 
 #include "howto_hostages.h"
 #include "player.h"
+#include "anim.h"
 #include "squad.h"
 #include "video.h"
 #include "sound.h"
@@ -69,15 +70,13 @@ static void render_left_box(void) {
 static void step_and_render_center_box(u8 hero) {
     u8 i, hflip = 0u;
     u16 hero_spr;
-    s16 hero_x = 117, hero_y = 116;
+    s16 hero_x = 117, hero_y = 116, sx, sy;
 
     if (g_loop_tick <= 110u) {
         s16 jx = ((g_loop_tick & 2u) != 0u) ? 1 : -1;
         u8 spark_frame = (u8)((g_loop_tick & 4u) != 0u);
 
-        hero_spr = ((g_loop_tick & 4u) != 0u)
-                   ? g_hero_defs[hero].spr_shoot_1
-                   : player_get_hero_run_asset(hero, OCT_E, g_step4, g_step6, &hflip);
+        hero_spr = anim_get_hero_frame(hero, HERO_ANIM_FIRE, (u8)((g_loop_tick >> 2) & 3u));
 
         if (g_fire_cd > 0u) {
             g_fire_cd--;
@@ -86,17 +85,18 @@ static void step_and_render_center_box(u8 hero) {
             for (i = 0u; i < HTH_MAX_SHOTS; i++) {
                 if (g_shots[i].active == 0u) {
                     g_shots[i].active = 1u;
-                    g_shots[i].x = 141;
-                    g_shots[i].y = (s16)(124 + ((i & 1u) != 0u ? 3 : -2));
+                    g_shots[i].x = 143;
+                    g_shots[i].y = (s16)(122 + ((i & 1u) != 0u ? 3 : -2));
                     break;
                 }
             }
         }
 
         (void)video_draw_asset(CROM_ID_FX_SHADOW_OVAL, (s16)(hero_x + 8), (s16)(hero_y + 22), 0u);
-        (void)video_draw_asset_ex(hero_spr, hero_x, hero_y, 0u, 0u);
+        anim_calc_foot_xy(hero_spr, (s16)(hero_x + 16), (s16)(hero_y + 30), &sx, &sy);
+        (void)video_draw_asset_ex(hero_spr, sx, sy, 0u, 0u);
         if ((g_loop_tick & 3u) < 2u) {
-            (void)video_draw_asset(CROM_ID_SPARK_0, 141, 122, 0u);
+            (void)video_draw_asset(CROM_ID_SPARK_0, 143, 120, 0u);
         }
 
         /* Cage vibrante + étincelles vives sur le cadenas */
@@ -124,9 +124,10 @@ static void step_and_render_center_box(u8 hero) {
             sound_play_sfx(SND_SFX_LOG_EXPLODE);
         }
 
-        hero_spr = player_get_hero_run_asset(hero, OCT_E, 0u, 0u, &hflip);
+        hero_spr = anim_get_hero_frame(hero, HERO_ANIM_IDLE, 0u);
         (void)video_draw_asset(CROM_ID_FX_SHADOW_OVAL, (s16)(hero_x + 8), (s16)(hero_y + 22), 0u);
-        (void)video_draw_asset_ex(hero_spr, hero_x, hero_y, 0u, 0u);
+        anim_calc_foot_xy(hero_spr, (s16)(hero_x + 16), (s16)(hero_y + 30), &sx, &sy);
+        (void)video_draw_asset_ex(hero_spr, sx, sy, 0u, 0u);
 
         /* La cage éclate en éclats de bambou + cadenas éjecté en cloche */
         (void)video_draw_asset(CROM_ID_HTH_CAGE_BURST, 152, 100, 0u);
@@ -142,7 +143,8 @@ static void step_and_render_center_box(u8 hero) {
     } else {
         hero_spr = player_get_hero_run_asset(hero, OCT_E, g_step4, g_step6, &hflip);
         (void)video_draw_asset(CROM_ID_FX_SHADOW_OVAL, (s16)(hero_x + 8), (s16)(hero_y + 22), 0u);
-        (void)video_draw_asset_ex(hero_spr, hero_x, hero_y, 0u, 0u);
+        anim_calc_foot_xy(hero_spr, (s16)(hero_x + 16), (s16)(hero_y + 30), &sx, &sy);
+        (void)video_draw_asset_ex(hero_spr, sx, sy, 0u, hflip);
         (void)video_draw_asset(CROM_ID_HTH_WRECK_STAND, 152, 114, 0u);
     }
 }

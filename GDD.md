@@ -2,44 +2,54 @@
 
 ## 1. Séquence d'Ouverture en 2 Temps, Écran-Titre Sobre, Reprise Sauvegarde & Sélection Photo + Animée
 1. **Double Splash Studios à URL Différée (`src/title_intro.c`, skippable via `START` / `A`)** :
-   - **Écran 1 — Bellevue Studio (`hd_splash_bellevue`)** : Lancement continu de `02_menu` (CD-DA Track 02). Fade-in RGB555 sur fond noir pur `#000000` (maison éclairée, perron, palmiers). Après ~1,1 s (`70 frames`), apparition en fondu sous le logo du sprite **`bellevue-studio.fr`** (`hd_title_logo_v2`), maintien puis fade-out complet au noir.
-   - **Écran 2 — Collaboration Le Bunker (`hd_splash_bunker` + `hd_bunker_url_sprite`)** : Fade-in RGB555 sur *"EN COLLABORATION AVEC"* et le logo compact **`LE BUNKER`** sur fond noir. Après ~1,1 s (`70 frames`), apparition en fondu sous le logo du bandeau YouTube **`https://www.youtube.com/@TheSkynetBunker`**, maintien puis fade-out au noir.
+   - **Écran 1 — Bellevue Studio (`hd_splash_bellevue`)** : Lancement continu de `02_menu.mp3` (CD-DA Track 02). Fade-in RGB555 sur fond noir pur `#000000`. Après ~1,1 s (`70 frames`), apparition en fondu du sprite **`bellevue-studio.fr`** (`hd_title_logo_v2`), maintien puis fade-out au noir.
+   - **Écran 2 — Collaboration Le Bunker (`hd_splash_bunker` + `hd_bunker_url_sprite`)** : Fade-in RGB555 sur *"EN COLLABORATION AVEC"* et **`LE BUNKER`** sur fond noir. Après ~1,1 s (`70 frames`), apparition en fondu du bandeau YouTube **`https://www.youtube.com/@TheSkynetBunker`**, maintien puis fade-out au noir.
 2. **Écran-Titre Sobre (`hd_title_bg_clean` + `hd_title_logo_v2`)** :
-   - Orage nocturne sans aucun viseur laser rouge. Impact du lettrage rouge à dents blanches **`PREDATOR`**, suivi 18 frames plus tard du sous-titre acier **`HUNTER`**, puis de la plaque **`APPUYEZ SUR START`**. `TITLE_J/U/E.SYS` reprennent ce même logo.
-3. **Choix du Commando = Échelle de Difficulté & Reprise `CONTINUER SAUVEGARDE` (`hd_select_commando_clean` + `hd_select_photo_portraits`)** :
-   - Châssis neutre à 4 alcôves avec un **seul curseur doré mobile en sprites LSPC2**, **Portrait Photo `48x48`** en haut (éclairé / assombri) et **sprite `32x32` animé** en bas :
-     - **Diff 0 — BLAIN (`FACILE`)** : Arme signature `0` (`RAFALE COMMANDO`), `150 PV`, **`3` Otages**, Max **`2` Têtes Predator**, Score `x1`.
-     - **Diff 1 — BILLY (`NORMAL`, défaut)** : Arme signature `1` (`TAILLADE MACHETTE`), `100 PV`, **`5` Otages**, Max **`2` Têtes Predator**, Score `x2`.
-     - **Diff 2 — DILLON (`DIFFICILE`)** : Arme signature `3` (`LASER PLASMA RICOCHET`), `080 PV`, **`7` Otages**, Max **`2` Têtes Predator**, Score `x3`.
-     - **Diff 3 — DUTCH (`EXTRÊME` / `EXTRÊME+`)** : Arme signature `5` (`MORTIER AUTOMATIQUE`), `060 PV`, **`9` Otages**, **`0` Tête Predator** (zéro roulette aléatoire : Deck Médailles + 3 bonus sauvegardés uniquement !), Score `x4` (`x5+` en `EXTRÊME+`).
-   - **Reprise Sauvegarde (`CONTINUER SAUVEGARDE`)** : Si une sauvegarde valide existe en Backup RAM Neo Geo CD (`'HUNTER_P'`), un bandeau **`SAUV: [DIFFICULTÉ] +N BONUS (C:CHARGER)`** + Code Tactique 6 lettres permet de reprendre directement au niveau débloqué avec ses **3 bonus sauvegardés**, tandis que `A` / `START` lance une nouvelle partie vierge sur le commando choisi.
+   - Orage nocturne sans aucun viseur laser rouge. Impact du lettrage rouge à dents blanches **`PREDATOR`**, suivi du sous-titre acier **`HUNTER`**, puis de **`APPUYEZ SUR START`**. `TITLE_J/U/E.SYS` reprennent ce même logo.
+3. **Choix du Commando = Échelle de Difficulté & Reprise `CONTINUER SAUVEGARDE` (`hd_select_commando_clean` + `hd_select_photo_portraits` + `hd_squad_animations`)** :
+   - Châssis neutre à 4 alcôves avec curseur doré mobile en sprites LSPC2, **Portrait Photo `48x48`** en haut et **nouveau sprite détaillé `32x48` animé** en bas :
+     - **Diff 0 — BLAIN (`FACILE`)** : Arme signature `0` (`RAFALE COMMANDO`), `150 PV`, **`3` Otages** (Zone 2), Max **`2` Têtes Predator**, Score `x1`.
+     - **Diff 1 — BILLY (`NORMAL`, défaut)** : Arme signature `1` (`TAILLADE MACHETTE`), `100 PV`, **`5` Otages** (Zone 2), Max **`2` Têtes Predator**, Score `x2`.
+     - **Diff 2 — DILLON (`DIFFICILE`)** : Arme signature `3` (`LASER PLASMA RICOCHET`), `080 PV`, **`7` Otages** (Zone 2), Max **`2` Têtes Predator**, Score `x3`.
+     - **Diff 3 — DUTCH (`EXTRÊME` / `EXTRÊME+`)** : Arme signature `5` (`MORTIER AUTOMATIQUE`), `060 PV`, **`9` Otages** (Zone 2), **`0` Tête Predator (`TETE:---`)**, Score `x4` (`x5+` en `EXTRÊME+`).
+   - **Reprise Sauvegarde (`CONTINUER SAUVEGARDE`)** : Structure `16 octets` `'HUNTER_P'` en Backup RAM BIOS Neo Geo CD + Code Tactique 6 lettres (`C:CHARGER`).
 4. **Double Tutoriel 100 % Animé en Temps Réel** :
    - **Écran 1 — `COMMENT JOUER` (`hd_controls_screen`)** : *1. `STICK : TIR AUTO`* -> *2. `A / B : ROULADE`* -> *3. `BOMBES : AUTO 2S`*.
-   - **Écran 2 — `OBJECTIF : SAUVER LES OTAGES` (`hd_hostage_howto_screen`)** : *1. `REPÉRER LES CAGES` (`SOS` + radar)* -> *2. `BRISER LA CAGE`* -> *3. `OTAGE LIBÉRÉ !` (`+20 PV` + Pont du Boss)*.
+   - **Écran 2 — `OBJECTIF : SAUVER LES OTAGES` (`hd_hostage_howto_screen`)** : *1. `REPÉRER LES CAGES` (`SOS` + radar)* -> *2. `BRISER LA CAGE`* -> *3. `OTAGE LIBÉRÉ !` (`+20 PV` + Barricade Nord)*.
 
-## 2. Gameplay Hybride « Deck-Builder x Rogue-lite x Vampire Survivors » à 60 FPS
-- **Contrôles « Survivor Pur » & Zéro Boulettes Rouges Ennemies** :
-  - **Stick 8 directions** : Mouvement sous-pixel `24.8` fluide, *corner-sliding*, tir 100 % automatique de toutes les armes du Deck. Zéro boulette rouge ennemie, zéro flèche rouge : la menace vient à 100 % de l'encerclement et du contact physique.
-  - **Bouton A ou B** : **Roulade d'esquive** (`18 frames` avec invincibilité). **Bouton START** : Pause propre (Grande Carte Tactique + Deck 4+4).
-- **Table Unique Verrouillée `g_card_defs[10]` & Séparation Stricte Grandes Cartes / Mini-Icônes (`src/deck.c`, `tools/build_deck_assets.py`)** :
-  - **DEUX jeux distincts de sprites par carte (`0..9`)** extraits dans l'ordre exact de `hd_predator_heads_deck_cards` :
-    - **`CARD_BIG_TILE[10]` (`48x64` = `3x4` tuiles LSPC2)** : Affichées **UNIQUEMENT** dans les 4 grands cadres verticaux du haut d'`ARSENAL TACTIQUE` et les 3 grands cadres centraux de `DIFFICULTE SUIVANTE`.
-    - **`CARD_MINI_TILE[10]` (`16x16` = `1x1` tuile LSPC2 à palettes vives dédiées `< CROM_MPAL_FIRST_SLOT`)** : Affichées **UNIQUEMENT** dans les 8 petites encoches carrées (`16x16`) d'`ARSENAL TACTIQUE` / `DIFFICULTE SUIVANTE` et dans le **Rack des 4 Armes du HUD de combat** (`X = 12, 30, 48, 66`, `Y = 42` sous le portrait photo, avec le niveau `1..5` juste en dessous).
-  - **Correspondance verrouillée `0..9`** :
-    - **Armes Actives (Ligne 2, `0..5`)** : `0 = RAFALE COMMANDO` (Minigun), `1 = TAILLADE MACHETTE`, `2 = SALVE BOULES DE FEU`, `3 = LASER PLASMA RICOCHET`, `4 = COUTEAUX ORBITAUX`, `5 = MORTIER AUTOMATIQUE`.
-    - **Atouts Passifs (Ligne 3, `6..9`)** : `6 = AIMANT A MEDAILLES`, `7 = BOTTES COMMANDO`, `8 = GILET KEVLAR`, `9 = MUNITIONS LOURDES`.
-- **Médailles / Plaques = Choix Libre de Carte (`STATE_DECK_DRAFT`, `hd_deck_builder_screen`)** :
-  - Aux paliers `100, 180, 280, 400...`, purge VRAM atomique et ouverture d'**`ARSENAL TACTIQUE`** : **4 grandes cartes `48x64`** en haut, curseur doré mobile, titre + description courte regroupés proprement dans le bandeau supérieur (`ty = 0..1`) au-dessus d'`ARSENAL TACTIQUE`, **8 mini-icônes `16x16`** dans les encoches du bas avec niveau `L1..L5` sans `--` parasites, et `B : REPIOCH` centré en bas sans chevauchement.
-- **Têtes de Predator = Quota Strict (`MAX 2` en `Diff 0..2`, `0` en `EXTRÊME`) & Roulette Xéno (`src/roulette.c`)** :
-  - **En `FACILE` (`0`), `NORMAL` (`1`) et `DIFFICILE` (`2`)** : **Maximum `2` Têtes de Predator sur tout le niveau** (`(heads_collected + heads_on_ground) < 2`, affiché **`TETE:0/2` -> `1/2` -> `2/2`** au HUD). Dès `2` atteintes, plus aucun Predator n'en lâche.
-  - **En `EXTRÊME` / `EXTRÊME+` (`diff >= 3`, Dutch)** : **`MAX_PREDATOR_HEADS = 0` (`TETE:0/0`)** — aucune Tête de Predator n'est jamais lâchée et aucune Roulette aléatoire ne se déclenche.
+## 2. Moteur de Décors Fixes Tuilés LSPC2 Haute Performance (`src/tilemap_bg.c`, `src/video.c`)
+- **Fenêtre Matérielle Glissante (`Scrolling Tilemap Window`, `slots 1..80`)** :
+  - `slots 1..72` : 18 buckets persistants de 4 colonnes chaînées (`Sticky Bit` dans `SCB3`, blocs `64x64` / `32x32` / `32x64`) posés directement sur la couleur Backdrop du biome (`PALETTE_RAM[0x0FFF]` = `#C48E54` ocre canyon en Zone 1, `#4B4326` terre brune en Zone 2, `#2D3620` humus sombre en Zone 3), sans jamais superposer deux couches opaques de décor (`< 80` sprites/scanline, `< 300` actifs).
+  - `slots 73..80` : Mares de sang persistantes `16x16` (`1` colonne LSPC2 fixe par mare).
+  - **Cache Différentiel `SCB1` 60 FPS** : Tant que le scroll caméra ne change pas la cellule propriétaire d'un bucket, **zéro réécriture `SCB1`** ; seule l'écriture `SCB3` (Y) et `SCB4` (X) sur la colonne de tête déplace tout le bloc chaîné par `Sticky Bit` !
+- **Collisions Solides en `O(1)` (`tile_collision_map[y][x]`)** :
+  - Table 2-bits statique par biome : `0 = Sol praticable / Route / Pont`, `1 = Vide / Gouffre / Rivière profonde (infranchissable hors Pont)`, `2 = Mur solide (Falaise, Cabane, Sacs de sable, Muraille d'arbres, Statue)`.
 
-## 3. Passage à la Difficulté Suivante (`MAX 3` Bonus Conservés) & Sauvegarde 16 Octets Neo Geo CD
-- **`DIFFICULTE SUIVANTE` (`STATE_CARRYOVER_SELECT`, `hd_deck_carryover_save`)** :
-  - Affiche les bonus gagnés dans les **8 petites encoches `16x16` du haut** et les **`<= 3` cartes retenues en grand format `48x64` dans les 3 cadres blindés centraux** (fusion du `LV` si une arme conservée correspond à l'arme signature du prochain commando).
-  - **`START`** enregistre la structure `16 octets` `'HUNTER_P'` en Backup RAM BIOS Neo Geo CD + Code Tactique 6 lettres, et lance le niveau de difficulté suivant avec les 3 cartes actives dès `00:00`.
+## 3. Animations Complètes Style *Shock Troopers* (`tools/`, `src/anim.c`, `src/player.c`, `src/enemies.c`)
+- **Détourage Magenta Strict Préservant 100 % des Rouges** : Flood-fill bordures + seuil strict `R >= 180 && G <= 70 && B >= 170 && (B - G) >= 100` vers l'index `0` transparent, protégeant intégralement les rouges `B < 90` (bandana de Dutch, bérets rouges des officiers, murets de briques).
+- **Commandos (`32x48` = `2x3` tuiles LSPC2, pieds verrouillés à `Y=46`)** (`hd_squad_animations`) :
+  - `ANIM_IDLE` (2f), `ANIM_RUN` (5-6f fluides à `4 VBlanks/frame`), `ANIM_FIRE` / course-tir avec flash (4f), `ANIM_ROLL` (4f de vraie roulade/plongeon sur `A/B`), `ANIM_MELEE` (taillade machette/couteau 3f) et `ANIM_HIT` (2f).
+- **Troupes Ennemies Humaines (`32x48` = `2x3` tuiles)** (`hd_enemy_animations`) :
+  - Guérilleros chapeau conique, Chargeurs machette (`ANIM_MELEE_CHARGE` 4f), Soldats casqués, Officiers béret rouge et Unités lourdes (`ANIM_PATROL`, `ANIM_RUN` 6f, `ANIM_HIT` recul 2f) -> disparition immédiate à `PV <= 0` derrière geyser + mare de sang rouge (`hd_blood_gore_fx`), **zéro boulette rouge ennemie**.
+- **Predators (`32x48`) & Boss Elder (`48x48` = `3x3` tuiles)** (`hd_predator_animations`) :
+  - Chasseur Bio-Mask : sprint de traque (6f), double taillade aux lames de poignet (4f), bond d'assaut (3f), transition de camouflage optique translucide (4f).
+  - Berserker sans masque : course mandibules ouvertes (5f) + taillade féroce (4f).
+  - **Boss Elder Predator** (cape + lance Combi-Staff) : marche lourde (5f), grand balayage d'estoc au Combi-Staff (3f), **onde de choc Slam au sol** (4f) et défaite.
 
-## 4. Arènes Ouvertes, Gore Instantané, HUD Allégé & Architecture 60 FPS
-- **Arènes Ouvertes (`3072x2048`) & Sol Clair `#58523A`** : 5 à 6 grandes clairières à murs de palmiers fixes, cages `SOS` cyan, Barricade du Pont Nord, Boss Elder `48x48` et extraction Huey UH-1.
-- **HUD Temps Réel (`src/fix_hud.c`)** : Portrait photo `32x32`, **Rack horizontal de 4 mini-icônes d'armes `16x16` (`1x1` tuile, `X = 12, 30, 48, 66`, `Y = 42`)** + chiffre `1..5` dessous, badge `FAC/NOR/DIF/EXT/EX+`, `PV`, jauge `MED`, `OTAGES X/N`, `TETE:X/2` (`0/0` en Extrême), `PLQ:XXXX`, `FPS:XX` et Radar `56x36`.
-- **Discipline Matérielle Neo Geo CD** : Purge atomique `video_purge_all_sprites_and_cache()` aux frontières d'états, cache différentiel `SCB1`, `0` float/malloc/div/mod/`__mulsi3`, tous les fichiers `.c`/`.h`/`.py` `<= 400` lignes (`-Wall -Wextra -Werror`).
+## 4. Campagne Construite en 3 Zones Fixes + Cut-Scene (`src/biomes.c`, `src/cutscene.c`)
+1. **ZONE 1 — LE CANYON ROCHEUX (`hd_bg_biome1_canyon`, `1024x1792`, Sud -> Nord)** :
+   - Sentier désertique ocre craquelé (`#C48E54`) encadré par les falaises abruptes sculptées, crevasses franchies par **2 ponts suspendus en bois**, `12..16` palmiers épars et **Grande Arche / Tunnel Nord** taillé dans la falaise.
+   - `8 à 12` éclaireurs max simultanés (~60 FPS), premières Médailles et C4 auto 2s, `0` otage (`OBJECTIF : FRANCHIR LE CANYON`). Entrer dans l'Arche Nord lance la Cut-Scene.
+2. **CUT-SCENE IN-ENGINE — ENTRÉE DU VILLAGE (`STATE_CUTSCENE_VILLAGE`, `~4,5 s`, skippable `START`/`A`)** :
+   - Purge VRAM atomique (`video_purge_all_sprites_and_cache()`), bandes cinéma noires `FIX` haut/bas : le commando émerge sur la route pavée vers l'arche en bambou pendant qu'un Predator camouflé traverse les palmiers (cliquetis ADPCM), travelling sur les cabanes sur pilotis, la rivière et une cage `SOS`, briefing `ZONE 2 : VILLAGE FORTIFIE` / `LIBEREZ TOUS LES OTAGES !` (conservation intégrale des PV, Médailles, Score et Deck).
+3. **ZONE 2 — LE VILLAGE DE LA JUNGLE (`hd_bg_biome2_village` + `hd_village_huts_biomes`, `1792x1792`)** :
+   - Sol terre brune (`#4B4326`) & mousse, réseau de routes en vieux pavés, rivière turquoise franchie par **2 ponts en bois**, haies denses de palmiers, **10 à 12 Cabanes (`64x64`)**, puits central en pierre, murets de briques en ruine, barricades en sacs de sable et chicanes de bambou abritant les **`3 / 5 / 7 / 9` Cages d'Otages (`SOS`)**.
+   - `10 à 15` soldats/officiers max simultanés. À `100 %` des otages libérés, la **Barricade Nord du Village** explose et ouvre l'accès à la Zone 3.
+4. **ZONE 3 — LE SANCTUAIRE PREDATOR (`hd_bg_biome3_sanctuary`, `1280x1536`)** :
+   - Sol sombre d'humus (`#2D3620`), racines entrelacées et dalles moussues bordé par la muraille d'arbres géants, totems de crânes, marches anciennes menant au **Grand Parvis Nord dominé par la Tête Monumentale en pierre** et les **médaillons circulaires au sol**.
+   - **100 % Predators d'élite (`PV x2.5`, Chasseurs camouflés + Berserkers, sang vert fluo), ZÉRO soldat humain**, limités à `8 à 12` Predators simultanés (50-60 FPS) -> combat final contre le **Boss Elder Predator** au Combi-Staff -> Extraction **Huey UH-1** -> **`DIFFICULTE SUIVANTE` (`MAX 3` cartes sauvegardées)**.
+
+## 5. Deck-Builder, Quota Têtes Predator & HUD Temps Réel
+- **Séparation Stricte `CARD_BIG_TILE[10]` (`48x64`) vs `CARD_MINI_TILE[10]` (`16x16`)** dans `ARSENAL TACTIQUE`, `DIFFICULTE SUIVANTE` et le Rack HUD (`X = 12, 30, 48, 66`, `Y = 42`).
+- **Quota Têtes de Predator** : Max `2` par run (`TETE:0/2..2/2`) en `FACILE / NORMAL / DIFFICILE`, et **`0` en `EXTRÊME` (`TETE:---`)**.
+- **HUD & Radar Multi-Zones (`src/fix_hud.c`)** : Portrait photo `32x32`, badge `Z1/Z2/Z3` + `FAC/NOR/DIF/EXT`, `PV`, `MED`, `OTAGES` (ou `TUNNEL` / `TEMPLE`), `TETE:X/2` (`---` en Extrême), `PLQ:XXXX`, `FPS:XX` et Mini-Carte Radar `56x36` calibrée sur les dimensions exactes de la Zone `1 / 2 / 3`.

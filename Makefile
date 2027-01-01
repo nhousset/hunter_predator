@@ -80,6 +80,10 @@ OBJS            := $(CRT0_OBJ) \
                    $(OBJ_DIR)/howto_anim.o \
                    $(OBJ_DIR)/howto_hostages.o \
                    $(OBJ_DIR)/ui_pause_upg.o \
+                   $(OBJ_DIR)/tilemap_bg.o \
+                   $(OBJ_DIR)/anim.o \
+                   $(OBJ_DIR)/biomes.o \
+                   $(OBJ_DIR)/cutscene.o \
                    $(OBJ_DIR)/proc_map.o \
                    $(OBJ_DIR)/gore_fx.o \
                    $(OBJ_DIR)/destructibles.o \
@@ -134,6 +138,8 @@ $(NORM_DIR)/manifest_sprites.json: tools/normalize_ai_sheet.py \
 $(SCREENS_STAMP): tools/build_screens_audio.py \
                   tools/build_deck_assets.py \
                   tools/build_jungle_decor.py \
+                  tools/build_shock_bgs.py \
+                  tools/build_shock_anims.py \
                   tools/build_adpcma_sfx.py \
                   tools/asset_utils.py \
                   $(NORM_DIR)/manifest_sprites.json \
@@ -234,7 +240,7 @@ $(NEOCD_CUE) $(NEOCD_BIN): tools/build_neocd_assets.py tools/build_title_sys.py 
 		--cue $(NEOCD_CUE) \
 		--elf $(ELF)
 
-previews: $(NEOCD_CUE) tools/render_previews.py tools/render_deck_previews.py
+previews: $(NEOCD_CUE) tools/render_previews.py tools/render_deck_previews.py tools/render_biomes_vram.py tools/sim_vram_transitions.py
 	$(PYTHON) tools/render_previews.py \
 		--disc-dir $(DISC_DIR) \
 		--crom-source $(GEN_DIR)/crom_assets.c \

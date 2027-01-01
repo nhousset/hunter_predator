@@ -1,28 +1,19 @@
 #!/usr/bin/env python3
-"""sim_vram_transitions.py — Stateful LSPC2 Hardware VRAM Multi-State Transition Simulator & Auditor.
-
-Simulates persistent LSPC2 VRAM (SCB1/SCB2/SCB3/SCB4, FIX $7000, PALETTE_RAM $400000) + C Shadow Cache across:
-  HOWTO_HOSTAGES -> PLAYING -> ROULETTE #1 -> PLAYING -> ROULETTE #2 -> PLAYING
-Asserts 0 residual tutorial/cage/roulette tiles and #58523A (0x5553) soil restoration, then dumps preview_post_roulette_clean.png.
-"""
+"""sim_vram_transitions.py — Stateful LSPC2 Hardware VRAM Multi-State Transition Simulator & Auditor."""
 
 from __future__ import annotations
-
 from pathlib import Path
 from typing import Dict, List, Set, Tuple
 import numpy as np
 from PIL import Image
+from asset_utils import neogeo16_to_rgb24
 
-from asset_utils import neogeo16_to_rgb24, rgb24_to_neogeo16
-
-SCREEN_W, SCREEN_H = 320, 224
-SHADOW_SLOTS = 384
+SCREEN_W, SCREEN_H, SHADOW_SLOTS = 320, 224, 384
 FR_MAP = {"À": 0x80, "Ç": 0x81, "È": 0x82, "É": 0x83, "Ê": 0x84, "Î": 0x85, "Ô": 0x86, "Û": 0x87, "Â": 0x88}
 
 
 class StatefulLspc2Simulator:
     """Exact mirror of src/video.c + src/fix_hud.c persistent VRAM & differential SCB1/FIX caches."""
-
     def __init__(self, hw: object, fix_pals_ng: List[List[int]]) -> None:
         self.hw, self.fix_pals_ng = hw, fix_pals_ng
         self.scb1_tile = np.zeros((SHADOW_SLOTS, 32), dtype=np.uint16)
@@ -30,26 +21,31 @@ class StatefulLspc2Simulator:
         self.scb2, self.scb3, self.scb4 = (np.zeros(SHADOW_SLOTS, dtype=np.uint16) for _ in range(3))
         self.vram_fix = np.full((28, 40), 0x00FF, dtype=np.uint16)
         self.fix_shadow = np.full((28, 40), 0xFFFF, dtype=np.uint16)
-        self.pal_backdrop_0fff, self.bg_enabled, self.north_soil = 0x0000, 0, 0
+        self.pal_backdrop_0fff, self.bg_enabled, self.biome_backdrop = 0x0000, 0, 0x2C85
+        self.bg_scb1_rewrites = 0
         self.sh_scb3, self.sh_scb4 = [0] * SHADOW_SLOTS, [0] * SHADOW_SLOTS
         self.sh_tile, self.sh_attr, self.sh_tall = [0] * SHADOW_SLOTS, [0] * SHADOW_SLOTS, [0] * SHADOW_SLOTS
         self.pr_tile, self.pr_attr, self.pr_tall = [0xFFFF] * SHADOW_SLOTS, [0xFFFF] * SHADOW_SLOTS, [0xFF] * SHADOW_SLOTS
         self.pr_scb3, self.pr_scb4 = [0] * SHADOW_SLOTS, [0] * SHADOW_SLOTS
         self.purge_all_sprites_and_cache()
 
+    def set_biome_backdrop(self, ng_word: int) -> None:
+        self.biome_backdrop = ng_word & 0xFFFF
+
     def set_bg_enabled(self, enabled: int) -> None:
         if self.bg_enabled != enabled:
             self.bg_enabled = enabled
-            self.fg_first = self.fg_cur = 253 if enabled else 81
+            self.fg_first = self.fg_cur = 247 if enabled else 81
 
     def purge_all_sprites_and_cache(self) -> None:
         """Exact mirror of video_purge_all_sprites_and_cache() + fix_hud_purge_vblank() in VBlank."""
-        self.fixed_high = self.prev_fixed_high = self.enemy_high = self.prev_enemy_high = 0
-        self.ground_cur = self.prev_ground_cur = 81
-        self.loot_cur = self.prev_loot_cur = 99
-        self.shadow_cur = self.prev_shadow_cur = 123
-        self.prop_cur = self.prev_prop_cur = 163
-        self.fg_first = 253 if self.bg_enabled else 81
+        self.fixed_high = self.prev_fixed_high = self.puddle_high = self.prev_puddle_high = 0
+        self.enemy_high = self.prev_enemy_high = 0
+        self.ground_cur = self.prev_ground_cur = 97
+        self.loot_cur = self.prev_loot_cur = 111
+        self.shadow_cur = self.prev_shadow_cur = 135
+        self.prop_cur = self.prev_prop_cur = 167
+        self.fg_first = 247 if self.bg_enabled else 81
         self.fg_cur = self.prev_fg_first = self.prev_fg_cur = self.fg_first
         self.hud_used = self.prev_hud_used = 0
         for s in range(SHADOW_SLOTS):
@@ -58,19 +54,21 @@ class StatefulLspc2Simulator:
             self.pr_scb3[s] = self.pr_scb4[s] = 0
         self.scb2[:], self.scb3[:], self.scb4[:] = 0x0FFF, 0x0000, 0x0000
         self.vram_fix[:, :], self.fix_shadow[:, :] = 0x00FF, 0xFFFF
-        self.pal_backdrop_0fff = (0x7453 if self.north_soil else 0x5553) if self.bg_enabled else 0x0000
+        self.pal_backdrop_0fff = self.biome_backdrop if self.bg_enabled else 0x0000
 
     def begin_frame(self) -> None:
         for s in range(1, self.fixed_high + 1):
             self.sh_scb3[s] = 0
-        for s in range(181, (self.enemy_high + 1) if self.enemy_high else 181):
+        for s in range(81, (self.puddle_high + 1) if self.puddle_high else 81):
             self.sh_scb3[s] = 0
-        self.fg_first = 253 if self.bg_enabled else 81
+        for s in range(187, (self.enemy_high + 1) if self.enemy_high else 187):
+            self.sh_scb3[s] = 0
+        self.fg_first = 247 if self.bg_enabled else 81
         if self.fg_first != self.prev_fg_first:
             for s in range(self.prev_fg_first, self.prev_fg_cur):
                 self.sh_scb3[s] = 0
-        self.fixed_high = self.enemy_high = self.hud_used = 0
-        self.ground_cur, self.loot_cur, self.shadow_cur, self.prop_cur, self.fg_cur = 81, 99, 123, 163, self.fg_first
+        self.fixed_high = self.puddle_high = self.enemy_high = self.hud_used = 0
+        self.ground_cur, self.loot_cur, self.shadow_cur, self.prop_cur, self.fg_cur = 97, 111, 135, 167, self.fg_first
 
     def _stage_exact(self, base_slot: int, name: str, sx: int, sy: int, hflip: bool = False) -> int:
         bt, tp_off, lw, lh, pslot, strips, tall, has_tp = self.hw.assets[name]  # type: ignore[attr-defined]
@@ -92,20 +90,21 @@ class StatefulLspc2Simulator:
         return strips
 
     def stage_wall(self, bkt: int, name: str, sx: int, sy: int, hflip: bool = False) -> None:
-        base = 1 + bkt * 4
-        st = self._stage_exact(base, name, sx, sy, hflip)
-        if st > 0 and (base + st - 1) > self.fixed_high:
-            self.fixed_high = base + st - 1
+        if 0 <= bkt < 20:
+            base = 1 + bkt * 4
+            st = self._stage_exact(base, name, sx, sy, hflip)
+            if st > 0 and (base + st - 1) > self.fixed_high:
+                self.fixed_high = base + st - 1
 
     def stage_puddle(self, idx: int, name: str, sx: int, sy: int) -> None:
-        slot = 65 + idx
-        if self._stage_exact(slot, name, sx, sy) > 0 and slot > self.fixed_high:
-            self.fixed_high = slot
+        slot = 81 + (idx & 15)
+        if self._stage_exact(slot, name, sx, sy) > 0 and slot > self.puddle_high:
+            self.puddle_high = slot
 
     def stage_band(self, band: str, name: str, sx: int, sy: int, hflip: bool = False) -> None:
         strips = self.hw.assets[name][5]  # type: ignore[attr-defined]
-        limits = {"ground": ("ground_cur", 98), "loot": ("loot_cur", 122), "shadow": ("shadow_cur", 162),
-                  "prop": ("prop_cur", 180), "fg": ("fg_cur", 299)}
+        limits = {"ground": ("ground_cur", 110), "loot": ("loot_cur", 134), "shadow": ("shadow_cur", 166),
+                  "prop": ("prop_cur", 186), "fg": ("fg_cur", 299)}
         attr_name, max_s = limits[band]
         cur = getattr(self, attr_name)
         if cur + strips - 1 > max_s:
@@ -115,8 +114,9 @@ class StatefulLspc2Simulator:
             setattr(self, attr_name, cur + st)
 
     def stage_enemy(self, idx: int, name: str, sx: int, sy: int, hflip: bool = False) -> None:
-        if idx < 36:
-            base = 181 + idx * 2
+        strips = self.hw.assets[name][5]  # type: ignore[attr-defined]
+        if idx < 20 and strips <= 3:
+            base = 187 + idx * 3
             st = self._stage_exact(base, name, sx, sy, hflip)
             if st > 0 and (base + st - 1) > self.enemy_high:
                 self.enemy_high = base + st - 1
@@ -157,6 +157,8 @@ class StatefulLspc2Simulator:
                 continue
             tile, attr, scb4, tall = self.sh_tile[s], self.sh_attr[s], self.sh_scb4[s], self.sh_tall[s]
             if self.pr_tile[s] != tile or self.pr_attr[s] != attr or self.pr_tall[s] != tall:
+                if s <= 80:
+                    self.bg_scb1_rewrites += 1
                 self.pr_tile[s], self.pr_attr[s], self.pr_tall[s] = tile, attr, tall
                 if (attr & 0x8000) == 0:
                     for t in range(tall):
@@ -176,14 +178,17 @@ class StatefulLspc2Simulator:
                 self.pr_scb3[s] = self.scb3[s] = 0
 
     def present_vblank(self) -> None:
+        self.bg_scb1_rewrites = 0
         if self.fixed_high or self.prev_fixed_high:
             self._commit_part(1, self.fixed_high, self.prev_fixed_high)
-        self._commit_part(81, self.ground_cur - 1, self.prev_ground_cur - 1)
-        self._commit_part(99, self.loot_cur - 1, self.prev_loot_cur - 1)
-        self._commit_part(123, self.shadow_cur - 1, self.prev_shadow_cur - 1)
-        self._commit_part(163, self.prop_cur - 1, self.prev_prop_cur - 1)
+        if self.puddle_high or self.prev_puddle_high:
+            self._commit_part(81, self.puddle_high, self.prev_puddle_high)
+        self._commit_part(97, self.ground_cur - 1, self.prev_ground_cur - 1)
+        self._commit_part(111, self.loot_cur - 1, self.prev_loot_cur - 1)
+        self._commit_part(135, self.shadow_cur - 1, self.prev_shadow_cur - 1)
+        self._commit_part(167, self.prop_cur - 1, self.prev_prop_cur - 1)
         if self.enemy_high or self.prev_enemy_high:
-            self._commit_part(181, self.enemy_high, self.prev_enemy_high)
+            self._commit_part(187, self.enemy_high, self.prev_enemy_high)
         p_fg = (self.prev_fg_cur - 1) if self.fg_first == self.prev_fg_first else (self.fg_first - 1)
         self._commit_part(self.fg_first, self.fg_cur - 1, p_fg)
         if self.fg_first != self.prev_fg_first:
@@ -191,8 +196,9 @@ class StatefulLspc2Simulator:
                 if self.sh_scb3[s] == 0 and self.pr_scb3[s] != 0:
                     self.pr_scb3[s] = self.scb3[s] = 0
         self._commit_part(300, 300 + self.hud_used - 1, 300 + self.prev_hud_used - 1)
-        self.pal_backdrop_0fff = (0x7453 if self.north_soil else 0x5553) if self.bg_enabled else 0x0000
-        self.prev_fixed_high, self.prev_enemy_high = self.fixed_high, self.enemy_high
+        self.pal_backdrop_0fff = self.biome_backdrop if self.bg_enabled else 0x0000
+        self.prev_fixed_high, self.prev_puddle_high = self.fixed_high, self.puddle_high
+        self.prev_enemy_high = self.enemy_high
         self.prev_ground_cur, self.prev_loot_cur = self.ground_cur, self.loot_cur
         self.prev_shadow_cur, self.prev_prop_cur = self.shadow_cur, self.prop_cur
         self.prev_fg_first, self.prev_fg_cur, self.prev_hud_used = self.fg_first, self.fg_cur, self.hud_used
@@ -340,6 +346,7 @@ def _stage_gameplay_combat(sim: StatefulLspc2Simulator, post_roulette: bool) -> 
 
 def run_multistate_transition_audit(hw: object, fix_pals: List[List[int]], out_dir: Path) -> Dict[str, int]:
     sim = StatefulLspc2Simulator(hw, fix_pals)
+    sim.set_biome_backdrop(0x4442)
     howto_tiles = sim.asset_tile_set(("ui_hostage_howto_", "hth_"))
     roul_tiles = sim.asset_tile_set(("ui_hq_", "roul_frame_", "upg_icon_", "upg_sm_"))
     cage_broken_tiles = sim.asset_tile_set(("cage_broken", "pwall_", "gore_pool_"))
@@ -359,7 +366,7 @@ def run_multistate_transition_audit(hw: object, fix_pals: List[List[int]], out_d
     sim.set_bg_enabled(1); sim.purge_all_sprites_and_cache()
     _stage_gameplay_combat(sim, post_roulette=False)
     assert not (sim.active_vram_tiles() & howto_tiles), "Ghost HOWTO_HOSTAGES tiles leaked into STATE_PLAYING!"
-    assert sim.pal_backdrop_0fff == 0x5553, f"Expected #58523A (0x5553) soil, got 0x{sim.pal_backdrop_0fff:04X}"
+    assert sim.pal_backdrop_0fff == 0x4442, f"Expected #4B4326 (0x4442) soil, got 0x{sim.pal_backdrop_0fff:04X}"
 
     # 3 & 4. Two full cycles of PLAYING -> STATE_ROULETTE -> STATE_PLAYING
     for cycle in range(2):
@@ -380,7 +387,7 @@ def run_multistate_transition_audit(hw: object, fix_pals: List[List[int]], out_d
         live = sim.active_vram_tiles()
         assert not (live & howto_tiles), f"Ghost HOWTO tiles after ROULETTE #{cycle+1}!"
         assert not (live & roul_tiles), f"Ghost ROULETTE medallions/frame leaked into PLAYING after ROULETTE #{cycle+1}!"
-        assert sim.pal_backdrop_0fff == 0x5553, f"Expected 0x5553 soil, got 0x{sim.pal_backdrop_0fff:04X}"
+        assert sim.pal_backdrop_0fff == 0x4442, f"Expected 0x4442 soil, got 0x{sim.pal_backdrop_0fff:04X}"
         for row_chk in (8, 19, 20, 22, 25):
             assert all((int(sim.vram_fix[row_chk, tx]) & 0xFF) == 0xFF for tx in range(40)), f"Ghost FIX text on row {row_chk}"
 

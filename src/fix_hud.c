@@ -4,6 +4,8 @@
  */
 
 #include "fix_hud.h"
+#include "biomes.h"
+#include "math_rng.h"
 #include "deck.h"
 #include "roulette.h"
 #include "save_carryover.h"
@@ -20,10 +22,7 @@
 #define FIX_ENTRY(pal, tile) ((u16)((((u16)(pal) & 0x0Fu) << 12) | ((u16)(tile) & 0x0FFFu)))
 #define FIX_DIRTY_MAX        128u
 
-static u16 g_fix_shadow[FIX_ROWS][FIX_COLS];
-static u16 g_dirty_addr[FIX_DIRTY_MAX];
-static u16 g_dirty_val[FIX_DIRTY_MAX];
-static u16 g_dirty_count;
+static u16 g_fix_shadow[FIX_ROWS][FIX_COLS], g_dirty_addr[FIX_DIRTY_MAX], g_dirty_val[FIX_DIRTY_MAX], g_dirty_count;
 static u8  g_full_sync_pending, g_full_clear_pending, g_hud_blink, g_boss_row_drawn, g_show_perf;
 
 /* Cache différentiel des valeurs HUD : ZÉRO écriture FIX si la valeur est inchangée ! */
@@ -43,8 +42,7 @@ static const u16 g_rcp100_hp[32] = {
 };
 
 static u8 decode_utf8_glyph(const char **io_str) {
-    const u8 *s = (const u8 *)(*io_str);
-    u8 c0 = s[0];
+    const u8 *s = (const u8 *)(*io_str); u8 c0 = s[0];
     if (c0 == 0xC3u && s[1] != 0u) {
         u8 c1 = s[1]; *io_str += 2;
         if (c1 == 0x80u || c1 == 0xA0u) return HUD_GLYPH_A_GRAVE;
@@ -57,8 +55,7 @@ static u8 decode_utf8_glyph(const char **io_str) {
         if (c1 == 0x94u || c1 == 0xB4u) return HUD_GLYPH_O_CIRC;
         return (c1 == 0x9Bu || c1 == 0xBBu) ? HUD_GLYPH_U_CIRC : (u8)'E';
     }
-    (*io_str)++;
-    return (c0 == (u8)' ') ? HUD_GLYPH_EMPTY : c0;
+    (*io_str)++; return (c0 == (u8)' ') ? HUD_GLYPH_EMPTY : c0;
 }
 
 void fix_hud_clear(void) {
@@ -66,13 +63,11 @@ void fix_hud_clear(void) {
     for (r = 0u; r < FIX_ROWS; r++) for (c = 0u; c < FIX_COLS; c++) g_fix_shadow[r][c] = blank;
     g_dirty_count = 0u; g_full_sync_pending = 1u;
 }
-
 void fix_hud_force_full_clear(void) {
     u8 r, c;
     for (r = 0u; r < FIX_ROWS; r++) for (c = 0u; c < FIX_COLS; c++) g_fix_shadow[r][c] = 0xFFFFu;
     g_dirty_count = 0u; g_full_sync_pending = 0u; g_full_clear_pending = 1u;
 }
-
 void fix_hud_purge_vblank(void) {
     u16 i, blank = FIX_ENTRY(0u, HUD_GLYPH_EMPTY); u8 r, c;
     *REG_VRAMADDR = ADDR_FIXMAP; *REG_VRAMMOD = 1u;
@@ -80,7 +75,6 @@ void fix_hud_purge_vblank(void) {
     for (r = 0u; r < FIX_ROWS; r++) for (c = 0u; c < FIX_COLS; c++) g_fix_shadow[r][c] = 0xFFFFu;
     g_dirty_count = 0u; g_full_clear_pending = 0u; g_full_sync_pending = 0u;
 }
-
 void fix_hud_init(void) { g_hud_blink = 0u; g_boss_row_drawn = 0u; g_show_perf = 0u; fix_hud_force_full_clear(); }
 void fix_hud_toggle_perf(void) { g_show_perf ^= 1u; }
 
@@ -91,19 +85,15 @@ void fix_hud_put_tile(u8 tx, u8 ty, u8 pal, u8 tile) {
     if (g_fix_shadow[ty][tx] != val) {
         g_fix_shadow[ty][tx] = val;
         if (g_full_sync_pending == 0u) {
-            if (g_dirty_count < FIX_DIRTY_MAX) {
-                g_dirty_addr[g_dirty_count] = FIX_VRAM_ADDR(tx, ty);
-                g_dirty_val[g_dirty_count++] = val;
-            } else g_full_sync_pending = 1u;
+            if (g_dirty_count < FIX_DIRTY_MAX) { g_dirty_addr[g_dirty_count] = FIX_VRAM_ADDR(tx, ty); g_dirty_val[g_dirty_count++] = val; }
+            else g_full_sync_pending = 1u;
         }
     }
 }
-
 void fix_hud_puts(u8 tx, u8 ty, u8 pal, const char *str) {
     if (ty >= FIX_ROWS || str == (const char *)0) return;
     while (*str != '\0' && tx < FIX_COLS) fix_hud_put_tile(tx++, ty, pal, decode_utf8_glyph(&str));
 }
-
 static void hud_puts_on_black(u8 tx, u8 ty, u8 pal, const char *str) {
     if (ty >= FIX_ROWS || str == (const char *)0) return;
     while (*str != '\0' && tx < FIX_COLS) {
@@ -111,14 +101,12 @@ static void hud_puts_on_black(u8 tx, u8 ty, u8 pal, const char *str) {
         fix_hud_put_tile(tx++, ty, (gl == HUD_GLYPH_EMPTY) ? HUD_PAL_WHITE : pal, (gl == HUD_GLYPH_EMPTY) ? HUD_GLYPH_BLACK_BG : gl);
     }
 }
-
 void fix_hud_puts_centered(u8 ty, u8 pal, const char *str) {
     u8 len = 0u; const char *p = str;
     if (str == (const char *)0 || ty >= FIX_ROWS) return;
     while (*p != '\0' && len < FIX_COLS) { (void)decode_utf8_glyph(&p); len++; }
     fix_hud_puts((u8)((FIX_COLS - len) >> 1), ty, pal, str);
 }
-
 void fix_hud_put_u16(u8 tx, u8 ty, u8 pal, u16 value, u8 digits) {
     u8 i, start_idx = (digits == 0u || digits > 5u) ? 0u : (u8)(5u - digits);
     for (i = start_idx; i < 5u; i++) {
@@ -127,34 +115,25 @@ void fix_hud_put_u16(u8 tx, u8 ty, u8 pal, u16 value, u8 digits) {
         fix_hud_put_tile(tx++, ty, pal, d);
     }
 }
-
 void fix_hud_put_u32_7(u8 tx, u8 ty, u8 pal, u32 value) {
-    u8 i;
-    if (value > 9999999u) value = 9999999u;
+    u8 i; if (value > 9999999u) value = 9999999u;
     for (i = 0u; i < 7u; i++) {
         u32 step = g_pow10_u32[i]; u8 d = (u8)'0';
         while (value >= step) { value -= step; d++; }
         fix_hud_put_tile(tx++, ty, pal, d);
     }
 }
-
 void fix_hud_fill_rect(u8 tx, u8 ty, u8 w, u8 h, u8 pal, u8 tile) {
     u8 x, y;
     for (y = ty; y < (u8)(ty + h) && y < FIX_ROWS; y++)
         for (x = tx; x < (u8)(tx + w) && x < FIX_COLS; x++) fix_hud_put_tile(x, y, pal, tile);
 }
-
 void fix_hud_draw_box(u8 tx, u8 ty, u8 w, u8 h, u8 pal) {
-    u8 x, y;
-    if (w < 2u || h < 2u) return;
+    u8 x, y; if (w < 2u || h < 2u) return;
     fix_hud_put_tile(tx, ty, pal, HUD_GLYPH_BOX_TL); fix_hud_put_tile((u8)(tx + w - 1u), ty, pal, HUD_GLYPH_BOX_TR);
     fix_hud_put_tile(tx, (u8)(ty + h - 1u), pal, HUD_GLYPH_BOX_BL); fix_hud_put_tile((u8)(tx + w - 1u), (u8)(ty + h - 1u), pal, HUD_GLYPH_BOX_BR);
-    for (x = (u8)(tx + 1u); x < (u8)(tx + w - 1u); x++) {
-        fix_hud_put_tile(x, ty, pal, HUD_GLYPH_BOX_H); fix_hud_put_tile(x, (u8)(ty + h - 1u), pal, HUD_GLYPH_BOX_H);
-    }
-    for (y = (u8)(ty + 1u); y < (u8)(ty + h - 1u); y++) {
-        fix_hud_put_tile(tx, y, pal, HUD_GLYPH_BOX_V); fix_hud_put_tile((u8)(tx + w - 1u), y, pal, HUD_GLYPH_BOX_V);
-    }
+    for (x = (u8)(tx + 1u); x < (u8)(tx + w - 1u); x++) { fix_hud_put_tile(x, ty, pal, HUD_GLYPH_BOX_H); fix_hud_put_tile(x, (u8)(ty + h - 1u), pal, HUD_GLYPH_BOX_H); }
+    for (y = (u8)(ty + 1u); y < (u8)(ty + h - 1u); y++) { fix_hud_put_tile(tx, y, pal, HUD_GLYPH_BOX_V); fix_hud_put_tile((u8)(tx + w - 1u), y, pal, HUD_GLYPH_BOX_V); }
 }
 
 void fix_hud_draw_bar(u8 tx, u8 ty, u8 width_tiles, u8 pal, u8 pct_0_100) {
@@ -169,7 +148,7 @@ void fix_hud_draw_bar(u8 tx, u8 ty, u8 width_tiles, u8 pal, u8 pct_0_100) {
 }
 
 void fix_hud_init_gameplay(void) {
-    u8 i;
+    u8 i, zone = biomes_get_current_zone();
     g_boss_row_drawn = 0u;
     g_c_hero = 0xFFu; g_c_diff_sig = 0xFFu; g_c_hp = 0xFFu; g_c_max_hp = 0xFFu;
     g_c_resc = 0xFFu; g_c_req = 0xFFu; g_c_min = 0xFFu; g_c_sec = 0xFFu; g_c_tpal = 0xFFu;
@@ -182,20 +161,28 @@ void fix_hud_init_gameplay(void) {
     fix_hud_clear();
     fix_hud_fill_rect(5u, 0u, (u8)(FIX_COLS - 5u), 3u, HUD_PAL_WHITE, HUD_GLYPH_BLACK_BG);
     fix_hud_fill_rect(0u, 26u, FIX_COLS, 2u, HUD_PAL_WHITE, HUD_GLYPH_BLACK_BG);
-    hud_puts_on_black(5u, 1u, HUD_PAL_STEEL, "PV");       hud_puts_on_black(5u, 2u, HUD_PAL_CYAN, "OTAGES ");
-    fix_hud_put_tile(13u, 2u, HUD_PAL_WHITE, (u8)'/');    hud_puts_on_black(16u, 1u, HUD_PAL_GOLD, "MED");
-    hud_puts_on_black(17u, 2u, HUD_PAL_STEEL, "DECK:");   fix_hud_put_tile(23u, 2u, HUD_PAL_WHITE, (u8)'/');
-    fix_hud_put_tile(24u, 2u, HUD_PAL_STEEL, (u8)'8');    hud_puts_on_black(29u, 1u, HUD_PAL_GOLD, "PLQ:");
+    hud_puts_on_black(5u, 1u, HUD_PAL_STEEL, "PV");
+    if (zone == BIOME_ZONE1_CANYON) {
+        hud_puts_on_black(5u, 2u, HUD_PAL_GOLD, "Z1:CANYON ");
+    } else if (zone == BIOME_ZONE2_VILLAGE) {
+        hud_puts_on_black(5u, 2u, HUD_PAL_CYAN, "OTAGES ");
+        fix_hud_put_tile(13u, 2u, HUD_PAL_WHITE, (u8)'/');
+    } else {
+        hud_puts_on_black(5u, 2u, HUD_PAL_GREEN, "Z3:TEMPLE ");
+    }
+    hud_puts_on_black(16u, 1u, HUD_PAL_GOLD, "MED");
+    hud_puts_on_black(17u, 2u, HUD_PAL_STEEL, "DECK:"); fix_hud_put_tile(23u, 2u, HUD_PAL_WHITE, (u8)'/');
+    fix_hud_put_tile(24u, 2u, HUD_PAL_STEEL, (u8)'8');  hud_puts_on_black(29u, 1u, HUD_PAL_GOLD, "PLQ:");
     hud_puts_on_black(29u, 2u, HUD_PAL_GREEN, "TETE:");
     hud_puts_on_black(25u, 26u, HUD_PAL_GOLD, "[A/B]ROULADE"); hud_puts_on_black(25u, 27u, HUD_PAL_DIM, "[START] DECK");
 }
 
 static void render_center_alert_cached(const player_t *pl, const squad_state_t *sq, const director_state_t *dir) {
     static const char *const k_banners[13] = {
-        "TIR AUTO EN CHASSE  ", "RELAIS D'ESCOUADE ! ", "ROULADE COMMANDO !  ",
-        "TIR PERFORANT !!    ", "BOMBE C4 AMORCÉE !  ", "ZONE SÉCURISÉE !    ",
+        "FRANCHIR LE CANYON !", "RELAIS D'ESCOUADE ! ", "ROULADE COMMANDO !  ",
+        "TIR PERFORANT !!    ", "BOMBE C4 AMORCÉE !  ", "SANCTUAIRE PREDATOR!",
         "CAPSULE SOIN +30 PV!", "PISTE PRÉDATEUR !!  ", "PIÈGE MORTEL +2500 !",
-        "REJOINS L'HÉLICO !! ", "ELDER PRÉDATEUR !!  ", "ELDER ENRAGÉ: PIÈGE!",
+        "REJOINS L'HÉLICO !! ", "ELDER PRÉDATEUR !!  ", "ELDER ENRAGÉ: SLAM! ",
         "SURCHARGE XENO 8S !!"
     };
     u16 sig = 0u; u8 blink4 = (u8)((g_hud_blink >> 2) & 1u);
@@ -205,7 +192,7 @@ static void render_center_alert_cached(const player_t *pl, const squad_state_t *
         if (sig != g_c_alert_sig) { g_c_alert_sig = sig; fix_hud_puts(17u, 3u, (blink4 != 0u) ? HUD_PAL_CYAN : HUD_PAL_GREEN, "SURCHARGE XENO X2 !!"); }
     } else if (hostages_get_open_banner_timer() > 0u) {
         sig = (u16)(0x0100u | blink4);
-        if (sig != g_c_alert_sig) { g_c_alert_sig = sig; fix_hud_puts(17u, 3u, (blink4 != 0u) ? HUD_PAL_GREEN : HUD_PAL_GOLD, "PONT OUVERT -> BOSS!"); }
+        if (sig != g_c_alert_sig) { g_c_alert_sig = sig; fix_hud_puts(17u, 3u, (blink4 != 0u) ? HUD_PAL_GREEN : HUD_PAL_GOLD, "ROUTE NORD OUVERTE !"); }
     } else if (dir->phase == DIR_PHASE_CHOPPER) {
         u8 hst = heli_extract_get_state();
         sig = (u16)(0x0200u | ((u16)hst << 1) | blink4);
@@ -214,8 +201,9 @@ static void render_center_alert_cached(const player_t *pl, const squad_state_t *
             fix_hud_puts(17u, 3u, (blink4 != 0u) ? HUD_PAL_GREEN : HUD_PAL_GOLD,
                          (hst == HELI_CLIMB_AWAY) ? "EXTRACTION EN COURS!" : ((hst == HELI_HOVER_LADDER) ? "SAISIS L'ÉCHELLE !! " : "HÉLICO EN APPROCHE !"));
         }
-    } else if (hostages_is_bridge_locked() != 0u && pl->px >= (s16)(proc_map_get_info()->bridge_x - 140) &&
-               pl->py >= (s16)(proc_map_get_info()->bridge_y - 90) && pl->py <= (s16)(proc_map_get_info()->bridge_y + 90)) {
+    } else if (hostages_is_bridge_locked() != 0u &&
+               iabs16((s16)(pl->px - proc_map_get_info()->bridge_x)) <= 140 &&
+               iabs16((s16)(pl->py - proc_map_get_info()->bridge_y)) <= 104) {
         u8 r = hostages_get_rescued();
         sig = (u16)(0x0300u | r);
         if (sig != g_c_alert_sig) {
@@ -258,7 +246,7 @@ void fix_hud_update_gameplay(const player_t *pl, const video_stats_t *st, u8 fps
         fix_hud_draw_bar(7u, 1u, 5u, (cur_hp <= 3u) ? HUD_PAL_RED : HUD_PAL_GREEN, hp_pct);
         fix_hud_put_u16(12u, 1u, (cur_hp <= 3u) ? HUD_PAL_RED : HUD_PAL_WHITE, (u16)((u16)cur_hp * 10u), 3u);
     }
-    if (resc != g_c_resc || req != g_c_req) {
+    if (req > 0u && (resc != g_c_resc || req != g_c_req)) {
         g_c_resc = resc; g_c_req = req;
         fix_hud_put_tile(12u, 2u, HUD_PAL_CYAN, (u8)((u8)'0' + resc));
         fix_hud_put_tile(14u, 2u, HUD_PAL_GOLD, (u8)((u8)'0' + req));
@@ -293,9 +281,8 @@ void fix_hud_update_gameplay(const player_t *pl, const video_stats_t *st, u8 fps
         u8 ph_sig = (u8)((max_h << 4) | (ph & 15u));
         if (ph_sig != g_c_phead) {
             g_c_phead = ph_sig;
-            if (max_h == 0u) {
-                hud_puts_on_black(34u, 2u, HUD_PAL_DIM, "0/0");
-            } else {
+            if (max_h == 0u) hud_puts_on_black(34u, 2u, HUD_PAL_DIM, "---");
+            else {
                 fix_hud_put_tile(34u, 2u, (ph >= max_h) ? HUD_PAL_GREEN : HUD_PAL_CYAN, (u8)((u8)'0' + ph));
                 fix_hud_put_tile(35u, 2u, HUD_PAL_WHITE, (u8)'/');
                 fix_hud_put_tile(36u, 2u, HUD_PAL_GOLD, (u8)((u8)'0' + max_h));
@@ -346,21 +333,21 @@ void fix_hud_render_tactical_sprites(const player_t *pl) {
     const deck_state_t *dk = deck_get();
     const dungeon_info_t *di = proc_map_get_info();
     const director_state_t *dir = director_get();
-    u8 i;
+    u8 i, zone = biomes_get_current_zone();
 
-    /* Rack d'Armes HUD : UNIQUEMENT 4 mini-icônes 16x16 (1x1 tuile, palettes vives 102..104) à X=12,30,48,66 Y=42 */
     for (i = 0u; i < 4u; i++) {
         u8 wid = dk->wpn_id[i];
-        if (wid < DECK_WEAPON_KINDS && dk->wpn_lv[i] > 0u) {
+        if (wid < DECK_WEAPON_KINDS && dk->wpn_lv[i] > 0u)
             (void)video_draw_hud_asset(deck_get_mini_asset(wid), k_hud_wpn_x[i], 42, 0u, 0u);
-        }
     }
     hostages_render_radar(252, 158);
 
     if ((g_hud_blink & 3u) == 0u) {
-        if (dir->phase == DIR_PHASE_CHOPPER && heli_extract_get_lz(&g_obj_wx, &g_obj_wy) != 0u) g_obj_kind = 2u;
-        else if (hostages_find_nearest(pl->px, pl->py, &g_obj_wx, &g_obj_wy) != 0u)             g_obj_kind = 1u;
-        else if (pl->px < (s16)(di->bridge_x - 32)) { g_obj_wx = di->bridge_x; g_obj_wy = di->bridge_y; g_obj_kind = 2u; }
+        if (zone == BIOME_ZONE1_CANYON) { g_obj_wx = di->bridge_x; g_obj_wy = di->bridge_y; g_obj_kind = 2u; }
+        else if (zone == BIOME_ZONE2_VILLAGE) {
+            if (hostages_find_nearest(pl->px, pl->py, &g_obj_wx, &g_obj_wy) != 0u) g_obj_kind = 1u;
+            else { g_obj_wx = di->bridge_x; g_obj_wy = di->bridge_y; g_obj_kind = 2u; }
+        } else if (dir->phase == DIR_PHASE_CHOPPER && heli_extract_get_lz(&g_obj_wx, &g_obj_wy) != 0u) g_obj_kind = 2u;
         else { g_obj_wx = di->boss_x; g_obj_wy = di->boss_y; g_obj_kind = 2u; }
     }
     if (g_obj_kind != 0u) draw_objective_indicator_16(pl->cam_x, pl->cam_y, g_obj_wx, g_obj_wy, (u8)(g_obj_kind == 2u));

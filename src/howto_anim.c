@@ -5,6 +5,7 @@
 
 #include "howto_anim.h"
 #include "player.h"
+#include "anim.h"
 #include "squad.h"
 #include "video.h"
 #include "sound.h"
@@ -86,9 +87,11 @@ void howto_anim_reset(u8 is_attract) {
 }
 
 static void draw_commando_at(u8 hero, s16 cx, s16 y_feet, u16 asset, u8 pal_ov, u8 hflip) {
-    (void)video_draw_asset(CROM_ID_FX_SHADOW_OVAL, (s16)(cx - 8), (s16)(y_feet - 8), 0u);
+    s16 sx, sy;
     (void)hero;
-    (void)video_draw_asset_ex(asset, (s16)(cx - 16), (s16)(y_feet - 30), pal_ov, hflip);
+    (void)video_draw_asset(CROM_ID_FX_SHADOW_OVAL, (s16)(cx - 8), (s16)(y_feet - 8), 0u);
+    anim_calc_foot_xy(asset, cx, y_feet, &sx, &sy);
+    (void)video_draw_asset_ex(asset, sx, sy, pal_ov, hflip);
 }
 
 static void step_and_draw_left_box(u8 hero) {

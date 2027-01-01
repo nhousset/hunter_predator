@@ -36,7 +36,7 @@ typedef struct {
     u8  wander_dir;
     u8  wander_timer;
     u8  octants;                /* bits 0..2: move_octant, bits 4..6: target_octant */
-    u8  pad0;
+    u8  sub_class;              /* Humain: EN_CLASS_0..4 ; Predator: 0=Bio-Mask, 1=Berserker */
     u8  stun_timer;
     u8  prof_frame;
     u8  anim_phase;

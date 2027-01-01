@@ -10,6 +10,7 @@ import numpy as np
 from PIL import Image
 
 from asset_utils import neogeo16_to_rgb24
+from render_biomes_vram import render_biome_campaign_vram_previews
 from render_deck_previews import render_deck_and_carryover_previews
 from sim_vram_transitions import run_multistate_transition_audit
 
@@ -310,15 +311,17 @@ def render_all_previews(hw: NeoCdHardwareBanks, out_dir: Path) -> Dict[str, Dict
     c.draw_asset("logo_predator", 32, 24); c.draw_asset("logo_hunter", 80, 88); c.draw_asset("logo_start_on", 88, 178)
     stats["preview_3_title_predator_hunter.png"] = c.save(out_dir / "preview_3_title_predator_hunter.png", "TitlePredatorHunter")
 
-    # 3. Commando Selection: Mobile Yellow Cursor on Col 4 EXTRÊME - DUTCH, 4x 48x48 Photos + 4x 32x32 Sprites
+    # 3. Commando Selection: Mobile Yellow Cursor on Col 4 EXTRÊME - DUTCH, 4x 48x48 Photos + 4x 32x48 HD Sprites
     c = Lspc2Canvas(hw, backdrop_ng=0x0000)
     c.draw_slices("ui_select", 5, 0, 0)
-    cols = ((0, 48, "d8_blain_s_0", False), (1, 124, "d8_billy_s_1", False),
-            (2, 200, "d8_dillon_s_1", False), (3, 277, "d8_dutch_e_3", False))
+    cols = ((0, 48, "st_blain_idle_0", False), (1, 124, "st_billy_idle_1", False),
+            (2, 200, "st_dillon_idle_0", False), (3, 277, "st_dutch_run_2", False))
     for idx, cx_h, h_spr, hf in cols:
         c.draw_asset(f"sel_photo_lit_{idx}" if idx == 3 else f"sel_photo_dim_{idx}", cx_h - 24, 85)
-        c.draw_asset("fx_shadow_oval", cx_h - 8, 163); c.draw_asset(h_spr, cx_h - 16, 141, hflip=hf)
-    c.draw_asset("spark_0", 282, 147)
+        lw, lh = hw.assets[h_spr][2], hw.assets[h_spr][3]
+        c.draw_asset("fx_shadow_oval", cx_h - 8, 170)
+        c.draw_asset(h_spr, cx_h - (lw >> 1), 178 - (46 if lh >= 48 else 30), hflip=hf)
+    c.draw_asset("spark_0", 282, 152)
     c.draw_asset("sel_rail_h", 253, 42); c.draw_asset("sel_rail_h", 253, 200)
     c.draw_asset("sel_rail_v", 239, 58); c.draw_asset("sel_rail_v", 300, 58, hflip=True)
     c.draw_asset("sel_corner_tl", 239, 42); c.draw_asset("sel_corner_tr", 300, 42)
@@ -329,11 +332,11 @@ def render_all_previews(hw: NeoCdHardwareBanks, out_dir: Path) -> Dict[str, Dict
     # 4. Tutorial 1 ("COMMENT JOUER") & Tutorial 2 ("OBJECTIF : SAUVER LES OTAGES")
     c = Lspc2Canvas(hw, backdrop_ng=0x8000)
     c.draw_slices("ui_controls", 5, 0, 0)
-    c.draw_asset("fx_shadow_oval", 52, 120); c.draw_asset("d8_dutch_ne_2", 44, 98)
+    c.draw_asset("fx_shadow_oval", 52, 120); c.draw_asset("st_dutch_run_1", 44, 82)
     c.draw_asset("fx_tracer_1", 66, 102); c.draw_asset("fx_tracer_2", 76, 94); c.draw_asset("spark_0", 84, 86); c.draw_asset("htp_joy_2", 36, 136)
-    c.draw_asset("fx_shadow_oval", 156, 120); c.draw_asset("d8_dutch_roll_2", 148, 98); c.draw_asset("fx_fireball", 152, 102)
+    c.draw_asset("fx_shadow_oval", 156, 120); c.draw_asset("st_dutch_roll_1", 140, 82); c.draw_asset("fx_fireball", 152, 102)
     c.draw_asset("htp_btn_a_2", 128, 142); c.draw_asset("htp_btn_b_0", 164, 142)
-    c.draw_asset("fx_shadow_oval", 236, 120); c.draw_asset("d8_dutch_e_3", 228, 98); c.draw_asset("c4_armed_4", 270, 114); c.draw_asset("htp_badge_1", 239, 142)
+    c.draw_asset("fx_shadow_oval", 236, 120); c.draw_asset("st_dutch_run_3", 228, 82); c.draw_asset("c4_armed_4", 270, 114); c.draw_asset("htp_badge_1", 239, 142)
     c.draw_asset("htp_btn_start_1", 132, 197)
     stats["preview_howto_animated.png"] = c.save(out_dir / "preview_howto_animated.png", "HowToAnimated")
 
@@ -341,31 +344,31 @@ def render_all_previews(hw: NeoCdHardwareBanks, out_dir: Path) -> Dict[str, Dict
     c.draw_slices("ui_hostage_howto", 5, 0, 0)
     c.draw_asset("sos_beacon_0", 44, 82); c.draw_asset("hth_beacon_wave", 62, 81); c.draw_asset("hth_cage_closed", 36, 95)
     c.draw_asset("radar_frame", 28, 139); c.draw_asset("radar_ping_0", 41, 160); c.draw_asset("radar_ping_1", 69, 155); c.draw_asset("radar_hostage_on", 74, 150)
-    c.draw_asset("fx_shadow_oval", 125, 138); c.draw_asset("d8_dutch_e_3", 117, 116); c.draw_asset("spark_0", 141, 122)
-    c.draw_asset("fx_tracer_1", 148, 124); c.draw_asset("hth_cage_sparks", 152, 102); c.draw_asset("hth_lock_open", 180, 96)
+    c.draw_asset("fx_shadow_oval", 125, 138); c.draw_asset("st_dutch_fire_1", 117, 100); c.draw_asset("spark_0", 143, 120)
+    c.draw_asset("fx_tracer_1", 148, 122); c.draw_asset("hth_cage_sparks", 152, 102); c.draw_asset("hth_lock_open", 180, 96)
     c.draw_asset("hth_medkit", 228, 85); c.draw_asset("hth_dogtag", 274, 84)
     c.draw_asset("fx_shadow_oval", 252, 132); c.draw_asset("hth_pow_salute", 244, 108)
     c.draw_asset("hth_gold_key", 226, 147); c.draw_asset("hth_gold_star", 253, 154); c.draw_asset("hth_bridge_open", 266, 147)
     stats["preview_howto_hostages_animated.png"] = c.save(out_dir / "preview_howto_hostages_animated.png", "HowToHostagesAnimated")
 
-    # 5. Clean 60 FPS Combat Arena + Post-Roulette Multi-State VRAM Audit + Tactical Pause Map
+    # 5. Clean 60 FPS Combat Arena + Post-Roulette Multi-State VRAM Audit + Tactical Pause Map + 4 Mandatory Biome VRAM Dumps
     stats.update(render_crimson_gore_arena(hw, out_dir))
     stats["preview_post_roulette_clean.png"] = run_multistate_transition_audit(hw, FIX_PALETTES_NG, out_dir)
 
     c = Lspc2Canvas(hw, backdrop_ng=0x8000)
     c.draw_slices("ui_pause_map", 5, 0, 0); c.draw_asset("dutch_port", 22, 12)
-    c.puts(10, 2, 3, "CARTE TACTIQUE DU DONJON")
-    c.puts(9, 4, 6, "OTAGES:"); c.put_fix(16, 4, 6, ord("3")); c.put_fix(17, 4, 0, ord("/")); c.put_fix(18, 4, 3, ord("9"))
-    c.puts(20, 4, 2, "PONT:FERMÉ"); c.puts(31, 4, 3, "PLQ:0148")
+    c.puts(9, 2, 3, "CARTE TACTIQUE & DECK 4+4")
+    c.puts(9, 4, 6, "OTG:4/9"); c.puts(17, 4, 1, "TET:00"); c.puts(24, 4, 3, "EXTREME"); c.puts(32, 4, 3, "PLQ0192")
     build_pause_dungeon_map(c)
-    c.puts(3, 19, 4, "BONUS:"); c.puts(9, 19, 3, "06"); c.puts(11, 19, 0, "/12 "); c.puts(15, 19, 3, "FUSIL AUTO")
-    for idx, (uid, lv) in enumerate(((0, 5), (1, 4), (10, 3), (2, 4), (9, 3), (3, 2))):
-        c.draw_asset(f"upg_sm_{uid}", 24 + idx * 40, 160)
-        c.puts(3 + idx * 5, 24, 1 if idx == 0 else 0, f">LV{lv}" if idx == 0 else f" LV{lv}")
-    c.puts(33, 24, 5, " -- ")
-    c.puts_center(26, 4, "[START] REPRENDRE   [B] GRILLE 12 BONUS")
+    c.puts(3, 19, 4, "DECK 6/8:"); c.puts(13, 19, 3, "RAFALE COMMANDO  LV.5")
+    for idx, (cid, lv) in enumerate(((0, 5), (1, 4), (3, 3), (2, 4), (6, 3), (8, 2))):
+        c.draw_asset(f"deck_mini_{cid}", (24, 58, 92, 126, 174, 208)[idx], 164)
+        c.puts((3, 7, 11, 15, 21, 26)[idx], 23, 1 if lv >= 5 else 3, f"L{lv}")
+    c.draw_asset("deck_notch_cur", 16, 156)
+    c.puts_center(26, 4, "[START] REPRENDRE   [B] CARTES DECK 4+4")
     stats["preview_pause_map_upgrades.png"] = c.save(out_dir / "preview_pause_map_upgrades.png", "PauseMapUpgrades")
     stats.update(render_deck_and_carryover_previews(Lspc2Canvas, hw, out_dir))
+    stats.update(render_biome_campaign_vram_previews(hw, FIX_PALETTES_NG, out_dir))
 
     (out_dir / "preview_stats.json").write_text(json.dumps(stats, indent=2), encoding="utf-8")
     return stats
