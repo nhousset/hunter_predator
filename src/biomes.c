@@ -169,10 +169,11 @@ void biomes_render_decor_props(s16 cam_x, s16 cam_y) {
         const crom_asset_t *a = &g_crom_assets[aid];
         s16 sx = (s16)(d->wx - cam_x - ((s16)a->logical_w >> 1));
         s16 sy = (s16)(d->wy - cam_y - (s16)a->logical_h);
-        if (sx + (s16)a->logical_w <= 0 || sx >= SCREEN_W ||
-            sy + (s16)a->logical_h <= 0 || sy >= SCREEN_H) {
-            continue;
-        }
+        if (video_is_hud_viewport() != 0u) {
+            if (sx + (s16)a->logical_w <= VP_PLAY_X0 || sx >= VP_PLAY_X1 ||
+                sy + (s16)a->logical_h <= VP_PLAY_Y0 || sy >= VP_PLAY_Y1) continue;
+        } else if (sx + (s16)a->logical_w <= 0 || sx >= SCREEN_W ||
+                   sy + (s16)a->logical_h <= 0 || sy >= SCREEN_H) continue;
         (void)video_draw_decor(aid, sx, sy, d->hflip);
     }
 }

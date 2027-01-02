@@ -29,8 +29,12 @@ static u16 __attribute__((aligned(4))) g_col_scb1[BG_SCROLL_COLS][32];
 static u16 g_col_scb3[BG_SCROLL_COLS], g_col_scb4[BG_SCROLL_COLS];
 static u16 g_col_prev_scb3[BG_SCROLL_COLS], g_col_prev_scb4[BG_SCROLL_COLS];
 static s16 g_col_cached_tx[BG_SCROLL_COLS], g_col_cached_ty0[BG_SCROLL_COLS];
-static u8  g_col_dirty[BG_SCROLL_COLS], g_col_scb2_ready[BG_SCROLL_COLS];
-static u8  g_staged_active;
+static u8  g_col_dirty[BG_SCROLL_COLS], g_col_scb2_ready[BG_SCROLL_COLS], g_col_cached_tall[BG_SCROLL_COLS];
+static u8  g_staged_active, g_hud_crop;
+
+void bg_scroll_set_hud_crop(u8 crop_active) {
+    g_hud_crop = crop_active;
+}
 
 void bg_scroll_invalidate(void) {
     u8 c;
@@ -43,6 +47,7 @@ void bg_scroll_invalidate(void) {
         g_col_cached_ty0[c] = -1;
         g_col_dirty[c]      = 0u;
         g_col_scb2_ready[c] = 0u;
+        g_col_cached_tall[c]= 0u;
     }
     g_staged_active = 0u;
 }
@@ -91,27 +96,39 @@ void bg_scroll_load_biome(u8 biome_0_2) {
 
 u8 bg_scroll_stage(s16 cam_x, s16 cam_y) {
     u8 seen[BG_SCROLL_COLS];
-    s16 tx0, ty0, sy;
+    s16 tx0, ty0, sy, sx_max, cam_y_hi;
     u16 scb3_val, stride = (u16)g_map_w;
-    u8 i, c, active_cols = 0u;
+    u8 i, c, active_cols = 0u, tall;
 
-    /* Verrouillage strict de la caméra dans les bornes exactes de la carte continue */
+    cam_y_hi = (g_hud_crop != 0u) ? g_zone_cam_max_y
+             : ((g_zone_height_px > SCREEN_H) ? (s16)(g_zone_height_px - SCREEN_H) : 0);
     if (cam_x < 0) cam_x = 0; else if (cam_x > g_zone_cam_max_x) cam_x = g_zone_cam_max_x;
-    if (cam_y < 0) cam_y = 0; else if (cam_y > g_zone_cam_max_y) cam_y = g_zone_cam_max_y;
+    if (cam_y < 0) cam_y = 0; else if (cam_y > cam_y_hi) cam_y = cam_y_hi;
 
     for (c = 0u; c < BG_SCROLL_COLS; c++) seen[c] = 0u;
 
-    tx0 = (s16)(cam_x >> 4);
-    ty0 = (s16)(cam_y >> 4);
-    sy  = (s16)(-(cam_y & 15));
-    scb3_val = LSPC_SCB3_VAL(sy, 0u, BG_SCROLL_TILES_TALL);
+    if (g_hud_crop != 0u) {
+        s16 wy0 = (s16)(cam_y + VP_PLAY_Y0);
+        tx0    = (s16)((cam_x + VP_PLAY_X0) >> 4);
+        ty0    = (s16)(wy0 >> 4);
+        sy     = (s16)(VP_PLAY_Y0 - (wy0 & 15));
+        tall   = BG_SCROLL_CROP_TALL;
+        sx_max = VP_PLAY_X1;
+    } else {
+        tx0    = (s16)(cam_x >> 4);
+        ty0    = (s16)(cam_y >> 4);
+        sy     = (s16)(-(cam_y & 15));
+        tall   = BG_SCROLL_TILES_TALL;
+        sx_max = SCREEN_W;
+    }
+    scb3_val = LSPC_SCB3_VAL(sy, 0u, tall);
 
     for (i = 0u; i < BG_SCROLL_COLS; i++) {
         s16 tx = (s16)(tx0 + (s16)i);
         s16 sx;
         if (tx >= (s16)g_map_w) break;
         sx = (s16)(((s16)tx << 4) - cam_x);
-        if (sx >= SCREEN_W) break;
+        if (sx >= sx_max) break;
 
         c = k_mod21[(u16)tx & 63u];
         seen[c] = 1u;
@@ -119,12 +136,12 @@ u8 bg_scroll_stage(s16 cam_x, s16 cam_y) {
         g_col_scb3[c] = scb3_val;
         g_col_scb4[c] = LSPC_SCB4_VAL(sx);
 
-        /* Cache différentiel SCB1 : ZÉRO reconstruction tant que tx et ty0 n'ont pas changé ! */
-        if (g_col_cached_tx[c] != tx || g_col_cached_ty0[c] != ty0) {
+        /* Cache différentiel SCB1 : ZÉRO reconstruction tant que tx, ty0 et tall n'ont pas changé ! */
+        if (g_col_cached_tx[c] != tx || g_col_cached_ty0[c] != ty0 || g_col_cached_tall[c] != tall) {
             u16 *dst = g_col_scb1[c];
             u32 row_off = mulu16((u16)ty0, stride) + (u16)tx;
             u8 t;
-            for (t = 0u; t < BG_SCROLL_TILES_TALL; t++) {
+            for (t = 0u; t < tall; t++) {
                 s16 ty = (s16)(ty0 + (s16)t);
                 u16 raw = g_cur_tilemap[row_off];
                 u8  pal = g_cur_palmap[row_off];
@@ -132,9 +149,10 @@ u8 bg_scroll_stage(s16 cam_x, s16 cam_y) {
                 *dst++ = (u16)(((u16)pal << 8) | (raw >> 15));
                 if ((s16)(ty + 1) < (s16)g_map_h) row_off += stride;
             }
-            g_col_cached_tx[c]  = tx;
-            g_col_cached_ty0[c] = ty0;
-            g_col_dirty[c]      = 1u;
+            g_col_cached_tx[c]   = tx;
+            g_col_cached_ty0[c]  = ty0;
+            g_col_cached_tall[c] = tall;
+            g_col_dirty[c]       = 1u;
         }
     }
 
@@ -142,7 +160,7 @@ u8 bg_scroll_stage(s16 cam_x, s16 cam_y) {
         if (seen[c] == 0u) g_col_scb3[c] = 0u;
     }
     g_staged_active = 1u;
-    video_reserve_bg_columns(active_cols);
+    video_reserve_bg_columns_ex(active_cols, sy, tall);
     return active_cols;
 }
 
@@ -175,11 +193,12 @@ u8 bg_scroll_commit_vblank(u8 bg_enabled) {
         }
         if (__builtin_expect(g_col_dirty[c] != 0u, 0)) {
             const u16 *p = g_col_scb1[c];
-            u8 k;
+            u8 k, pairs = g_col_cached_tall[c];
             *va = (u16)(ADDR_SCB1 + (slot << 6));
-            for (k = 0u; k < 8u; k++) {
+            for (k = pairs; k >= 2u; k = (u8)(k - 2u)) {
                 *rw = *p++; *rw = *p++; *rw = *p++; *rw = *p++;
             }
+            if (k != 0u) { *rw = *p++; *rw = *p++; }
             if (g_col_scb2_ready[c] == 0u) {
                 *va = (u16)(ADDR_SCB2 + slot);
                 *rw = 0x0FFFu;

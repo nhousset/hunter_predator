@@ -1,5 +1,5 @@
 /*
- * fix_hud.h — HUD Tactique Complet Hybride FIX + Carte Tactique S-ROM (< 96 sprites/scanline)
+ * fix_hud.h — HUD Moderne Épuré + Cadre Opaque S-ROM 304x152 @ 60 FPS (< 80 sprites/scanline)
  * HUNTER PREDATOR — SNK Neo Geo CD / CDZ (4:3 Horizontal 320x224, 100% Français)
  */
 
@@ -10,7 +10,7 @@
 #include "player.h"
 #include "video.h"
 
-/* FIX Shaded Metallic Palette IDs (slots 0..6) + Slot 15 = Tactical Dungeon Map */
+/* FIX Shaded Metallic Palette IDs (slots 0..6 share indices 8..15 olive-steel bezel) + Slot 15 = Map */
 #define HUD_PAL_WHITE       0u
 #define HUD_PAL_GREEN       1u
 #define HUD_PAL_RED         2u
@@ -68,12 +68,40 @@
 #define HUD_MAP_BOSS        0xA8u
 #define HUD_MAP_LZ          0xA9u
 
+/* Opaque Olive-Steel Cockpit Bezel Tiles (0xB0..0xBF, 0 sprite cost) */
+#define HUD_BEZEL_FILL      0xB0u
+#define HUD_BEZEL_TOP_H     0xB1u
+#define HUD_BEZEL_TOP_TL    0xB2u
+#define HUD_BEZEL_TOP_TR    0xB3u
+#define HUD_BEZEL_TOP_BOT   0xB4u
+#define HUD_BEZEL_SIDE_L    0xB5u
+#define HUD_BEZEL_SIDE_R    0xB6u
+#define HUD_BEZEL_BOT_TOP   0xB7u
+#define HUD_BEZEL_BOT_H     0xB8u
+#define HUD_BEZEL_BOT_BL    0xB9u
+#define HUD_BEZEL_BOT_BR    0xBAu
+#define HUD_BEZEL_JOINT_TL  0xBBu
+#define HUD_BEZEL_JOINT_TR  0xBCu
+#define HUD_BEZEL_JOINT_BL  0xBDu
+#define HUD_BEZEL_PORT_TOP  0xBEu
+#define HUD_BEZEL_PORT_BOT  0xBFu
+
+/* Double-Height 8x16 Big Timer/Counter Tiles (0xC0..0xCB top, 0xD0..0xDB bottom) & Opaque Bars */
+#define HUD_BIG_TOP_BASE    0xC0u
+#define HUD_BIG_BOT_BASE    0xD0u
+#define HUD_OBAR_0          0xE0u
+#define HUD_OBAR_100        0xE4u
+#define HUD_CBAR_TOP_0      0xE5u
+#define HUD_CBAR_BOT_0      0xEAu
+#define HUD_OLIVE_FONT_BANK 0x0100u
+
 #define HUD_GLYPH_EMPTY     0xFFu
 
 void fix_hud_init(void);
 void fix_hud_clear(void);
 void fix_hud_force_full_clear(void);
 
+void fix_hud_put_tile16(u8 tx, u8 ty, u8 pal, u16 tile);
 void fix_hud_put_tile(u8 tx, u8 ty, u8 pal, u8 tile);
 void fix_hud_puts(u8 tx, u8 ty, u8 pal, const char *str);
 void fix_hud_puts_centered(u8 ty, u8 pal, const char *str);

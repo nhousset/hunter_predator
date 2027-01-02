@@ -52,9 +52,9 @@ HOSTAGE_GATE_RADAR_ENTRIES: List[Dict[str, object]] = [
     _e("cage_broken",      "hd_hostages_gate_radar", [290, 325, 273, 285], [32, 32], "prop_wreck"),
     _e("barricade_locked", "hd_hostages_gate_radar", [582, 343, 265, 264], [64, 64], "prop_wood", multi_pal=True),
     _e("barricade_open",   "hd_hostages_gate_radar", [860, 339, 265, 265], [64, 64], "prop_wreck", multi_pal=True),
-    _e("radar_hostage_on", "hd_hostages_gate_radar", [ 42, 699,  82,  81], [16, 16], "hud_arr_cool"),
-    _e("radar_hostage_off","hd_hostages_gate_radar", [137, 701,  77,  78], [16, 16], "prop_wreck"),
-    _e("radar_frame",      "hd_hostages_gate_radar", [864, 653, 253, 173], [64, 48], "radar_hud"),
+    _e("radar_hostage_on", "hd_hud_modern",          [253, 752,  80,  80], [16, 16], "hud_arr_cool"),
+    _e("radar_hostage_off","hd_hud_modern",          [371, 752,  80,  80], [16, 16], "prop_wreck"),
+    _e("radar_frame",      "hd_hud_modern",          [598, 721, 256, 143], [64, 48], "radar_hud"),
 ]
 
 DOGTAG_MEGASHOT_ENTRIES: List[Dict[str, object]] = [

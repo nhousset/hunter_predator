@@ -173,4 +173,39 @@ def build_deck_and_carryover_assets(assets_dir: str, norm_dir: str) -> List[Dict
     chk[2:7, 9:14] = (48, 224, 76, 255)
     chk[4, 10] = chk[5, 11] = chk[4, 12] = chk[3, 13] = (245, 255, 245, 255)
     out.append(_save_entry(Image.fromarray(chk, "RGBA"), norm_dir, "deck_notch_chk", "loot_green"))
+
+    # 3. Modern Opaque-on-Olive-Steel 16x16 Bottom-Bar HUD Widgets (hd_hud_modern.png)
+    hud_np = np.array(Image.open(resolve_raw_asset(assets_dir, "hd_hud_modern")).convert("RGB"), dtype=np.uint8)
+    hud_clean, hud_fg = matte_magenta_clean(hud_np, preserve_dither_holes=True, strict_blood_magenta=True)
+    hud_rgba_np = _new_magenta_arr(hud_np.shape[1], hud_np.shape[0])
+    hud_rgba_np[hud_fg, :3], hud_rgba_np[hud_fg, 3] = hud_clean[hud_fg], 255
+    hud_rgba = Image.fromarray(hud_rgba_np, mode="RGBA")
+
+    def _olive_16_canvas() -> np.ndarray:
+        c = np.zeros((16, 16, 4), dtype=np.uint8)
+        c[:, :] = (68, 84, 52, 255)
+        c[1, :3] = c[5, :3] = c[9, :3] = c[13, :3] = (62, 78, 48, 255)
+        return c
+
+    slot_im = _resize_rgba_clean(hud_rgba.crop((715, 342, 792, 419)), 16, 16, alpha_thresh=96.0)
+    slot_c = _olive_16_canvas()
+    sfg = slot_im[:, :, 3] >= 128
+    slot_c[sfg] = slot_im[sfg]
+    out.append(_save_entry(Image.fromarray(slot_c, "RGBA"), norm_dir, "hud_wpn_slot", "radar_hud", opaque=True))
+
+    for wname, grp, box in (
+        ("hud_dogtag_icon",  "prop_metal", (41, 479, 124, 579)),
+        ("hud_hostage_head", "hth_pow",    (137, 752, 217, 832)),
+    ):
+        ic = _add_1px_outline(_new_magenta_arr(16, 16))
+        sub = _resize_rgba_clean(hud_rgba.crop(box), 14, 14, alpha_thresh=108.0, boost_contrast=1.10)
+        tmp = _new_magenta_arr(16, 16)
+        tmp[1:15, 1:15] = sub
+        ic = _add_1px_outline(tmp)
+        canv = _olive_16_canvas()
+        ifg = ic[:, :, 3] >= 128
+        canv[ifg] = ic[ifg]
+        out.append(_save_entry(Image.fromarray(canv, "RGBA"), norm_dir, wname, grp, opaque=True))
+
     return out
+

@@ -31,7 +31,7 @@ void tilemap_bg_init_dims(u8 coll_cols, u8 coll_rows, u16 backdrop_ng) {
     g_zone_width_px  = (s16)((u16)coll_cols << 4);
     g_zone_height_px = (s16)((u16)coll_rows << 4);
     g_zone_cam_max_x = (g_zone_width_px > SCREEN_W) ? (s16)(g_zone_width_px - SCREEN_W) : 0;
-    g_zone_cam_max_y = (g_zone_height_px > SCREEN_H) ? (s16)(g_zone_height_px - SCREEN_H) : 0;
+    g_zone_cam_max_y = (g_zone_height_px > VP_PLAY_Y1) ? (s16)(g_zone_height_px - VP_PLAY_Y1) : 0;
 
     for (r = 0u; r < COLL_MAX_ROWS; r++) {
         for (c = 0u; c < COLL_MAX_COLS; c++) {

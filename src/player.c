@@ -267,7 +267,7 @@ void player_render(s16 cam_x, s16 cam_y) {
     u16 asset;
 
     if (sq->alive_count == 0u) return;
-    (void)video_draw_hud_asset((g_player.in_cover != 0u) ? def->spr_port_mud : def->spr_port, 4, 2, 0u, 0u);
+    (void)video_draw_hud_asset((g_player.in_cover != 0u) ? def->spr_port_mud : def->spr_port, 8, 4, 0u, 0u);
     if (heli_extract_is_player_boarded() != 0u) return;
 
     if (g_player.dash_timer > 0u) {

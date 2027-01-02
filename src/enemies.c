@@ -309,7 +309,8 @@ void enemies_render(s16 cam_x, s16 cam_y) {
         u16 spr;
         u8 pal = 0u, hflip = (u8)(e->facing_x < 0), step4, kind, hf_timer, mode, oct;
 
-        if (foot_sx <= -28 || foot_sx >= (SCREEN_W + 28) || foot_sy <= -8 || foot_sy >= (SCREEN_H + 48)) continue;
+        if (foot_sx <= (VP_PLAY_X0 - 28) || foot_sx >= (VP_PLAY_X1 + 28) ||
+            foot_sy <= VP_PLAY_Y0 || foot_sy >= (VP_PLAY_Y1 + 48)) continue;
         step4 = (u8)((e->anim_phase >> 4) & 3u);
         kind = enemy_kind(e); hf_timer = enemy_hit_flash(e);
         mode = enemy_move_mode(e); oct = (u8)(e->octants & 7u);

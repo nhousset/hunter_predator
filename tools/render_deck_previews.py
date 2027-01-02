@@ -45,8 +45,8 @@ def _draw_deck_hud(
     base_mini: int,
     hero_port: str,
     hero_name: str,
-    diff_tag: str,
-    diff_pal: int,
+    _diff_tag: str,
+    _diff_pal: int,
     timer_str: str,
     hp_pct: int,
     hp_str: str,
@@ -54,62 +54,61 @@ def _draw_deck_hud(
     rescued: int,
     req: int,
     wpns: List[Tuple[int, int, bool]],
-    passive_cnt: int,
+    _passive_cnt: int,
     score_str: str,
-    plq_str: str,
-    phead_cur: int,
-    phead_max: int,
+    _plq_str: str,
+    _phead_cur: int,
+    _phead_max: int,
     fps_val: int,
 ) -> None:
-    for ty in (0, 1, 2):
-        for tx in range(5, 40):
-            c.put_fix(tx, ty, 0, 0x17)
-    for ty in (26, 27):
-        for tx in range(40):
-            c.put_fix(tx, ty, 0, 0x17)
+    c.put_fix(0, 0, 0, 0xB2); c.put_fix(39, 0, 0, 0xB3)
+    c.put_fix(0, 4, 0, 0xBB); c.put_fix(39, 4, 0, 0xBC)
+    for tx in range(1, 5):
+        c.put_fix(tx, 0, 0, 0xBE); c.put_fix(tx, 4, 0, 0xBF)
+    for tx in range(5, 39):
+        c.put_fix(tx, 0, 0, 0xB1); c.put_fix(tx, 4, 0, 0xB4)
+    for ty in (1, 2, 3):
+        c.put_fix(0, ty, 0, 0xB5); c.put_fix(39, ty, 0, 0xB6)
+        for tx in range(5, 39):
+            c.put_fix(tx, ty, 0, 0xB0)
+    for ty in range(5, 24):
+        c.put_fix(0, ty, 0, 0xB5); c.put_fix(39, ty, 0, 0xB6)
+    c.put_fix(0, 24, 0, 0xBD); c.put_fix(39, 24, 0, 0xB6)
+    c.put_fix(0, 27, 0, 0xB9); c.put_fix(39, 27, 0, 0xBA)
+    for tx in range(1, 31):
+        c.put_fix(tx, 24, 0, 0xB7); c.put_fix(tx, 27, 0, 0xB8)
+    holes = {2, 3, 5, 6, 8, 9, 11, 12, 14, 15, 24, 25}
+    for ty in (25, 26):
+        c.put_fix(0, ty, 0, 0xB5); c.put_fix(39, ty, 0, 0xB6)
+        for tx in range(1, 31):
+            if tx not in holes:
+                c.put_fix(tx, ty, 0, 0xB0)
 
-    c.draw_asset(hero_port, 4, 2)
-    c.puts(5, 0, 1, hero_name, on_black=True)
-    c.puts(12, 0, diff_pal, diff_tag, on_black=True)
-    c.puts(16, 0, 0, timer_str, on_black=True)
-    c.puts(23, 0, 3, score_str, on_black=True)
-    c.puts(32, 0, 1 if fps_val >= 55 else 3, f"FPS:{fps_val:02d}", on_black=True)
+    c.draw_asset(hero_port, 8, 4)
+    c.puts(5, 1, 3, hero_name.ljust(6)[:6], on_olive=True)
+    c.puts(5, 2, 3, "PV", on_olive=True)
+    c.draw_bar(7, 2, 5, 1 if hp_pct > 30 else 2, hp_pct, 0xE0)
+    c.puts(12, 2, 3, hp_str[:3], on_olive=True)
+    for i, ch in enumerate(timer_str[:5]):
+        c.put_big(17 + i, 1, 3, 10 if ch == ":" else (ord(ch) - 48))
+    c.puts(18, 3, 3, "TIME", on_olive=True)
+    fpal = 1 if fps_val >= 55 else (3 if fps_val >= 45 else 2)
+    c.puts(25, 1, 3, f"SCORE:{score_str[:7]}", on_olive=True)
+    c.puts(32, 3, fpal, f"FPS:{fps_val:02d}", on_olive=True)
 
-    c.puts(5, 1, 4, "PV", on_black=True)
-    c.draw_bar(7, 1, 5, 1, hp_pct)
-    c.puts(12, 1, 0, hp_str, on_black=True)
-    c.puts(16, 1, 3, "MED", on_black=True)
-    c.draw_bar(19, 1, 7, 3, med_pct)
-    c.puts(29, 1, 3, "PLQ:", on_black=True)
-    c.puts(33, 1, 3, plq_str, on_black=True)
-
-    deck_cnt = len(wpns) + passive_cnt
-    c.puts(5, 2, 6, "OTAGES ", on_black=True)
-    c.put_fix(12, 2, 6, ord(str(rescued)))
-    c.put_fix(13, 2, 0, ord("/"))
-    c.put_fix(14, 2, 3, ord(str(req)))
-    c.puts(17, 2, 4, "DECK:", on_black=True)
-    c.put_fix(22, 2, 3, ord(str(deck_cnt)))
-    c.put_fix(23, 2, 0, ord("/"))
-    c.put_fix(24, 2, 4, ord("8"))
-    c.puts(29, 2, 1, "TETE:", on_black=True)
-    if phead_max == 0:
-        c.puts(34, 2, 5, "---", on_black=True)
-    else:
-        c.put_fix(34, 2, 1 if phead_cur >= phead_max else 6, ord(str(phead_cur)))
-        c.put_fix(35, 2, 0, ord("/"))
-        c.put_fix(36, 2, 3, ord(str(phead_max)))
-
-    c.puts(25, 26, 3, "[A/B]ROULADE", on_black=True)
-    c.puts(25, 27, 5, "[START] DECK", on_black=True)
-
-    # Strict 4 horizontal 16x16 (1x1 tile) Weapon Rack icons at X = 12, 30, 48, 66, Y = 42 + level at ty = 7
-    hud_wpn_x = (12, 30, 48, 66)
     for i in range(4):
+        sx = 16 + i * 24
+        c.draw_asset("hud_wpn_slot", sx, 200)
         if i < len(wpns):
-            wid, wlv, syn = wpns[i]
-            c.draw_asset(id_to_name[base_mini + wid], hud_wpn_x[i], 42)
-            c.put_fix(2 + i * 2, 7, 1 if (syn or wlv >= 5) else 3, ord(str(wlv)))
+            c.draw_asset(id_to_name[base_mini + wpns[i][0]], sx, 200)
+    c.draw_asset("hud_dogtag_icon", 112, 200)
+    c.draw_bar(16, 25, 7, 3, med_pct, 0xE5)
+    c.draw_bar(16, 26, 7, 3, med_pct, 0xEA)
+    c.draw_asset("hud_hostage_head", 192, 200)
+    c.put_big(26, 25, 1 if (req > 0 and rescued >= req) else 3, min(9, rescued))
+    c.put_big(27, 25, 3, 11)
+    c.put_big(28, 25, 3, min(9, req))
+
 
 
 def _draw_jungle_border(c: Any) -> None:
@@ -200,9 +199,9 @@ def render_deck_and_carryover_previews(canvas_cls: Any, hw: Any, out_dir: Path) 
     for _, ex, ey, _ in horde_dif:
         c.draw_asset("fx_shadow_oval", ex + 8, ey + 22)
     c.draw_asset("fx_shadow_oval", 144, 134)
-    c.draw_asset("hostage_tied_0", 146, 54)
-    c.draw_asset("cage_intact", 146, 54)
-    c.draw_asset("sos_beacon_0", 154, 39)
+    c.draw_asset("hostage_tied_0", 146, 59)
+    c.draw_asset("cage_intact", 146, 59)
+    c.draw_asset("sos_beacon_0", 154, 44)
     for ename, ex, ey, hf in horde_dif:
         c.draw_asset(ename, ex, ey, hflip=hf)
     c.draw_asset("d8_dillon_e_2", 136, 112)
@@ -213,10 +212,10 @@ def render_deck_and_carryover_previews(canvas_cls: Any, hw: Any, out_dir: Path) 
     c.draw_asset("orb_knife_1", 122, 134)
     c.draw_asset("wpn_slash_r", 158, 110)
     c.draw_asset("gore_geyser_2", 86, 94)
-    c.draw_asset("radar_frame", 252, 158)
-    c.draw_asset("radar_ping_0", 270, 180)
-    c.draw_asset("radar_ping_1", 274, 168)
-    c.draw_asset("hud_arr_e_cyan", 298, 92)
+    c.draw_asset("radar_frame", 248, 176)
+    c.draw_asset("radar_ping_0", 266, 198)
+    c.draw_asset("radar_ping_1", 270, 186)
+    c.draw_asset("hud_arr_e_cyan", 292, 92)
     _draw_deck_hud(
         c, id_to_name, base_mini, "dillon_port", "DILLON", "DIF", 3, "07:18", 100, "100", 65, 2, 7,
         [(3, 2, False), (2, 3, False), (4, 2, False), (1, 1, False)], 2,
@@ -225,10 +224,9 @@ def render_deck_and_carryover_previews(canvas_cls: Any, hw: Any, out_dir: Path) 
     out["preview_hud_mini_deck_icons.png"] = c.save(out_dir / "preview_hud_mini_deck_icons.png", "HudMiniDeckIcons")
     out["preview_predator_head_drop.png"] = c.save(out_dir / "preview_predator_head_drop.png", "PredatorHeadDrop")
 
-    # 3. MANDATORY PROOF 3: build/preview_dutch_extreme_zero_heads.png (Dutch EXTREME, TETE:0/0, 0 Predator Head drops!)
+    # 3. MANDATORY PROOF 3: build/preview_dutch_extreme_zero_heads.png (Dutch EXTREME, 0 Predator Head drops!)
     c = canvas_cls(hw, backdrop_ng=0x5553)
     _draw_jungle_border(c)
-    # Slain Predators left neon-green alien blood puddles & geysers — ZERO Predator Head trophy ever spawns in EXTREME!
     for px, py, pid in ((94, 108, "gore_alien_pl_0"), (194, 98, "gore_alien_pl_1"), (210, 136, "gore_alien_pl_0"), (124, 166, "gore_pool_1")):
         c.draw_asset(pid, px, py)
     for tx, ty, tag in ((98, 112, "dogtag_gold"), (198, 102, "dogtag_gold"), (116, 142, "dogtag_silver_0"), (232, 126, "dogtag_magnet")):
@@ -237,15 +235,15 @@ def render_deck_and_carryover_previews(canvas_cls: Any, hw: Any, out_dir: Path) 
         ("d8_pred_s_2", 90, 56, False), ("d8_nonla_s_1", 122, 60, False), ("d8_pred_s_1", 214, 54, True),
         ("d8_nonla_se_1", 248, 60, True), ("d8_pred_e_2", 52, 102, False), ("d8_nonla_e_2", 80, 90, False),
         ("d8_pred_e_1", 232, 104, True), ("viet_reg_1", 262, 114, True), ("hound_1", 42, 144, False),
-        ("d8_nonla_e_4", 72, 148, False), ("hound_0", 222, 146, True), ("d8_pred_n_1", 60, 170, False),
-        ("d8_nonla_n_2", 102, 174, False), ("d8_pred_n_2", 174, 170, True), ("d8_nonla_n_3", 210, 168, True),
+        ("d8_nonla_e_4", 72, 148, False), ("hound_0", 222, 146, True), ("d8_pred_n_1", 60, 162, False),
+        ("d8_nonla_n_2", 102, 164, False), ("d8_pred_n_2", 174, 162, True), ("d8_nonla_n_3", 210, 160, True),
     )
     for _, ex, ey, _ in horde_ext:
         c.draw_asset("fx_shadow_oval", ex + 8, ey + 22)
     c.draw_asset("fx_shadow_oval", 146, 134)
-    c.draw_asset("hostage_tied_0", 154, 54)
-    c.draw_asset("cage_intact", 154, 54)
-    c.draw_asset("sos_beacon_1", 162, 39)
+    c.draw_asset("hostage_tied_0", 154, 59)
+    c.draw_asset("cage_intact", 154, 59)
+    c.draw_asset("sos_beacon_1", 162, 44)
     for ename, ex, ey, hf in horde_ext:
         c.draw_asset(ename, ex, ey, hflip=hf)
     c.draw_asset("d8_dutch_e_3", 138, 112)
@@ -256,10 +254,10 @@ def render_deck_and_carryover_previews(canvas_cls: Any, hw: Any, out_dir: Path) 
     c.draw_asset("c4_armed_4", 198, 128)
     c.draw_asset("gore_alien_sp_1", 192, 92, hflip=True)
     c.draw_asset("gore_alien_sp_1", 92, 102)
-    c.draw_asset("radar_frame", 252, 158)
-    c.draw_asset("radar_ping_0", 268, 178)
-    c.draw_asset("radar_ping_1", 280, 168)
-    c.draw_asset("hud_arr_e_cyan", 298, 86)
+    c.draw_asset("radar_frame", 248, 176)
+    c.draw_asset("radar_ping_0", 264, 196)
+    c.draw_asset("radar_ping_1", 276, 186)
+    c.draw_asset("hud_arr_e_cyan", 292, 86)
     _draw_deck_hud(
         c, id_to_name, base_mini, "dutch_port", "DUTCH ", "EXT", 2, "06:05", 100, "080", 80, 4, 9,
         [(0, 3, False), (3, 2, False), (5, 2, False), (4, 3, False)], 3,
@@ -303,7 +301,7 @@ def render_deck_and_carryover_previews(canvas_cls: Any, hw: Any, out_dir: Path) 
     c.draw_asset("hostage_tied_0", 228, 72)
     c.draw_asset("cage_intact", 228, 72)
     c.draw_asset("sos_beacon_1", 236, 57)
-    for ename, ex, ey, hf in (("d8_nonla_s_0", 88, 68, False), ("d8_pred_e_2", 246, 122, True), ("d8_nonla_n_1", 72, 166, False), ("hound_1", 214, 162, True)):
+    for ename, ex, ey, hf in (("d8_nonla_s_0", 88, 68, False), ("d8_pred_e_2", 246, 122, True), ("d8_nonla_n_1", 72, 160, False), ("hound_1", 214, 156, True)):
         c.draw_asset("fx_shadow_oval", ex + 8, ey + 22)
         c.draw_asset(ename, ex, ey, hflip=hf)
     c.draw_asset("fx_shadow_oval", 148, 136)
@@ -311,14 +309,14 @@ def render_deck_and_carryover_previews(canvas_cls: Any, hw: Any, out_dir: Path) 
     c.draw_asset("wpn_plasma_bolt", 178, 118)
     c.draw_asset("wpn_fireball_orb", 194, 112)
     c.draw_asset("orb_knife_0", 156, 98)
-    c.draw_asset("radar_frame", 252, 158)
-    c.draw_asset("hud_arr_e_cyan", 298, 84)
+    c.draw_asset("radar_frame", 248, 176)
+    c.draw_asset("hud_arr_e_cyan", 292, 84)
     _draw_deck_hud(
         c, id_to_name, base_mini, "dillon_port", "DILLON", "DIF", 3, "10:00", 100, "140", 0, 0, 7,
         [(3, 1, False), (2, 5, True), (4, 3, False)], 1,
         "0000000", "0000", 0, 2, 60,
     )
-    c.puts(17, 3, 1, "3 BONUS SAUVES ACTIFS")
+    c.puts(10, 5, 1, "3 BONUS SAUVES ACTIFS")
     out["preview_next_diff_with_3_saved_cards.png"] = c.save(
         out_dir / "preview_next_diff_with_3_saved_cards.png", "NextDiffWith3SavedCards"
     )

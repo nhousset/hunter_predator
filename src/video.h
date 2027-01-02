@@ -11,9 +11,17 @@
 #define SCREEN_W                    320
 #define SCREEN_H                    224
 
+/* Fenêtre active de Gameplay masquée par le cadre FIX opaque Haut(40px)/Bas(32px)/Bords(8px) : -35.5% surface */
+#define VP_PLAY_X0                  8
+#define VP_PLAY_Y0                  40
+#define VP_PLAY_X1                  312
+#define VP_PLAY_Y1                  192
+#define VP_PLAY_W                   304
+#define VP_PLAY_H                   152
+
 /*
  * Partitionnement matériel LSPC2 style Shock Troopers (< 80 / 96 sprites/scanline, < 300 actifs) :
- *   Slots 1..21    : Fond Continu LSPC2 (21 colonnes x 16 tuiles = 21 sprites/scanline, 0 écriture SCB1 intra-tuile)
+ *   Slots 1..21    : Fond Continu LSPC2 (20x11 tuiles en jeu / 21x16 en cut-scene, 0 écriture SCB1 intra-tuile)
  *   Slots 22..75   : Props de Décor en Sprites (cabanes 64x64, palissades bambou, sacs de sable, palmiers, totems)
  *   Slots 76..91   : 16 Mares de Sang 16x16 persistantes (1 colonne LSPC2 fixe par mare)
  *   Slots 92..110  : Décors plats secondaires / Épaves / Pièges au sol
@@ -22,7 +30,7 @@
  *   Slots 167..186 : Caisses destructibles, Barricade Nord, Cages d'Otages SOS & Villageois
  *   Slots 187..246 : 20 Triplets 3x3 dédiés aux Ennemis 32x48 / 48x48 idx 0..19 (0 décalage inter-slots !)
  *   Slots 247..299 : Boss Elder 48x48, Joueur 32x48, Projectiles, Geysers & Explosions (76..299 en UI)
- *   Slots 300..360 : Widgets exclusifs du HUD (portrait photo, 4 mini-icônes 16x16, radar, flèche 16x16)
+ *   Slots 300..360 : Widgets exclusifs du HUD (portrait photo, 4 mini-icônes 16x16, jauge plaques, otage, radar)
  */
 #define NEO_BG_FIRST_SLOT           1u
 #define NEO_BG_MAX_SLOT             21u
@@ -91,11 +99,14 @@ typedef struct {
 void video_init(void);
 void video_begin_frame(void);
 void video_set_bg_enabled(u8 enabled);
+void video_set_hud_viewport(u8 active);
+u8   video_is_hud_viewport(void);
 void video_set_biome_backdrop(u16 ng_color);
 u16  video_get_biome_backdrop(void);
 void video_invalidate_bg_cache(void);
 void video_scroll_bg(s16 cam_x, s16 cam_y);
 void video_reserve_bg_columns(u8 active_cols);
+void video_reserve_bg_columns_ex(u8 active_cols, s16 sy, u8 tiles_tall);
 
 u8   video_draw_decor(u16 asset_id, s16 sx, s16 sy, u8 hflip);
 void video_stage_fixed_1x1(u16 slot_76_91, u16 asset_id, s16 sx, s16 sy);

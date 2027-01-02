@@ -12,10 +12,12 @@
 #define BG_SCROLL_COLS          21u
 #define BG_SCROLL_MAX_SLOT      21u
 #define BG_SCROLL_TILES_TALL    16u
+#define BG_SCROLL_CROP_TALL     11u
 
 void bg_scroll_load_biome(u8 biome_0_2);
 void bg_scroll_invalidate(void);
 void bg_scroll_clear_frame(void);
+void bg_scroll_set_hud_crop(u8 crop_active);
 u8   bg_scroll_stage(s16 cam_x, s16 cam_y);
 u8   bg_scroll_commit_vblank(u8 bg_enabled);
 

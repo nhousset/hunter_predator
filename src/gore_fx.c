@@ -153,7 +153,7 @@ void gore_fx_render_puddles(s16 cam_x, s16 cam_y) {
         if (p->ttl < 16u && ((p->ttl & 2u) != 0u)) continue;
         sx = (s16)(p->wx - cam_x - 8);
         sy = (s16)(p->wy - cam_y - 8);
-        if (sx <= -16 || sx >= SCREEN_W || sy <= -16 || sy >= SCREEN_H) continue;
+        if (sx <= (VP_PLAY_X0 - 16) || sx >= VP_PLAY_X1 || sy <= (VP_PLAY_Y0 - 16) || sy >= VP_PLAY_Y1) continue;
         video_stage_fixed_1x1((u16)(NEO_PUDDLE_FIRST_SLOT + i), p->spr_id, sx, sy);
     }
 }
@@ -168,7 +168,7 @@ void gore_fx_render_bursts(s16 cam_x, s16 cam_y) {
         frame = (u8)(b->tick >> 1);
         sx = (s16)(b->wx - cam_x + (s16)b->ox);
         sy = (s16)(b->wy - cam_y + (s16)b->oy);
-        if (sx <= -32 || sx >= SCREEN_W || sy <= -32 || sy >= SCREEN_H) continue;
+        if (sx <= (VP_PLAY_X0 - 32) || sx >= VP_PLAY_X1 || sy <= (VP_PLAY_Y0 - 32) || sy >= VP_PLAY_Y1) continue;
         (void)video_draw_asset_ex((u16)(b->base_spr + frame), sx, sy, 0u, b->hflip);
     }
 }

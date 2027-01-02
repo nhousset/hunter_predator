@@ -118,15 +118,15 @@ def build_opaque_radar_frame(clean_rgb: np.ndarray, fg: np.ndarray) -> Image.Ima
 
     out = np.zeros((48, 64, 4), dtype=np.uint8)
     out[:, :, 0], out[:, :, 2] = 255, 255
+    out[16:, :, :3], out[16:, :, 3] = [68, 84, 52], 255
+    res_rgb[(res_rgb[:, :, 0] == 255) & (res_rgb[:, :, 1] == 0) & (res_rgb[:, :, 2] == 255), 2] = 254
+    out[res_fg, :3], out[res_fg, 3] = res_rgb[res_fg], 255
     out[5:43, 4:60, :3], out[5:43, 4:60, 3] = [6, 18, 10], 255
     for gx in (18, 32, 46):
         out[6:42, gx, :3] = [13, 36, 20]
     for gy in (15, 24, 33):
         out[gy, 5:59, :3] = [13, 36, 20]
     out[6:42, 32:34, :3], out[6:42, 31, :3], out[6:42, 34, :3] = [2, 6, 4], [18, 46, 26], [18, 46, 26]
-
-    res_rgb[(res_rgb[:, :, 0] == 255) & (res_rgb[:, :, 1] == 0) & (res_rgb[:, :, 2] == 255), 2] = 254
-    out[res_fg, :3], out[res_fg, 3] = res_rgb[res_fg], 255
     return Image.fromarray(out, mode="RGBA")
 
 

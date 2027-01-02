@@ -14,7 +14,7 @@
 #include "video.h"
 
 #define CAM_HALF_W_FP           ((SCREEN_W >> 1) * FP_ONE)
-#define CAM_HALF_H_FP           ((SCREEN_H >> 1) * FP_ONE)
+#define CAM_HALF_H_FP           (((VP_PLAY_Y0 + VP_PLAY_Y1) >> 1) * FP_ONE)
 #define CAM_DEADZONE_HALF_X_FP  (8 * FP_ONE)   /* 16 px de largeur totale */
 #define CAM_DEADZONE_HALF_Y_FP  (6 * FP_ONE)   /* 12 px de hauteur totale */
 #define CAM_MAX_X_FP            ((s32)CAM_MAX_X << FP_SHIFT)

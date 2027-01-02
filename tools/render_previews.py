@@ -18,13 +18,13 @@ SCREEN_W, SCREEN_H = 320, 224
 MAX_HW_SPRITES, MAX_SCANLINE_SPRITES = 299, 79
 
 FIX_PALETTES_NG: List[List[int]] = [
-    [0x8000, 0x8000, 0x8223, 0x0FFF, 0x0EEF, 0x0CCD, 0x09AB, 0x0678, 0x0FFF, 0x0CCD, 0x09AB, 0x0678, 0x0456, 0x0234, 0x0EEF, 0x0FFF],
-    [0x8000, 0x8000, 0x8131, 0x0DFF, 0x08FA, 0x04E6, 0x02B4, 0x0172, 0x08FA, 0x04E6, 0x02B4, 0x0172, 0x0051, 0x0DFF, 0x08FA, 0x04E6],
-    [0x8000, 0x8000, 0x8311, 0x0FFD, 0x0FA8, 0x0F53, 0x0C22, 0x0811, 0x0FA8, 0x0F53, 0x0C22, 0x0811, 0x0500, 0x0FFD, 0x0FA8, 0x0F53],
-    [0x8000, 0x8000, 0x8320, 0x0FFE, 0x0FE9, 0x0FC4, 0x0D92, 0x0951, 0x0FE9, 0x0FC4, 0x0D92, 0x0951, 0x0630, 0x0FFE, 0x0FE9, 0x0FC4],
-    [0x8000, 0x8000, 0x8123, 0x0EFF, 0x0BFD, 0x07CD, 0x049B, 0x0268, 0x0BFD, 0x07CD, 0x049B, 0x0268, 0x0146, 0x0EFF, 0x0BFD, 0x07CD],
-    [0x8000, 0x8000, 0x8111, 0x0BBB, 0x0999, 0x0777, 0x0555, 0x0333, 0x0999, 0x0777, 0x0555, 0x0333, 0x0222, 0x0BBB, 0x0999, 0x0777],
-    [0x8000, 0x8000, 0x8023, 0x0EFF, 0x06FF, 0x02DF, 0x01AE, 0x007A, 0x06FF, 0x02DF, 0x01AE, 0x007A, 0x0046, 0x0EFF, 0x06FF, 0x02DF],
+    [0x8000, 0x8000, 0x8223, 0x0FFF, 0x0EEF, 0x0CCD, 0x09AB, 0x0678, 0x8121, 0x8232, 0x0453, 0x8453, 0x0675, 0x0897, 0x8111, 0x0332],
+    [0x8000, 0x8000, 0x8131, 0x0DFF, 0x08FA, 0x04E6, 0x02B4, 0x0172, 0x8121, 0x8232, 0x0453, 0x8453, 0x0675, 0x0897, 0x8111, 0x0332],
+    [0x8000, 0x8000, 0x8311, 0x0FFD, 0x0FA8, 0x0F53, 0x0C22, 0x0811, 0x8121, 0x8232, 0x0453, 0x8453, 0x0675, 0x0897, 0x8111, 0x0332],
+    [0x8000, 0x8000, 0x8320, 0x0FFE, 0x0FE9, 0x0FC4, 0x0D92, 0x0951, 0x8121, 0x8232, 0x0453, 0x8453, 0x0675, 0x0897, 0x8111, 0x0332],
+    [0x8000, 0x8000, 0x8123, 0x0EFF, 0x0BFD, 0x07CD, 0x049B, 0x0268, 0x8121, 0x8232, 0x0453, 0x8453, 0x0675, 0x0897, 0x8111, 0x0332],
+    [0x8000, 0x8000, 0x8111, 0x0BBB, 0x0999, 0x0777, 0x0555, 0x0333, 0x8121, 0x8232, 0x0453, 0x8453, 0x0675, 0x0897, 0x8111, 0x0332],
+    [0x8000, 0x8000, 0x8023, 0x0EFF, 0x06FF, 0x02DF, 0x01AE, 0x007A, 0x8121, 0x8232, 0x0453, 0x8453, 0x0675, 0x0897, 0x8111, 0x0332],
     [0x8000, 0x8000, 0x8310, 0x0FFE, 0x0FB6, 0x0F82, 0x0C51, 0x0830, 0x0FB6, 0x0F82, 0x0C51, 0x0830, 0x0520, 0x0FFE, 0x0FB6, 0x0F82],
     [0x8000, 0x8000, 0x8213, 0x0FEF, 0x0E9F, 0x0B5E, 0x082B, 0x0518, 0x0E9F, 0x0B5E, 0x082B, 0x0518, 0x0305, 0x0FEF, 0x0E9F, 0x0B5E],
     [0x8000, 0x8000, 0x8121, 0x0DFD, 0x09FA, 0x05E6, 0x03B4, 0x0172, 0x09FA, 0x05E6, 0x03B4, 0x0172, 0x0041, 0x0DFD, 0x09FA, 0x05E6],
@@ -78,8 +78,9 @@ class NeoCdHardwareBanks:
         return self._spr_cache[tile_idx]
 
     def decode_fix_tile(self, code: int) -> np.ndarray:
+        code &= 0x0FFF
         if code not in self._fix_cache:
-            t, base = np.zeros((8, 8), dtype=np.uint8), (code & 0xFF) * 32
+            t, base = np.zeros((8, 8), dtype=np.uint8), code * 32
             for pair_i, (xa, xb) in enumerate(((4, 5), (6, 7), (0, 1), (2, 3))):
                 for y in range(8):
                     b = self.fix_bytes[base + pair_i * 8 + y]
@@ -92,7 +93,7 @@ class Lspc2Canvas:
     def __init__(self, hw: NeoCdHardwareBanks, backdrop_ng: int = 0x5553) -> None:
         self.hw = hw
         self.fb = np.full((SCREEN_H, SCREEN_W, 3), neogeo16_to_rgb24(backdrop_ng), dtype=np.uint8)
-        self.fix_grid = np.full((28, 40), 0xFF, dtype=np.uint8)
+        self.fix_grid = np.full((28, 40), 0x00FF, dtype=np.uint16)
         self.fix_pal = np.zeros((28, 40), dtype=np.uint8)
         self.hw_sprites = 0
         self.scanlines = np.zeros(SCREEN_H, dtype=np.int32)
@@ -129,70 +130,77 @@ class Lspc2Canvas:
 
     def put_fix(self, tx: int, ty: int, pal: int, code: int) -> None:
         if 0 <= tx < 40 and 0 <= ty < 28:
-            self.fix_grid[ty, tx], self.fix_pal[ty, tx] = code & 0xFF, pal & 0x0F
+            self.fix_grid[ty, tx], self.fix_pal[ty, tx] = code & 0x0FFF, pal & 0x0F
 
-    def puts(self, tx: int, ty: int, pal: int, text: str, on_black: bool = False) -> None:
+    def puts(self, tx: int, ty: int, pal: int, text: str, on_black: bool = False, on_olive: bool = False) -> None:
         for i, ch in enumerate(text):
             if tx + i < 40:
                 if ch == " ":
-                    self.put_fix(tx + i, ty, 0, 0x17 if on_black else 0xFF)
+                    self.put_fix(tx + i, ty, 0, 0xB0 if on_olive else (0x17 if on_black else 0xFF))
                 else:
                     code = FR_GLYPH_MAP.get(ch, ord(ch.upper()) if "a" <= ch <= "z" else ord(ch))
-                    self.put_fix(tx + i, ty, pal, code if code < 256 else ord("?"))
+                    self.put_fix(tx + i, ty, pal, ((0x100 | code) if on_olive else code) if code < 256 else ord("?"))
 
     def puts_center(self, ty: int, pal: int, text: str) -> None:
         self.puts(max(0, (40 - len(text)) // 2), ty, pal, text)
 
-    def draw_bar(self, tx: int, ty: int, width_tiles: int, pal: int, pct: int) -> None:
+    def draw_bar(self, tx: int, ty: int, width_tiles: int, pal: int, pct: int, base: int = 0x08) -> None:
         rem = (pct * width_tiles * 4) // 100
         for i in range(width_tiles):
-            self.put_fix(tx + i, ty, pal, 0x08 + min(4, max(0, rem - i * 4)))
+            self.put_fix(tx + i, ty, pal, base + min(4, max(0, rem - i * 4)))
 
-    def draw_clean_hud(self, hero_port: str, timer_str: str, skulls: int, tier_pct: int,
-                       rescued: int, req: int, score_str: str, tags_str: str,
+    def put_big(self, tx: int, ty: int, pal: int, idx: int) -> None:
+        self.put_fix(tx, ty, pal, 0xC0 + idx); self.put_fix(tx, ty + 1, pal, 0xD0 + idx)
+
+    def draw_clean_hud(self, hero_port: str, timer_str: str, _skulls: int, tier_pct: int,
+                       rescued: int, req: int, score_str: str, _tags_str: str,
                        rack_levels: List[int], fps_val: int = 60) -> None:
-        rack_names = [
-            "hud_rack_machete", "hud_rack_rifle", "hud_rack_fire",
-            "hud_rack_plasma", "hud_rack_knives", "hud_rack_mortar",
-        ]
-        for ty in (0, 1, 2):
-            for tx in range(5, 40):
-                self.put_fix(tx, ty, 0, 0x17)
-        for ty in (26, 27):
-            for tx in range(40):
-                self.put_fix(tx, ty, 0, 0x17)
-        self.draw_asset(hero_port, 4, 2)
-        self.puts(5, 0, 1, "DUTCH ", on_black=True)
-        self.puts(5, 1, 4, "PV", on_black=True); self.draw_bar(7, 1, 5, 1, 90); self.puts(12, 1, 0, "090", on_black=True)
-        self.puts(5, 2, 6, "OTAGES ", on_black=True)
-        self.put_fix(12, 2, 6, ord(str(rescued))); self.put_fix(13, 2, 0, ord("/")); self.put_fix(14, 2, 3, ord(str(req)))
-
-        for i in range(6):
-            lv = rack_levels[i] if i < len(rack_levels) else 0
-            self.draw_asset(rack_names[i], 4 + i * 16, 24)
-            self.put_fix(1 + i * 2, 5, (1 if lv >= 5 else 3) if lv > 0 else 5, ord(str(lv)) if lv > 0 else ord("-"))
-
-        self.puts(12, 0, 0, timer_str, on_black=True); self.puts(18, 0, 3, "B2", on_black=True)
-        self.puts(16, 1, 3, "PAL", on_black=True); self.draw_bar(19, 1, 7, 3, tier_pct)
-        for s in range(5):
-            self.put_fix(19 + s, 2, 2 if s < skulls else 5, 0x0E)
-
-        fpal = 1 if fps_val >= 58 else (3 if fps_val >= 45 else 2)
-        n_act = sum(1 for lv in rack_levels if lv > 0)
-        self.puts(21, 0, 4, "SCR", on_black=True); self.puts(24, 0, 3, score_str, on_black=True)
-        self.puts(33, 0, fpal, f"FPS:{fps_val:02d}", on_black=True)
-        self.put_fix(27, 1, 2, 0x0E); self.puts(28, 1, 0, "28", on_black=True)
-        self.puts(31, 1, 3, f"PLQ:{tags_str}", on_black=True)
-        self.puts(28, 2, 4, "BONUS", on_black=True); self.puts(34, 2, 3, f"{n_act:02d}", on_black=True); self.puts(36, 2, 4, "/12", on_black=True)
-
-        self.puts(25, 26, 3, "[A/B]ROULADE", on_black=True)
-        self.puts(25, 27, 5, "[START] CARTE", on_black=True)
+        self.put_fix(0, 0, 0, 0xB2); self.put_fix(39, 0, 0, 0xB3)
+        self.put_fix(0, 4, 0, 0xBB); self.put_fix(39, 4, 0, 0xBC)
+        for tx in range(1, 5):
+            self.put_fix(tx, 0, 0, 0xBE); self.put_fix(tx, 4, 0, 0xBF)
+        for tx in range(5, 39):
+            self.put_fix(tx, 0, 0, 0xB1); self.put_fix(tx, 4, 0, 0xB4)
+        for ty in (1, 2, 3):
+            self.put_fix(0, ty, 0, 0xB5); self.put_fix(39, ty, 0, 0xB6)
+            for tx in range(5, 39):
+                self.put_fix(tx, ty, 0, 0xB0)
+        for ty in range(5, 24):
+            self.put_fix(0, ty, 0, 0xB5); self.put_fix(39, ty, 0, 0xB6)
+        self.put_fix(0, 24, 0, 0xBD); self.put_fix(39, 24, 0, 0xB6)
+        self.put_fix(0, 27, 0, 0xB9); self.put_fix(39, 27, 0, 0xBA)
+        for tx in range(1, 31):
+            self.put_fix(tx, 24, 0, 0xB7); self.put_fix(tx, 27, 0, 0xB8)
+        holes = {2, 3, 5, 6, 8, 9, 11, 12, 14, 15, 24, 25}
+        for ty in (25, 26):
+            self.put_fix(0, ty, 0, 0xB5); self.put_fix(39, ty, 0, 0xB6)
+            for tx in range(1, 31):
+                if tx not in holes:
+                    self.put_fix(tx, ty, 0, 0xB0)
+        self.draw_asset(hero_port, 8, 4)
+        self.puts(5, 1, 3, "DUTCH ", on_olive=True)
+        self.puts(5, 2, 3, "PV", on_olive=True); self.draw_bar(7, 2, 5, 1, 90, 0xE0); self.puts(12, 2, 3, "090", on_olive=True)
+        for i, ch in enumerate(timer_str[:5]):
+            self.put_big(17 + i, 1, 3, 10 if ch == ":" else (ord(ch) - 48))
+        self.puts(18, 3, 3, "TIME", on_olive=True)
+        fpal = 1 if fps_val >= 55 else (3 if fps_val >= 45 else 2)
+        self.puts(25, 1, 3, f"SCORE:{score_str[:7]}", on_olive=True)
+        self.puts(32, 3, fpal, f"FPS:{fps_val:02d}", on_olive=True)
+        for i in range(4):
+            self.draw_asset("hud_wpn_slot", 16 + i * 24, 200)
+            if i < len(rack_levels) and rack_levels[i] > 0:
+                self.draw_asset(f"deck_mini_{i}", 16 + i * 24, 200)
+        self.draw_asset("hud_dogtag_icon", 112, 200)
+        self.draw_bar(16, 25, 7, 3, tier_pct, 0xE5); self.draw_bar(16, 26, 7, 3, tier_pct, 0xEA)
+        self.draw_asset("hud_hostage_head", 192, 200)
+        self.put_big(26, 25, 1 if (req > 0 and rescued >= req) else 3, min(9, rescued))
+        self.put_big(27, 25, 3, 11); self.put_big(28, 25, 3, min(9, req))
 
     def save(self, out_path: Path, scene_label: str) -> Dict[str, int]:
         for ty in range(28):
             for tx in range(40):
                 code = int(self.fix_grid[ty, tx])
-                if code != 0xFF:
+                if code != 0x0FF:
                     tile, pal = self.hw.decode_fix_tile(code), self.hw.pal_rgb[int(self.fix_pal[ty, tx])]
                     for py in range(8):
                         for px in range(8):
@@ -281,11 +289,11 @@ def render_crimson_gore_arena(hw: NeoCdHardwareBanks, out_dir: Path) -> Dict[str
     c.draw_asset("fx_tracer_2", 176, 118); c.draw_asset("wpn_fireball_orb", 194, 84); c.draw_asset("wpn_plasma_bolt", 108, 82)
     c.draw_asset("wpn_mortar_shell", 226, 102); c.draw_asset("wpn_mortar_blast", 218, 122); c.draw_asset("c4_expl_1", 212, 134)
 
-    c.draw_asset("radar_frame", 252, 158); c.draw_asset("radar_ping_0", 268, 182)
-    c.draw_asset("radar_pip_br_red", 287, 182); c.draw_asset("radar_ping_1", 274, 170)
-    c.draw_asset("hud_arr_e_cyan", 298, 96)
+    c.draw_asset("radar_frame", 248, 176); c.draw_asset("radar_ping_0", 264, 200)
+    c.draw_asset("radar_pip_br_red", 283, 200); c.draw_asset("radar_ping_1", 270, 188)
+    c.draw_asset("hud_arr_e_cyan", 292, 96)
     c.draw_clean_hud("dutch_port", "06:18", 4, 82, 3, 9, "0542800", "0148", [4, 5, 3, 4, 3, 2], fps_val=60)
-    c.puts(14, 3, 3, "  BOMBE C4 AMORCÉE !  ")
+    c.puts(10, 5, 3, "  BOMBE C4 AMORCÉE !  ")
 
     st_main = c.save(out_dir / "preview_no_red_bullets_60fps.png", "NoRedBullets60FPS")
     Image.open(out_dir / "preview_no_red_bullets_60fps.png").save(out_dir / "preview_60fps_clean_combat.png")
