@@ -12,10 +12,11 @@ from __future__ import annotations
 import os
 from typing import Dict, List, Tuple
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageEnhance
 from scipy import ndimage
 
 from asset_utils import matte_magenta_clean, resolve_raw_asset
+from build_enemy_ext_anims import build_extended_enemy_animations
 
 
 def _dilate_rgb(rgb: np.ndarray, fg: np.ndarray, passes: int = 4) -> np.ndarray:
@@ -105,7 +106,10 @@ def _slice_char_frame(
     eff_scale = min(scale, (th - 2) / float(max(1, bh)))
     nw, nh = max(1, int(round(bw * eff_scale))), max(1, int(round(bh * eff_scale)))
     bled = _dilate_rgb(sub_rgb, sub_fg, passes=4)
-    res_rgb = np.array(Image.fromarray(bled, "RGB").resize((nw, nh), Image.Resampling.BOX), dtype=np.uint8)
+    bled_im = Image.fromarray(bled, "RGB")
+    if cloak_stage < 0:
+        bled_im = ImageEnhance.Sharpness(ImageEnhance.Contrast(bled_im).enhance(1.07)).enhance(1.18)
+    res_rgb = np.array(bled_im.resize((nw, nh), Image.Resampling.BOX), dtype=np.uint8)
     res_a = np.array(Image.fromarray((sub_fg.astype(np.uint8)) * 255, "L").resize((nw, nh), Image.Resampling.BOX), dtype=np.uint8)
 
     if cloak_stage >= 0:
@@ -120,7 +124,7 @@ def _slice_char_frame(
             edge = (res_a >= 76) & (~inner)
             res_m = edge | ((res_a >= 84) & ((xx & 1) == 0) & ((yy & 1) == 0))
     else:
-        res_m = res_a >= 102
+        res_m = res_a >= 100
 
     tcx = _torso_center_x(sub_fg) * eff_scale
     ox = int(round((tw * 0.5) - tcx))
@@ -145,10 +149,11 @@ def _slice_char_frame(
         p_fg = np.pad(fg_o, 1, mode="constant", constant_values=False)
         inter = p_fg[1:-1, 1:-1] & p_fg[:-2, 1:-1] & p_fg[2:, 1:-1] & p_fg[1:-1, :-2] & p_fg[1:-1, 2:]
         edge_px = fg_o & (~inter)
-        # Preserve glowing muzzle flashes & cyan slash/shockwave arcs on outer pixels
-        c_ed = rgba[edge_px, :3].astype(np.uint16)
-        bright_fx = (c_ed[:, 0] + c_ed[:, 1] + c_ed[:, 2]) >= 520
-        dark_ed = ((c_ed + np.array([20, 22, 18], dtype=np.uint16)) // 4).astype(np.uint8)
+        # Preserve glowing muzzle/flame flashes, cyan/silver slash arcs & vivid beret crests on outer pixels
+        c_ed = rgba[edge_px, :3].astype(np.int16)
+        c_max, c_min = c_ed.max(axis=1), c_ed.min(axis=1)
+        bright_fx = ((c_ed[:, 0] + c_ed[:, 1] + c_ed[:, 2]) >= 470) | ((c_max >= 210) & ((c_max - c_min) >= 115))
+        dark_ed = ((c_ed.astype(np.uint16) + np.array([18, 20, 16], dtype=np.uint16)) // 4).astype(np.uint8)
         dark_ed[bright_fx] = rgba[edge_px, :3][bright_fx]
         rgba[edge_px, :3] = dark_ed
 
@@ -228,7 +233,7 @@ def build_shock_char_animations(assets_dir: str, norm_dir: str) -> List[Dict[str
         ("en_guer_run", "guerrilla", (32, 48), ((407, 84, 167, 255), (582, 84, 174, 256), (780, 82, 150, 256),
                                                 (953, 81, 150, 255), (1126, 85, 149, 252), (1278, 85, 177, 255))),
         ("en_guer_hit", "guerrilla", (32, 48), ((968, 402, 144, 272), (1138, 421, 157, 253))),
-        ("en_mach_chg", "guerrilla", (48, 48), ((56, 389, 174, 285), (252, 443, 250, 228), (502, 422, 248, 249), (750, 440, 172, 234))),
+        ("en_mach_chg", "enemy_machete", (48, 48), ((56, 389, 174, 285), (252, 443, 250, 228), (502, 422, 248, 249), (750, 440, 172, 234))),
         ("en_sold_pat", "enemy_soldier", (32, 48), ((60, 739, 149, 270), (224, 739, 149, 270))),
         ("en_sold_run", "enemy_soldier", (32, 48), ((408, 755, 168, 254), (582, 754, 176, 255), (782, 753, 150, 255),
                                                     (956, 751, 150, 255), (1129, 754, 149, 251), (1282, 754, 175, 254))),
@@ -236,8 +241,8 @@ def build_shock_char_animations(assets_dir: str, norm_dir: str) -> List[Dict[str
         ("en_off_pat",  "enemy_officer", (32, 48), ((59, 1078, 119, 269), (195, 1078, 122, 269), (332, 1078, 120, 269), (470, 1078, 121, 268))),
         ("en_off_cmd",  "enemy_officer", (32, 48), ((605, 1080, 181, 267), (1317, 1080, 119, 268), (1455, 1080, 119, 267))),
         ("en_off_hit",  "enemy_officer", (32, 48), ((1750, 1099, 164, 247), (1916, 1140, 158, 201))),
-        ("en_hvy_wlk",  "enemy_soldier", (32, 48), ((56, 1416, 182, 266), (259, 1416, 184, 269), (464, 1417, 184, 265), (669, 1418, 184, 265))),
-        ("en_hvy_brc",  "enemy_soldier", (32, 48), ((884, 1479, 189, 204), (1094, 1479, 188, 204))),
+        ("en_hvy_wlk",  "enemy_heavy",   (32, 48), ((56, 1416, 182, 266), (259, 1416, 184, 269), (464, 1417, 184, 265), (669, 1418, 184, 265))),
+        ("en_hvy_brc",  "enemy_heavy",   (32, 48), ((884, 1479, 189, 204), (1094, 1479, 188, 204))),
     )
     for pref, grp, wh, boxes in enemy_sets:
         for i, cr in enumerate(boxes):
@@ -247,12 +252,12 @@ def build_shock_char_animations(assets_dir: str, norm_dir: str) -> List[Dict[str
     sc_pr = _ref_scale(pr, (17, 100, 155, 246), 41.0)
     sc_el = _ref_scale(pr, (10, 978, 199, 310), 43.0)
     pred_sets = (
-        ("pr_hunt_idle",  "pred_berserk", sc_pr, (32, 48), ((17, 100, 155, 246), (178, 100, 159, 246))),
-        ("pr_hunt_run",   "pred_berserk", sc_pr, (32, 48), ((361, 130, 159, 210), (533, 125, 133, 218), (662, 116, 165, 227),
+        ("pr_hunt_idle",  "pred_hunter",  sc_pr, (32, 48), ((17, 100, 155, 246), (178, 100, 159, 246))),
+        ("pr_hunt_run",   "pred_hunter",  sc_pr, (32, 48), ((361, 130, 159, 210), (533, 125, 133, 218), (662, 116, 165, 227),
                                                             (815, 115, 158, 227), (954, 115, 190, 225), (662, 116, 165, 227))),
-        ("pr_hunt_slash", "pred_berserk", sc_pr, (48, 48), ((1158, 71, 145, 275), (1284, 103, 178, 243), (1459, 102, 164, 244), (1633, 89, 214, 258))),
-        ("pr_hunt_leap",  "pred_berserk", sc_pr, (48, 48), ((1829, 36, 135, 287), (1974, 38, 190, 254), (2116, 114, 184, 228))),
-        ("pr_hunt_hit",   "pred_berserk", sc_pr, (32, 48), ((1337, 410, 151, 238), (1489, 413, 158, 235))),
+        ("pr_hunt_slash", "pred_hunter",  sc_pr, (48, 48), ((1158, 71, 145, 275), (1284, 103, 178, 243), (1459, 102, 164, 244), (1633, 89, 214, 258))),
+        ("pr_hunt_leap",  "pred_hunter",  sc_pr, (48, 48), ((1829, 36, 135, 287), (1974, 38, 190, 254), (2116, 114, 184, 228))),
+        ("pr_hunt_hit",   "pred_hunter",  sc_pr, (32, 48), ((1337, 410, 151, 238), (1489, 413, 158, 235))),
         ("pr_berz_run",   "pred_berserk", sc_pr, (32, 48), ((18, 714, 164, 239), (190, 716, 164, 235), (365, 722, 160, 230),
                                                             (546, 724, 160, 232), (715, 723, 184, 233), (365, 722, 160, 230))),
         ("pr_berz_slash", "pred_berserk", sc_pr, (48, 48), ((919, 690, 163, 268), (1094, 698, 204, 259), (1274, 717, 206, 239), (1462, 713, 222, 244))),
@@ -272,4 +277,5 @@ def build_shock_char_animations(assets_dir: str, norm_dir: str) -> List[Dict[str
     for ci, cr in enumerate(cloak_boxes):
         out.append(_slice_char_frame(pr, cr, (32, 48), sc_pr, norm_dir, f"pr_hunt_cloak_{ci}", "predator_cloak", cloak_stage=ci))
 
+    out.extend(build_extended_enemy_animations(assets_dir, norm_dir, _slice_char_frame, _ref_scale))
     return out

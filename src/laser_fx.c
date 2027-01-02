@@ -4,6 +4,7 @@
  */
 
 #include "enemies_priv.h"
+#include "anim.h"
 #include "gore_fx.h"
 #include "director.h"
 #include "player.h"
@@ -22,38 +23,49 @@
 void enemy_apply_damage_ex(u8 idx, u8 dmg, u8 is_reveal, u8 is_trap, u8 heavy_gore, u8 shot_hflip) {
     enemy_slot_t *e = &g_enemy_pool[idx];
     s16 ex, ey;
-    u8 is_pred, is_elite;
+    u8 kind, sc, is_pred, is_alien, is_elite, is_flamer;
     if (!enemy_is_active(e)) return;
 
     ex = FP_TO_PX(e->x_fp);
     ey = FP_TO_PX(e->y_fp);
-    is_pred = (u8)(enemy_kind(e) == ENEMY_PREDATOR_SCOUT);
+    kind = enemy_kind(e);
+    sc = e->sub_class;
+    is_pred = (u8)(kind == ENEMY_PREDATOR_SCOUT);
+    is_alien = (u8)(is_pred != 0u || (kind == ENEMY_HOUND && sc != 0u));
     is_elite = enemy_is_elite(e);
+    is_flamer = (u8)(kind == ENEMY_GUERRILLA && sc == EN_CLASS_FLAMER);
 
     if (is_pred != 0u) {
         u8 want2 = (is_reveal != 0u) ? (u8)(PRED_DECLOAK_FRAMES >> 1) : 60u;
         if (e->decloak2 == 0u && is_reveal != 0u) sound_play_sfx(SND_SFX_PREDATOR_CLICK);
         if (e->decloak2 < want2) e->decloak2 = want2;
     }
+    /* L'Artilleur Blindé en garde accroupie encaisse -1 dégât sur les tirs standards */
+    if (kind == ENEMY_GUERRILLA && sc == EN_CLASS_HEAVY &&
+        enemy_move_mode(e) == EMOVE_BRACE_WINDUP && is_trap == 0u && dmg > 1u) {
+        dmg = (u8)(dmg - 1u);
+    }
     e->flags = (u8)((e->flags & ~EF_HIT_MASK) | (2u << EF_HIT_SHIFT));
 
     if (e->hp > dmg) {
         e->hp = (u8)(e->hp - dmg);
-        gore_fx_on_hit(ex, ey, shot_hflip, is_pred);
+        gore_fx_on_hit(ex, ey, shot_hflip, is_alien);
         player_add_score(15u);
         return;
     }
 
     {
-        u16 base_pts = (is_trap != 0u) ? 2500u :
-                       ((is_elite != 0u) ? 4000u : ((is_pred != 0u) ? 500u : 120u));
+        u16 base_pts = (is_trap != 0u) ? 2500u
+                     : ((is_elite != 0u) ? 4000u
+                     : ((is_pred != 0u) ? 650u
+                     : ((kind == ENEMY_HOUND || sc >= EN_CLASS_OFFICER) ? 240u : 120u)));
         if (pl_mud_ambush_bonus() != 0u) base_pts = (u16)(base_pts + 500u);
-        if (is_pred != 0u || is_trap != 0u) {
+        if (is_pred != 0u || is_trap != 0u || is_flamer != 0u) {
             destructibles_spawn_explosion(ex, (s16)(ey - 10));
         }
 
-        /* 1. Geyser Rouge (ou Vert Fluo Predator) + Mare de Sang 16x16 instantanés ! */
-        gore_fx_on_kill(ex, ey, is_pred, (u8)(heavy_gore != 0u || is_trap != 0u));
+        /* 1. Geyser Rouge (ou Vert Fluo Predator/Xéno-Molosse) + Mare de Sang 16x16 instantanés ! */
+        gore_fx_on_kill(ex, ey, is_alien, (u8)(heavy_gore != 0u || is_trap != 0u || is_flamer != 0u));
 
         /* 2. Plaque Militaire + Trophée Tête de Predator (quota max 2 en Diff 0..2, 0 en Extrême) */
         weapons_drop_dog_tag_ex(ex, ey, is_pred);
@@ -62,12 +74,17 @@ void enemy_apply_damage_ex(u8 idx, u8 dmg, u8 is_reveal, u8 is_trap, u8 heavy_go
             timed_bombs_try_drop(ex, (s16)(ey + 6), (is_elite != 0u) ? 255u : 96u, 1u);
             if (is_elite != 0u) player_add_dog_tags_bulk(12u);
         } else {
-            timed_bombs_try_drop(ex, (s16)(ey + 5), 31u, (u8)(idx & 1u));
+            timed_bombs_try_drop(ex, (s16)(ey + 5), is_flamer ? 96u : 31u, (u8)(idx & 1u));
         }
 
-        /* 3. Libération SUR-LE-CHAMP du slot ennemi à cette même frame (0 cadavre au sol !) */
+        /* 3. Libération SUR-LE-CHAMP du slot ennemi (et déflagration de la cuve du Sapeur Pyromane !) */
         enemy_kill_slot(idx);
         squad_register_kill_ex(base_pts, 0u, is_trap);
+        if (is_flamer != 0u && heavy_gore == 0u) {
+            sound_play_sfx(SND_SFX_LOG_EXPLODE);
+            enemies_repel_radius(ex, ey, 52, 10u);
+            enemies_aoe_blast_gore(ex, ey, 44, 3u, 60u, 1u);
+        }
     }
 }
 

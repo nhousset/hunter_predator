@@ -60,7 +60,9 @@ void spawner_init(s16 start_px, s16 start_py) {
     for (k = 0u; k < init_n; k++) {
         s16 sx = (s16)(start_px + k_init_off[k][0]);
         s16 sy = (s16)(start_py + k_init_off[k][1]);
-        u8 kind = (zone == BIOME_ZONE3_SANCTUARY) ? ENEMY_PREDATOR_SCOUT : ENEMY_GUERRILLA;
+        u8 kind = (zone == BIOME_ZONE3_SANCTUARY)
+                ? (((k & 3u) == 3u) ? ENEMY_HOUND : ENEMY_PREDATOR_SCOUT)
+                : (((k == 5u) ? ENEMY_HOUND : ENEMY_GUERRILLA));
         u8 elite = (zone == BIOME_ZONE3_SANCTUARY) ? 1u : 0u;
         if (sx < 64) sx = 64; else if (sx > (WORLD_WIDTH_PX - 64)) sx = (s16)(WORLD_WIDTH_PX - 64);
         if (sy < 64) sy = 64; else if (sy > (WORLD_HEIGHT_PX - 64)) sy = (s16)(WORLD_HEIGHT_PX - 64);
@@ -80,7 +82,8 @@ static void spawn_platoon(const player_t *pl, u8 avail_slots, u8 skulls) {
     g_wave_side = (u8)((side + 1u) & 3u);
 
     for (k = 0u; k < squad_sz; k++) {
-        s16 dist = (s16)(176 + (s16)(rng_u8() & 31u));
+        u8 r = rng_u8();
+        s16 dist = (s16)(176 + (s16)(r & 31u));
         s16 sx, sy;
         u8 kind = ENEMY_GUERRILLA, is_elite = 0u;
 
@@ -107,11 +110,21 @@ static void spawn_platoon(const player_t *pl, u8 avail_slots, u8 skulls) {
         }
 
         if (zone == BIOME_ZONE3_SANCTUARY) {
-            /* Zone 3 : 100 % Predators d'élite, ZÉRO soldat humain ! */
-            kind = ENEMY_PREDATOR_SCOUT;
+            /* Zone 3 : 0 humain — 4 Castes de Predators d'Élite + Meutes de Xéno-Molosses Alpha ! */
+            kind = (k == 2u && ((r & 3u) == 0u)) ? ENEMY_HOUND : ENEMY_PREDATOR_SCOUT;
             is_elite = 1u;
         } else if (zone == BIOME_ZONE2_VILLAGE) {
-            if (k == 1u && (rng_u8() < (u8)(40u + skulls * 16u))) {
+            if (k == 1u && (r < (u8)(44u + skulls * 16u))) {
+                kind = ENEMY_PREDATOR_SCOUT;
+                is_elite = (u8)(skulls >= 3u && ((r & 3u) == 0u));
+            } else if (k == 2u && ((r & 3u) == 1u)) {
+                kind = ENEMY_HOUND;
+            }
+        } else {
+            /* Zone 1 Canyon : Éclaireurs, Commandos Ghillie, Machettes & Meutes de Molosses */
+            if (k == 2u && ((r & 3u) == 0u)) {
+                kind = ENEMY_HOUND;
+            } else if (k == 1u && skulls >= 3u && (r < 36u)) {
                 kind = ENEMY_PREDATOR_SCOUT;
             }
         }

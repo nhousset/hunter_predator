@@ -47,6 +47,10 @@ FIXED_GROUP_SLOT: Dict[str, int] = {
     "deck_mini_p3": 105,   "deck_mini_p4": 106,
     "enemy_officer": 107,  "enemy_soldier": 108,
     "pred_berserk": 109,   "elder_staff": 110,
+    "pred_hunter": 111,    "enemy_machete": 112,
+    "enemy_heavy": 113,    "enemy_commando": 114,
+    "enemy_flamer": 115,   "pred_spear": 116,
+    "pred_shadow": 117,
 }
 
 HERO_MUD_DERIVE: Tuple[Tuple[int, int, str, bool], ...] = (
@@ -59,14 +63,19 @@ HERO_MUD_DERIVE: Tuple[Tuple[int, int, str, bool], ...] = (
 
 from build_continuous_maps import build_all_continuous_maps, emit_continuous_maps_c
 
-MPAL_FIRST_SLOT = 111
-MPAL_CLUSTER_COUNT = 114
+MPAL_FIRST_SLOT = 118
+MPAL_CLUSTER_COUNT = 108
 
 
 def extract_15_ng_colors(pixels_rgb: np.ndarray) -> Tuple[np.ndarray, List[int]]:
     if pixels_rgb.shape[0] == 0:
         return np.zeros((15, 3), dtype=np.int32), [0x8000] * 16
-    sample = pixels_rgb[:: max(1, pixels_rgb.shape[0] // 24576)] if pixels_rgb.shape[0] > 24576 else pixels_rgb
+    sample = pixels_rgb[:: max(1, pixels_rgb.shape[0] // 20480)] if pixels_rgb.shape[0] > 20480 else pixels_rgb
+    c_max, c_min = sample.max(axis=1), sample.min(axis=1)
+    vivid = sample[((c_max.astype(np.int16) - c_min.astype(np.int16)) >= 90) & (c_max >= 155)]
+    if 0 < vivid.shape[0] < (sample.shape[0] // 4):
+        v_sub = vivid[:: max(1, vivid.shape[0] // 4096)]
+        sample = np.concatenate([sample, v_sub, v_sub, v_sub], axis=0)
     q = Image.fromarray(sample.reshape(1, -1, 3), mode="RGB").quantize(
         colors=15, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE
     )

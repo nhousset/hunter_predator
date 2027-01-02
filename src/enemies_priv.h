@@ -1,5 +1,5 @@
 /*
- * enemies_priv.h — Slot 32 Octets Aligné MC68000 (lsl #5), Liste Compacte & Grille 64x64 O(1)
+ * enemies_priv.h — Slot 32 Octets Aligné MC68000 (lsl #5), États Tactiques & Grille 64x64 O(1)
  * HUNTER PREDATOR — SNK Neo Geo CD / CDZ (4:3 Horizontal 320x224, 100% Français)
  */
 
@@ -21,7 +21,17 @@
 #define EF_ELITE                0x08u
 #define EF_HIT_SHIFT            4u
 #define EF_HIT_MASK             0x30u
+#define EF_RALLIED              0x40u   /* Boost d'adrénaline donné par l'Officier Béret Rouge */
 #define EF_ACTIVE               0x80u
+
+/* Manœuvres tactiques stockées dans wander_dir lorsque EF_WANDER == 0 (0 octet ajouté !) */
+#define EMOVE_CHASE             0u
+#define EMOVE_FLANK_L           1u
+#define EMOVE_FLANK_R           2u
+#define EMOVE_ROLL_DODGE        3u      /* Roulade Commando Ghillie / Pas d'Ombre Predator Fantôme */
+#define EMOVE_BRACE_WINDUP      4u      /* Garde Blindée Heavy / Élan Molosse / Pression Pyromane  */
+#define EMOVE_LEAP_LUNGE        5u      /* Bond Molosse / Saut Hunter / Fente Lance Royale         */
+#define EMOVE_RALLY_CMD         6u      /* Ordre Radio d'Officier accélérant le peloton            */
 
 /* Structure strictement de 32 octets : indexation g_enemy_pool[idx] en 1 seul décalage (idx << 5) ! */
 typedef struct {
@@ -33,10 +43,10 @@ typedef struct {
     u8  active_pos;
     u8  next_spatial;
     s8  facing_x;
-    u8  wander_dir;
-    u8  wander_timer;
-    u8  octants;                /* bits 0..2: move_octant, bits 4..6: target_octant */
-    u8  sub_class;              /* Humain: EN_CLASS_0..4 ; Predator: 0=Bio-Mask, 1=Berserker */
+    u8  wander_dir;             /* EF_WANDER=1: octant 0..7 ; EF_WANDER=0: EMOVE_*      */
+    u8  wander_timer;           /* Timer de patrouille ou durée de la manœuvre EMOVE_*  */
+    u8  octants;                /* bits 0..2: move_octant, bits 4..6: target_octant     */
+    u8  sub_class;              /* Humain: EN_CLASS_0..6 ; Hound: 0..1 ; Pred: 0..3     */
     u8  stun_timer;
     u8  prof_frame;
     u8  anim_phase;
@@ -53,13 +63,18 @@ extern u8           g_active_enemies;
 extern u8           g_enemy_spatial_head[ENEMY_SPATIAL_CELLS];
 extern u8           g_enemy_frame_tick;
 
-static inline u8 enemy_is_active(const enemy_slot_t *e) { return (u8)((e->flags & EF_ACTIVE) != 0u); }
-static inline u8 enemy_kind(const enemy_slot_t *e)      { return (u8)(e->flags & EF_KIND_MASK); }
-static inline u8 enemy_is_elite(const enemy_slot_t *e)  { return (u8)((e->flags & EF_ELITE) != 0u); }
-static inline u8 enemy_hit_flash(const enemy_slot_t *e) { return (u8)((e->flags & EF_HIT_MASK) >> EF_HIT_SHIFT); }
+static inline u8 enemy_is_active(const enemy_slot_t *e)  { return (u8)((e->flags & EF_ACTIVE) != 0u); }
+static inline u8 enemy_kind(const enemy_slot_t *e)       { return (u8)(e->flags & EF_KIND_MASK); }
+static inline u8 enemy_is_elite(const enemy_slot_t *e)   { return (u8)((e->flags & EF_ELITE) != 0u); }
+static inline u8 enemy_is_rallied(const enemy_slot_t *e) { return (u8)((e->flags & EF_RALLIED) != 0u); }
+static inline u8 enemy_hit_flash(const enemy_slot_t *e)  { return (u8)((e->flags & EF_HIT_MASK) >> EF_HIT_SHIFT); }
+static inline u8 enemy_move_mode(const enemy_slot_t *e)  {
+    return ((e->flags & EF_WANDER) != 0u) ? EMOVE_CHASE : e->wander_dir;
+}
 
 void enemy_spawn_at(u8 kind, s16 wx, s16 wy, u8 is_elite);
 void enemy_kill_slot(u8 idx);
+void enemy_steer_tactical_ai(u8 idx, enemy_slot_t *e, u8 kind, s16 ex, s16 ey, s16 dx, s16 dy, s16 dist_m, u8 loop);
 void enemy_apply_damage_ex(u8 idx, u8 dmg, u8 is_reveal, u8 is_trap, u8 heavy_gore, u8 shot_hflip);
 
 #endif /* HUNTER_ENEMIES_PRIV_H */

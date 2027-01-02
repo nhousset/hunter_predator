@@ -12,7 +12,11 @@ NEOCD_DIR       := $(BUILD_DIR)/neocd
 CDDA_DIR        := $(NEOCD_DIR)/cdda
 DISC_DIR        := $(NEOCD_DIR)/disc
 
+ifneq ($(shell python3 -c "import numpy" 2>/dev/null && echo ok),)
 PYTHON          := python3
+else
+PYTHON          := /usr/bin/python3
+endif
 
 ifneq ($(shell command -v m68k-neogeo-elf-gcc 2>/dev/null),)
 M68K_PREFIX     := m68k-neogeo-elf-
@@ -103,6 +107,7 @@ OBJS            := $(CRT0_OBJ) \
                    $(OBJ_DIR)/timed_bombs.o \
                    $(OBJ_DIR)/spawner.o \
                    $(OBJ_DIR)/enemies.o \
+                   $(OBJ_DIR)/enemy_ai.o \
                    $(OBJ_DIR)/laser_fx.o \
                    $(OBJ_DIR)/crom_assets.o \
                    $(OBJ_DIR)/continuous_maps.o
@@ -142,6 +147,7 @@ $(SCREENS_STAMP): tools/build_screens_audio.py \
                   tools/build_jungle_decor.py \
                   tools/build_shock_bgs.py \
                   tools/build_shock_anims.py \
+                  tools/build_enemy_ext_anims.py \
                   tools/build_adpcma_sfx.py \
                   tools/asset_utils.py \
                   $(NORM_DIR)/manifest_sprites.json \

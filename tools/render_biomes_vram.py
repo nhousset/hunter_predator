@@ -130,12 +130,12 @@ def render_biome_campaign_vram_previews(hw: Any, fix_pals: List[List[int]], out_
     sim.stage_band("prop", "trap_barrel", 268, 56)
 
     z1_enemies = [
-        ("en_guer_run_2", 162, 62, True),     # North landing of Left Bridge
-        ("en_mach_chg_1", 116, 108, True),    # Charging down Left Oblique Bridge!
-        ("en_guer_hit_0", 136, 88, True),     # Hit mid-bridge on Left Oblique Bridge!
-        ("en_guer_run_4", 264, 114, True),    # Crossing Right Oblique Bridge!
-        ("en_mach_chg_2", 236, 152, True),    # Lower approach of Right Oblique Bridge!
-        ("en_guer_pat_1", 206, 52, True),
+        ("en_guer_s_1",   162,  62, False),   # 8-Way South-facing scout descending Left Bridge!
+        ("en_mach_chg_2", 116, 108, True),    # Charging down Left Oblique Bridge with silver slash!
+        ("en_guer_hit_0", 136,  88, True),    # Hit mid-bridge on Left Oblique Bridge!
+        ("en_cmd_rol_1",  264, 114, True),    # Ghillie Commando somersault dive-rolling on Right Bridge!
+        ("xhound_pnc_2",  236, 154, True),    # Spined War-Hound leaping at Right Bridge landing!
+        ("en_cmd_atk_1",  206,  56, True),    # Ghillie Commando dual-dagger silver slash!
     ]
     for _, fx, fy, _ in z1_enemies:
         sim.stage_band("shadow", "fx_shadow_oval", fx - 8, fy - 8)
@@ -214,11 +214,11 @@ def render_biome_campaign_vram_previews(hw: Any, fix_pals: List[List[int]], out_
     sim.stage_band("prop", "prop_crate_0", 214, 48)
 
     river_enemies = [
-        ("en_off_cmd_1", 102, 74, False),
-        ("en_sold_run_2", 132, 92, True),
-        ("en_sold_hit_0", 98, 118, True),     # Shot right on the wooden river bridge!
-        ("en_mach_chg_2", 224, 78, True),
-        ("en_sold_run_4", 252, 188, True),
+        ("en_off_cmd_0",  102,  74, False),   # Red-Beret Officer rallying platoon!
+        ("en_flm_atk_2",  134,  94, True),    # Pyro Sapper swinging fiery flame-torch arc!
+        ("en_sold_hit_0",  98, 118, True),    # Shot right on the wooden river bridge!
+        ("en_cmd_atk_1",  224,  78, True),    # Ghillie Commando dual-dagger lunge!
+        ("xhound_run_1",  252, 188, True),    # Guard War-Hound flanking river bank!
     ]
     for _, fx, fy, _ in river_enemies:
         sim.stage_band("shadow", "fx_shadow_oval", fx - 8, fy - 8)
@@ -277,12 +277,12 @@ def render_biome_campaign_vram_previews(hw: Any, fix_pals: List[List[int]], out_
     sim.stage_band("prop", "prop_chest_0", 284, 88)
 
     vill_enemies = [
-        ("en_off_cmd_1", 152, 118, False),
-        ("en_sold_run_2", 268, 98, True),
-        ("en_hvy_wlk_1", 294, 138, True),
+        ("en_off_atk_0",  152, 118, False),
+        ("en_flm_atk_3",  268,  98, True),
+        ("en_hvy_brc_0",  294, 138, True),
         ("en_sold_hit_0", 242, 146, True),
-        ("en_mach_chg_3", 98, 172, False),
-        ("en_sold_run_4", 214, 194, True),
+        ("en_cmd_atk_2",   98, 172, False),
+        ("en_sold_atk_1", 214, 194, True),
     ]
     for _, fx, fy, _ in vill_enemies:
         sim.stage_band("shadow", "fx_shadow_oval", fx - 8, fy - 8)
@@ -320,7 +320,7 @@ def render_biome_campaign_vram_previews(hw: Any, fix_pals: List[List[int]], out_
     #    ZERO humans) + Boss Elder Predator battling on the engraved circular
     #    stone arena directly in front of the Monumental Stone Head!
     # =========================================================================
-    z2_tiles = sim.biome_tile_set(2) | sim.asset_tile_set(("z2_hut_", "en_off_", "en_sold_"))
+    z2_tiles = sim.biome_tile_set(2) | sim.asset_tile_set(("z2_hut_", "en_off_", "en_sold_", "en_cmd_", "en_flm_"))
     sim.set_biome_backdrop(PAL_Z3_TEMPLE, nightfall=False)
     sim.set_bg_enabled(1)
     sim.purge_all_sprites_and_cache()
@@ -340,11 +340,11 @@ def render_biome_campaign_vram_previews(hw: Any, fix_pals: List[List[int]], out_
 
     z3_predators = [
         ("pr_hunt_cloak_1", 68, 138, False),
-        ("pr_berz_slash_1", 104, 158, False),
-        ("pr_hunt_leap_1", 226, 144, True),
-        ("pr_berz_run_3", 248, 176, True),
-        ("pr_hunt_slash_2", 78, 188, False),
-        ("pr_hunt_cloak_2", 206, 196, True),
+        ("pr_spr_atk_1",   104, 158, False),  # Royal Crimson-Gold Spear Predator cyan Combi-Spear sweep!
+        ("pr_shd_dsh_1",   226, 144, True),   # Shadow Assassin Predator cyan phase-step dash!
+        ("pr_berz_run_3",  248, 176, True),
+        ("pr_shd_atk_1",    78, 190, False),  # Shadow Assassin Predator cross-scimitar slash!
+        ("xhound_pnc_1",   206, 196, True),   # Alpha Xeno War-Hound pouncing in Sanctuary!
     ]
     for _, fx, fy, _ in z3_predators:
         sim.stage_band("shadow", "fx_shadow_oval", fx - 8, fy - 8)

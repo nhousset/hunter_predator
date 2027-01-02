@@ -295,7 +295,7 @@ class StatefulLspc2Simulator:
                 pix = self.hw.decode_spr_tile(t_idx)[:, ::-1] if (attr & 1) else self.hw.decode_spr_tile(t_idx)
                 pslot = (attr >> 8) & 0xFF
                 pal = self.hw.pal_rgb.get(pslot, self.hw.pal_rgb[0])
-                if self.nightfall and (pslot >= 111 or pslot == 79):
+                if self.nightfall and (pslot >= 118 or pslot == 79):
                     pal = ((pal.astype(np.uint16) * 13) >> 4).astype(np.uint8)
                 sy_t = cur_sy + t * 16
                 for ty in range(16):

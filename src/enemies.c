@@ -1,6 +1,6 @@
 /*
- * enemies.c — Troupes & Predators 32x48/48x48 Style Shock Troopers @ 60 FPS (Zéro Boulette Rouge)
- * HUNTER PREDATOR — SNK Neo Geo CD / CDZ (4:3 Horizontal 320x224, 100% Français)
+ * enemies.c — 7 Troupes, Xéno-Molosses & 4 Castes Predator @ 60 FPS (8-Voies, Roulades, Bonds & Flancs)
+ * HUNTER PREDATOR — SNK Neo Geo CD / CDZ (4:3 Horizontal 320x224, 100% Français, Zéro Boulette Rouge)
  */
 
 #include "enemies_priv.h"
@@ -35,6 +35,10 @@ static const s8 k_wdirs_y[8] = { -1, -1,  0,  1,  1,  1,  0, -1 };
 
 static void add_enemy_repel(enemy_slot_t *e, s16 dx, s16 dy, s16 imp) {
     s32 pvx = (s32)e->push_vx_fp, pvy = (s32)e->push_vy_fp;
+    if (enemy_kind(e) == ENEMY_GUERRILLA && e->sub_class == EN_CLASS_HEAVY &&
+        enemy_move_mode(e) == EMOVE_BRACE_WINDUP) {
+        imp = (s16)(imp >> 1);
+    }
     physics_add_soft_repel_24_8(&pvx, &pvy, dx, dy, imp);
     e->push_vx_fp = (s16)pvx; e->push_vy_fp = (s16)pvy;
 }
@@ -62,8 +66,7 @@ static void rebuild_enemy_spatial_grid(void) {
 
 void enemy_kill_slot(u8 idx) {
     enemy_slot_t *e = &g_enemy_pool[idx];
-    u8 pos, last_slot;
-    u16 cell;
+    u8 pos, last_slot; u16 cell;
     if (!enemy_is_active(e)) return;
 
     cell = (u16)(e->spatial_cell & 2047u);
@@ -77,7 +80,6 @@ void enemy_kill_slot(u8 idx) {
         }
     }
 
-    /* Disparition immédiate à PV <= 0 derrière le geyser + mare de sang (hd_blood_gore_fx) ! */
     pos = e->active_pos;
     e->hp = 0u; e->flags = 0u;
     free_enemy_ids[g_free_enemy_top++] = idx;
@@ -90,19 +92,27 @@ void enemy_kill_slot(u8 idx) {
 }
 
 void enemy_spawn_at(u8 kind, s16 wx, s16 wy, u8 is_elite) {
-    static const u8 k_z2_classes[4] = { EN_CLASS_SOLDIER, EN_CLASS_OFFICER, EN_CLASS_MACHETE, EN_CLASS_HEAVY };
+    static const u8 k_z1_classes[8] = {
+        EN_CLASS_GUERRILLA, EN_CLASS_GUERRILLA, EN_CLASS_MACHETE, EN_CLASS_GUERRILLA,
+        EN_CLASS_COMMANDO,  EN_CLASS_GUERRILLA, EN_CLASS_MACHETE, EN_CLASS_SOLDIER
+    };
+    static const u8 k_z2_classes[8] = {
+        EN_CLASS_SOLDIER,  EN_CLASS_OFFICER, EN_CLASS_MACHETE, EN_CLASS_HEAVY,
+        EN_CLASS_COMMANDO, EN_CLASS_FLAMER,  EN_CLASS_SOLDIER, EN_CLASS_HEAVY
+    };
+    static const u8 k_human_base_hp[EN_HUMAN_CLASS_COUNT] = { 3u, 3u, 4u, 5u, 7u, 4u, 6u };
     u8 zone = biomes_get_current_zone();
     u8 loop = rpg_get_run()->current_loop, skulls = hunt_xp_get_threat_skulls();
     u8 bonus_hp = (u8)(((loop > 1u) ? ((loop - 1u) << 1) : 0u) + ((skulls > 1u) ? (skulls - 1u) : 0u));
-    u8 slot, sub_c = 0u;
+    u8 slot, sub_c = 0u, rnd = rng_u8();
     enemy_slot_t *e; u16 cell;
 
     if (g_free_enemy_top == 0u || map_blocks_move_px(wx, wy) != 0u) return;
     if (bonus_hp > 10u) bonus_hp = 10u;
 
-    /* Zone 3 Sanctuaire : 100% Predators d'Élite ultra-résistants (PV x2.5, ZÉRO humain) ! */
+    /* Zone 3 Sanctuaire : 0 soldat humain — uniquement les 4 Castes Predator & Xéno-Molosses Alpha ! */
     if (zone == BIOME_ZONE3_SANCTUARY) {
-        kind = ENEMY_PREDATOR_SCOUT;
+        if (kind == ENEMY_GUERRILLA) kind = ENEMY_PREDATOR_SCOUT;
         is_elite = 1u;
     }
 
@@ -113,25 +123,33 @@ void enemy_spawn_at(u8 kind, s16 wx, s16 wy, u8 is_elite) {
     e->vx_fp = 0; e->vy_fp = 0; e->push_vx_fp = 0; e->push_vy_fp = 0;
 
     if (kind == ENEMY_PREDATOR_SCOUT) {
-        sub_c = (zone == BIOME_ZONE3_SANCTUARY) ? (u8)(slot & 1u) : (u8)((is_elite != 0u) ? 1u : 0u);
-        e->hp = (zone == BIOME_ZONE3_SANCTUARY) ? (u8)(20u + (bonus_hp << 1))
-              : ((is_elite != 0u) ? (u8)(16u + bonus_hp) : (u8)(8u + bonus_hp));
+        if (zone == BIOME_ZONE3_SANCTUARY) {
+            sub_c = (u8)((slot + rnd) & 3u); /* 4 Castes : Hunter, Berserker, Lancier Royal, Fantôme */
+            e->hp = (u8)(19u + (bonus_hp << 1) + ((sub_c == PR_CASTE_SPEAR) ? 4u : 0u));
+        } else if (is_elite != 0u) {
+            sub_c = (u8)(1u + ((slot + rnd) & 1u) + (((rnd & 4u) != 0u && skulls >= 3u) ? 1u : 0u));
+            if (sub_c >= PR_CASTE_COUNT) sub_c = PR_CASTE_SHADOW;
+            e->hp = (u8)(15u + bonus_hp + ((sub_c == PR_CASTE_SPEAR) ? 3u : 0u));
+        } else {
+            sub_c = ((rnd & 3u) == 3u) ? PR_CASTE_SHADOW : PR_CASTE_HUNTER;
+            e->hp = (u8)(8u + bonus_hp);
+        }
     } else if (kind == ENEMY_HOUND) {
-        sub_c = EN_CLASS_MACHETE;
-        e->hp = (u8)(3u + (bonus_hp >> 1));
+        sub_c = (zone == BIOME_ZONE3_SANCTUARY) ? 1u : 0u;
+        e->hp = (zone == BIOME_ZONE3_SANCTUARY) ? (u8)(10u + bonus_hp) : (u8)(4u + (bonus_hp >> 1));
     } else {
-        sub_c = (zone == BIOME_ZONE1_CANYON)
-              ? (((slot & 3u) == 2u) ? EN_CLASS_MACHETE : EN_CLASS_GUERRILLA)
-              : k_z2_classes[(slot + rng_u8()) & 3u];
-        e->hp = (u8)(3u + (bonus_hp >> 1) + ((sub_c == EN_CLASS_HEAVY) ? 3u : ((sub_c == EN_CLASS_OFFICER) ? 1u : 0u)));
+        u8 pick = (u8)((slot + rnd) & 7u);
+        sub_c = (zone == BIOME_ZONE1_CANYON) ? k_z1_classes[pick] : k_z2_classes[pick];
+        e->hp = (u8)(k_human_base_hp[sub_c] + (bonus_hp >> 1));
     }
 
     e->sub_class = sub_c;
-    e->attack_cd = 0u; e->stun_timer = 0u;
+    e->attack_cd = (u8)(10u + (slot & 15u)); e->stun_timer = 0u;
     e->anim_phase = (u8)(slot << 4); e->prof_frame = (u8)(slot & 3u);
     e->octants = (u8)((OCT_S << 4) | OCT_S); e->facing_x = 1;
-    e->decloak2 = (sub_c != 0u) ? 90u : 28u;
-    e->wander_dir = 4u; e->wander_timer = 1u;
+    e->decloak2 = (kind == ENEMY_PREDATOR_SCOUT && (sub_c == PR_CASTE_HUNTER || sub_c == PR_CASTE_SHADOW)) ? 26u : 90u;
+    e->wander_dir = ((slot & 1u) != 0u) ? EMOVE_FLANK_L : EMOVE_FLANK_R;
+    e->wander_timer = (u8)(14u + (rnd & 15u));
     e->flags = (u8)(EF_ACTIVE | (kind & EF_KIND_MASK) | ((is_elite != 0u) ? EF_ELITE : 0u));
     e->active_pos = g_active_enemies;
     active_enemy_ids[g_active_enemies++] = slot;
@@ -192,10 +210,11 @@ void enemies_update(void) {
     for (k = 0u; k < g_active_enemies; k++) {
         u8 idx = active_enemy_ids[k];
         enemy_slot_t *e = &g_enemy_pool[idx];
-        s16 ex, ey, dx, dy, dist_m;
+        s16 ex, ey, dx, dy, dist_m, hit_r;
         u8 blk = 0u, prev_step, kind, cur_oct, tgt_oct;
 
         if ((e->flags & EF_HIT_MASK) != 0u) e->flags = (u8)(e->flags - (1u << EF_HIT_SHIFT));
+        if ((g_enemy_frame_tick & 63u) == 0u) e->flags &= (u8)~EF_RALLIED;
         if (even_frame != 0u && e->decloak2 > 0u) e->decloak2--;
         if (e->attack_cd > 0u) e->attack_cd--;
 
@@ -208,7 +227,7 @@ void enemies_update(void) {
             continue;
         }
         prev_step = (u8)(e->anim_phase >> 4);
-        e->anim_phase = (u8)(e->anim_phase + 4u);
+        e->anim_phase = (u8)(e->anim_phase + ((enemy_move_mode(e) == EMOVE_ROLL_DODGE || enemy_move_mode(e) == EMOVE_LEAP_LUNGE) ? 6u : 4u));
         if ((u8)(e->anim_phase >> 4) != prev_step)
             e->prof_frame = (u8)((e->prof_frame + 1u >= 6u) ? 0u : (e->prof_frame + 1u));
 
@@ -216,7 +235,7 @@ void enemies_update(void) {
         dx = (s16)(pl->px - ex); dy = (s16)(pl->py - ey);
         dist_m = manhattan16(dx, dy);
 
-        if ((e->flags & EF_WANDER) == 0u && dist_m > 96 && ((idx & 3u) != tick3) && ((e->vx_fp | e->vy_fp) != 0)) {
+        if ((e->flags & EF_WANDER) == 0u && dist_m > 116 && ((idx & 3u) != tick3) && ((e->vx_fp | e->vy_fp) != 0)) {
             s32 nx = e->x_fp + (s32)e->vx_fp + (s32)e->push_vx_fp;
             s32 ny = e->y_fp + (s32)e->vy_fp + (s32)e->push_vy_fp;
             if (map_blocks_move_px(FP_TO_PX(nx), (s16)(FP_TO_PX(ny) - FOOT_CENTER_Y_OFF)) == 0u) {
@@ -228,8 +247,11 @@ void enemies_update(void) {
             continue;
         }
 
-        if (pl->in_cover != 0u && dist_m >= 24) e->flags |= EF_WANDER;
-        else if (pl->in_cover == 0u)            e->flags &= (u8)~EF_WANDER;
+        if (pl->in_cover != 0u && dist_m >= 24) {
+            if ((e->flags & EF_WANDER) == 0u) { e->flags |= EF_WANDER; e->wander_timer = 1u; }
+        } else if (pl->in_cover == 0u && (e->flags & EF_WANDER) != 0u) {
+            e->flags &= (u8)~EF_WANDER; e->wander_dir = EMOVE_CHASE; e->wander_timer = 16u;
+        }
 
         kind = enemy_kind(e);
         if ((e->flags & EF_WANDER) != 0u) {
@@ -244,41 +266,27 @@ void enemies_update(void) {
             e->vx_fp = (wx_d < 0) ? (s16)-wspd : ((wx_d > 0) ? wspd : 0);
             e->vy_fp = (wy_d < 0) ? (s16)-wspd : ((wy_d > 0) ? wspd : 0);
         } else {
-            /* ZÉRO boulette rouge tirée : charge machette, sprint Predator, bond d'assaut & lames ! */
-            s32 ux32, uy32; s16 spd;
-            math_unit_vec_fp(dx, dy, &ux32, &uy32);
-            if (kind == ENEMY_HOUND) {
-                spd = 580;
-            } else if (kind == ENEMY_PREDATOR_SCOUT) {
-                if (dist_m >= 52 && dist_m <= 104 && e->attack_cd == 0u) {
-                    e->attack_cd = 28u;
-                    e->decloak2 = 36u;
-                }
-                spd = (e->attack_cd > 16u) ? 760 : ((e->sub_class != 0u) ? 560 : 490);
-                if (dist_m <= 76 && e->decloak2 < 20u) e->decloak2 = 20u;
-            } else {
-                spd = (e->sub_class == EN_CLASS_MACHETE) ? 520
-                    : ((e->sub_class == EN_CLASS_HEAVY)  ? 370 : 430);
-            }
-            if (loop >= 2u) spd = (s16)(spd + (spd >> 2));
-            e->vx_fp = (s16)(muls16((s16)ux32, spd) >> 8);
-            e->vy_fp = (s16)(muls16((s16)uy32, spd) >> 8);
+            enemy_steer_tactical_ai(idx, e, kind, ex, ey, dx, dy, dist_m, loop);
         }
 
         cur_oct = (u8)(e->octants & 7u);
         tgt_oct = ((e->vx_fp | e->vy_fp) != 0)
                   ? player_vec_to_octant((s16)(e->vx_fp >> 4), (s16)(e->vy_fp >> 4))
-                  : (u8)((e->octants >> 4) & 7u);
+                  : player_vec_to_octant(dx, dy);
         if (cur_oct != tgt_oct)
             cur_oct = (((u8)((tgt_oct - cur_oct) & 7u)) <= 4u) ? (u8)((cur_oct + 1u) & 7u) : (u8)((cur_oct + 7u) & 7u);
         e->octants = (u8)((tgt_oct << 4) | cur_oct);
-        if (e->vx_fp < -20) e->facing_x = -1; else if (e->vx_fp > 20) e->facing_x = 1;
+        if (e->vx_fp < -20) e->facing_x = -1;
+        else if (e->vx_fp > 20) e->facing_x = 1;
+        else if (dx < -8) e->facing_x = -1;
+        else if (dx > 8) e->facing_x = 1;
 
         if (((idx + tick3) & 3u) == 0u) repel_cell_neighbors(idx, e, ex, ey);
-        if (iabs16(dx) < 13 && iabs16(dy) < 13) {
+        hit_r = (kind == ENEMY_PREDATOR_SCOUT && e->sub_class == PR_CASTE_SPEAR) ? 16 : 13;
+        if (iabs16(dx) < hit_r && iabs16(dy) < 14) {
             add_enemy_repel(e, (s16)-dx, (s16)-dy, 160);
             player_add_soft_push(dx, dy, 110);
-            player_try_damage(enemy_is_elite(e) ? 2u : 1u);
+            player_try_damage((enemy_is_elite(e) || (kind == ENEMY_GUERRILLA && e->sub_class == EN_CLASS_FLAMER)) ? 2u : 1u);
         }
 
         physics_move_enemy_24_8(&e->x_fp, &e->y_fp, (s32)e->vx_fp + (s32)e->push_vx_fp,
@@ -297,38 +305,45 @@ void enemies_render(s16 cam_x, s16 cam_y) {
         u8 idx = active_enemy_ids[k];
         const enemy_slot_t *e = &g_enemy_pool[idx];
         s16 ex = FP_TO_PX(e->x_fp), ey = FP_TO_PX(e->y_fp);
-        s16 foot_sx = (s16)(ex - cam_x), foot_sy = (s16)(ey - cam_y), sx, sy;
+        s16 foot_sx = (s16)(ex - cam_x), foot_sy = (s16)(ey - cam_y), sx, sy, dm;
         u16 spr;
-        u8 pal = 0u, hflip = (u8)(e->facing_x < 0), step4, kind, hf_timer;
+        u8 pal = 0u, hflip = (u8)(e->facing_x < 0), step4, kind, hf_timer, mode, oct;
 
-        if (foot_sx <= -24 || foot_sx >= (SCREEN_W + 24) || foot_sy <= -8 || foot_sy >= (SCREEN_H + 48)) continue;
+        if (foot_sx <= -28 || foot_sx >= (SCREEN_W + 28) || foot_sy <= -8 || foot_sy >= (SCREEN_H + 48)) continue;
         step4 = (u8)((e->anim_phase >> 4) & 3u);
         kind = enemy_kind(e); hf_timer = enemy_hit_flash(e);
+        mode = enemy_move_mode(e); oct = (u8)(e->octants & 7u);
+        dm = manhattan16((s16)(pl->px - ex), (s16)(pl->py - ey));
 
         if (kind == ENEMY_HOUND) {
-            spr = (u16)(CROM_ID_HOUND_0 + step4);
+            u8 hst = (hf_timer > 0u) ? HOUND_ANIM_HIT
+                   : (((e->flags & EF_WANDER) != 0u || mode == EMOVE_BRACE_WINDUP) ? HOUND_ANIM_IDLE
+                   : ((mode == EMOVE_LEAP_LUNGE || dm <= 40) ? HOUND_ANIM_POUNCE : HOUND_ANIM_RUN));
+            spr = anim_get_hound_frame(hst, step4);
         } else if (kind == ENEMY_PREDATOR_SCOUT) {
-            s16 dm = manhattan16((s16)(pl->px - ex), (s16)(pl->py - ey));
+            u8 sc = (u8)(e->sub_class & 3u);
             if (hf_timer > 0u) {
-                spr = anim_get_predator_frame(e->sub_class, PRED_ANIM_HIT, (u8)(hf_timer & 1u));
-            } else if (e->sub_class == 0u && e->decloak2 <= 12u) {
-                /* Transition de camouflage optique translucide sur 4 frames (pr_hunt_cloak_0..3) */
+                spr = anim_get_predator_frame(sc, PRED_ANIM_HIT, (u8)(hf_timer & 1u));
+            } else if ((sc == PR_CASTE_HUNTER || sc == PR_CASTE_SHADOW) && e->decloak2 <= 12u && mode != EMOVE_ROLL_DODGE) {
                 u8 cf = (e->decloak2 == 0u) ? step4 : (u8)(e->decloak2 >> 2);
-                spr = anim_get_predator_frame(0u, PRED_ANIM_CLOAK, cf);
-            } else if (e->attack_cd > 16u) {
-                spr = anim_get_predator_frame(e->sub_class, PRED_ANIM_LEAP, (u8)((28u - e->attack_cd) >> 2));
-            } else if (dm <= 44) {
-                spr = anim_get_predator_frame(e->sub_class, PRED_ANIM_SLASH, step4);
+                spr = anim_get_predator_frame(PR_CASTE_HUNTER, PRED_ANIM_CLOAK, cf);
+            } else if (mode == EMOVE_LEAP_LUNGE || mode == EMOVE_ROLL_DODGE) {
+                spr = anim_get_predator_frame(sc, PRED_ANIM_LEAP, step4);
+            } else if (dm <= ((sc == PR_CASTE_SPEAR) ? 54 : 44)) {
+                spr = anim_get_predator_frame(sc, PRED_ANIM_SLASH, step4);
             } else if ((e->flags & EF_WANDER) != 0u) {
-                spr = anim_get_predator_frame(e->sub_class, PRED_ANIM_IDLE, (u8)(step4 & 1u));
+                spr = anim_get_predator_frame(sc, PRED_ANIM_IDLE, (u8)(step4 & 1u));
             } else {
-                spr = anim_get_predator_frame(e->sub_class, PRED_ANIM_RUN, e->prof_frame);
+                spr = anim_get_predator_dir_frame(sc, PRED_ANIM_RUN, oct, e->prof_frame, &hflip);
             }
         } else {
-            u8 st = (hf_timer > 0u) ? EN_ANIM_HIT
-                  : (((e->flags & EF_WANDER) != 0u) ? EN_ANIM_PATROL
-                  : ((e->sub_class == EN_CLASS_MACHETE) ? EN_ANIM_MELEE_CHARGE : EN_ANIM_RUN));
-            spr = anim_get_human_enemy_frame(e->sub_class, st, (st == EN_ANIM_RUN) ? e->prof_frame : step4);
+            u8 st;
+            if (hf_timer > 0u) st = EN_ANIM_HIT;
+            else if ((e->flags & EF_WANDER) != 0u) st = EN_ANIM_PATROL;
+            else if (mode == EMOVE_ROLL_DODGE || mode == EMOVE_BRACE_WINDUP || mode == EMOVE_RALLY_CMD) st = EN_ANIM_SPECIAL;
+            else if (dm <= ((e->sub_class == EN_CLASS_FLAMER) ? 50 : 42)) st = EN_ANIM_MELEE_CHARGE;
+            else st = EN_ANIM_RUN;
+            spr = anim_get_human_enemy_dir_frame(e->sub_class, st, oct, (st == EN_ANIM_RUN) ? e->prof_frame : step4, &hflip);
         }
 
         if (hf_timer > 0u) pal = PAL_HIT_FLASH_WHITE;
